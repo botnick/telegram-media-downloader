@@ -391,7 +391,7 @@ export async function _openUpdateChooser(latest, releaseUrl) {
                 !status.inDocker
                     ? i18nT(
                           'update.help_not_docker',
-                          'You are running outside Docker — pull the latest source and restart manually.',
+                          'This server runs outside Docker, so it cannot replace itself. To update the native server: open the release page below, download the archive for your system (for example tgdl-server-vX-windows-amd64.tar.gz), stop the server, replace tgdl-server (tgdl-server.exe on Windows) with the one in the archive, and start it again. Your data folder is kept. With a git checkout launcher (runner.sh, run_safe.bat, npm start, PM2), run git pull and restart instead.',
                       )
                     : i18nT(
                           'update.help_no_watchtower_html',

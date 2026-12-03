@@ -16,6 +16,7 @@ It reads the same data folder, so an existing install upgrades in place.
 | Docker, with the bundled watchtower service | Dashboard → **Settings → Maintenance → Install update** |
 | Docker, by hand | `docker compose pull && docker compose up -d` |
 | From a git checkout (`./runner.sh`, `run_safe.bat`, `npm start`, PM2) | `git pull`, then restart the same way |
+| Release archive (`tgdl-server` / `tgdl-server.exe` run directly) | Download the archive for your system from [Releases](https://github.com/botnick/telegram-media-downloader/releases/latest), stop the server, replace the executable, start it again. The data folder stays. *Install update* in the dashboard is greyed out here: only Docker with watchtower can replace the running server. |
 
 No settings have to change, and re-downloading `docker-compose.yml` is
 optional.

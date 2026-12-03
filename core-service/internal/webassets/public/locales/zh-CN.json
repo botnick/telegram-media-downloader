@@ -1205,7 +1205,7 @@
   "update.overlay_body": "正在拉取新镜像并重启容器。新版本通过健康检查后，控制台将自动重新连接。",
   "update.not_docker": "自动更新仅在 Docker 中可用。",
   "update.no_watchtower": "未配置 Watchtower 辅助容器。请在 .env 中设置 WATCHTOWER_HTTP_API_TOKEN，然后运行 docker compose up -d。",
-  "update.help_not_docker": "您当前未在 Docker 中运行，请拉取最新源码并手动重启。",
+  "update.help_not_docker": "此服务器未在 Docker 中运行，无法自行更新。更新原生服务器：打开下方的发布页面，下载适合您系统的压缩包（例如 tgdl-server-vX-windows-amd64.tar.gz），停止服务器，用压缩包中的文件替换 tgdl-server（Windows 上为 tgdl-server.exe），然后重新启动。您的 data 文件夹会被保留。如果通过 git checkout 的启动器（runner.sh、run_safe.bat、npm start、PM2）运行，请改为执行 git pull 并重启。",
   "update.help_no_watchtower_html": "启用方法：在 <code>.env</code> 中设置 <code>WATCHTOWER_HTTP_API_TOKEN</code>，然后运行 <code>docker compose up -d</code>。完整配置请参阅 <code>docker-compose.yml</code>。",
   "update.failed": "更新失败：{msg}",
   "update.stalled_title": "更新似乎已停滞",

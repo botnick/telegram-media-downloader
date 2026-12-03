@@ -980,7 +980,7 @@
     "update.overlay_body": "กำลังดึง image ใหม่และเริ่ม container ใหม่ หน้า dashboard จะเชื่อมต่อใหม่อัตโนมัติเมื่อเวอร์ชันใหม่ผ่าน healthcheck",
     "update.not_docker": "ฟีเจอร์ auto-update ใช้งานได้เฉพาะใน Docker เท่านั้น",
     "update.no_watchtower": "ยังไม่ได้ตั้งค่า watchtower sidecar กรุณาดูคำอธิบายใน docker-compose.yml เพื่อเปิดใช้งาน profile auto-update",
-    "update.help_not_docker": "ระบบนี้ทำงานนอก Docker — กรุณา pull source ล่าสุดและ restart ด้วยตนเอง",
+    "update.help_not_docker": "เซิร์ฟเวอร์นี้ไม่ได้รันใน Docker จึงอัปเดตตัวเองไม่ได้ วิธีอัปเดต: เปิดหน้าออกรุ่นด้านล่าง ดาวน์โหลดไฟล์ของระบบคุณ (เช่น tgdl-server-vX-windows-amd64.tar.gz) ปิดเซิร์ฟเวอร์ แทนที่ tgdl-server (บน Windows คือ tgdl-server.exe) ด้วยไฟล์ในนั้น แล้วเปิดใหม่ ข้อมูลในโฟลเดอร์ data ยังอยู่ครบ · ถ้ารันผ่าน runner.sh, run_safe.bat, npm start หรือ PM2 ให้ git pull แล้วเปิดใหม่แทน",
     "update.help_no_watchtower_html": "วิธีเปิดใช้งาน: <code>docker compose up -d</code> หลังจากตั้งค่า <code>WATCHTOWER_HTTP_API_TOKEN</code> ในไฟล์ <code>.env</code> ดูรายละเอียดทั้งหมดได้ที่ <code>docker-compose.yml</code>",
     "update.failed": "อัปเดตไม่สำเร็จ: {msg}",
     "update.stalled_title": "อัปเดตค้าง",

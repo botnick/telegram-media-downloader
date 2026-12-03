@@ -1044,7 +1044,7 @@
     "update.overlay_body": "Mengambil image baru dan memulai ulang container. Dashboard akan terhubung kembali otomatis setelah pemeriksaan kesehatan versi baru berhasil.",
     "update.not_docker": "Pembaruan otomatis hanya berfungsi di dalam Docker.",
     "update.no_watchtower": "Sidecar Watchtower belum dikonfigurasi. Atur WATCHTOWER_HTTP_API_TOKEN di .env lalu jalankan docker compose up -d.",
-    "update.help_not_docker": "Anda menjalankan aplikasi di luar Docker — ambil source terbaru dan mulai ulang secara manual.",
+    "update.help_not_docker": "Server ini berjalan di luar Docker sehingga tidak bisa memperbarui dirinya sendiri. Untuk memperbarui server native: buka halaman rilis di bawah, unduh arsip untuk sistem Anda (misalnya tgdl-server-vX-windows-amd64.tar.gz), hentikan server, ganti tgdl-server (tgdl-server.exe di Windows) dengan yang ada di arsip, lalu jalankan lagi. Folder data Anda tetap aman. Dengan peluncur dari git checkout (runner.sh, run_safe.bat, npm start, PM2), jalankan git pull lalu mulai ulang.",
     "update.help_no_watchtower_html": "Untuk mengaktifkan: <code>docker compose up -d</code> setelah mengatur <code>WATCHTOWER_HTTP_API_TOKEN</code> di <code>.env</code>. Lihat <code>docker-compose.yml</code> untuk petunjuk lengkap.",
     "update.failed": "Pembaruan gagal: {msg}",
     "update.stalled_title": "Pembaruan tampaknya macet",
