@@ -2,9 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.7.1] — 2026-12-04
+Simplified Chinese contributed by **[@chengnas](https://github.com/chengnas)** in #124, and the chat-list bug reported with a precise diagnosis by **[@sampotter123](https://github.com/sampotter123)** in #125. Thank you!
 ### Added
-- Added Simplified Chinese dashboard translations, with automatic language detection and a language selector option.
+- **Simplified Chinese dashboard (简体中文).** All 2,600 strings are translated. The language is picked automatically for Chinese browsers (`zh`, `zh-CN`, `zh-SG`, `zh-Hans`) and offered in Settings → Language. Switching languages now always loads English as the base, so switching back to English no longer leaves text in the previous language, and a slow language load can no longer overwrite a newer choice.
+### Fixed
+- **The chat list loads when Telegram leaves out a chat's last message** (#125). Telegram omits the top message of some dialogs, for example a channel that became private (`CHANNEL_PRIVATE`), most often in the Archived folder. The whole listing then failed with *Telegram dialogs page is missing its last message*. Paging now continues from the nearest earlier chat whose message is known, as other Telegram clients do. If a folder still cannot be read to the end, the chats that did load are shown with a warning, an unreadable Archived folder no longer hides the main list, and chat access states are not updated from the partial view.
+- **Updating outside Docker is explained** (#121). *Install update* only works with Docker and watchtower; the dashboard now tells native-server users to download the archive for their system, replace `tgdl-server`/`tgdl-server.exe` and restart. The same steps are in docs/UPGRADING.md.
+### Changed
+- `GET /api/dialogs` returns `"incomplete": true` when some chats could not be listed.
+- Service worker cache version `v37100`.
 
 ## [3.7.0] — 2026-11-28
 ### Added

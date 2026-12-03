@@ -126,7 +126,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Video player with MP4 faststart and seekbar hover previews; signed,
   expiring share links
 - Separate tab for deleted or inaccessible chats; leave dead chats in bulk
-- Installable PWA, dark and light theme, English, Thai and Indonesian
+- Installable PWA, dark and light theme, English, Thai, Indonesian and Simplified Chinese
 
 **Operations**
 - One-click update from the dashboard (Docker + bundled watchtower), with a
@@ -359,6 +359,13 @@ translation, and for the small-host build and Raspberry Pi guidance in 3.5.1.
 
 Thanks to **[@eason102](https://github.com/eason102)** for Safari and iOS
 playback of HEVC downloads and GPU seekbar previews with VA-API in 3.5.2.
+
+Thanks to **[@sampotter123](https://github.com/sampotter123)** for asking
+for QR-code sign-in (3.6.0) and for the careful diagnosis of the chat-list
+failure fixed in 3.7.1.
+
+Thanks to **[@chengnas](https://github.com/chengnas)** for the Simplified
+Chinese translation of the dashboard in 3.7.1.
 
 ## License
 
