@@ -246,3 +246,58 @@ func TestFetchDialogsMapsMarkedChannelAndArchive(t *testing.T) {
 		t.Fatalf("mapped dialog=%+v", items[0])
 	}
 }
+
+// Telegram leaves out the top message of some dialogs (a channel that became
+// private, CHANNEL_PRIVATE). The cursor must come from the nearest earlier
+// dialog whose message is present instead of failing the whole listing (#125).
+func TestDialogsCursorSkipsDialogsWithoutTopMessage(t *testing.T) {
+	calls := 0
+	api := dialogsFunc(func(_ context.Context, req *tg.MessagesGetDialogsRequest) (tg.MessagesDialogsClass, error) {
+		calls++
+		switch calls {
+		case 1:
+			page := dialogPage(1, 100)
+			// The last two dialogs come without their top message.
+			page.Messages = page.Messages[:98]
+			return page, nil
+		case 2:
+			peer, ok := req.OffsetPeer.(*tg.InputPeerChannel)
+			if !ok || peer.ChannelID != 98 || req.OffsetID != 10 || req.OffsetDate != 1000-98 {
+				t.Fatalf("cursor=%+v peer=%+v", req, req.OffsetPeer)
+			}
+			page := dialogPage(99, 150)
+			return &tg.MessagesDialogs{Dialogs: page.Dialogs, Chats: page.Chats, Messages: page.Messages}, nil
+		default:
+			t.Fatal("unbounded pagination")
+			return nil, nil
+		}
+	})
+	items, err := fetchDialogs(context.Background(), api, -1, 1)
+	if err != nil || len(items) != 150 || calls != 2 {
+		t.Fatalf("count=%d calls=%d err=%v", len(items), calls, err)
+	}
+}
+
+// When no dialog on a page has its message, the chat browser still gets the
+// chats read so far, while the recovery index stays all-or-nothing.
+func TestDialogsUnfollowablePageKeepsRowsForBrowserOnly(t *testing.T) {
+	calls := 0
+	api := dialogsFunc(func(_ context.Context, _ *tg.MessagesGetDialogsRequest) (tg.MessagesDialogsClass, error) {
+		calls++
+		if calls == 1 {
+			return dialogPage(1, 100), nil
+		}
+		page := dialogPage(101, 200)
+		page.Messages = nil
+		return page, nil
+	})
+	items, err := fetchDialogPages(context.Background(), api, -1, 1, nil)
+	var incomplete *IncompleteDialogsError
+	if !errors.As(err, &incomplete) || len(items) != 200 {
+		t.Fatalf("browser listing: count=%d err=%v", len(items), err)
+	}
+	calls = 0
+	if items, err := fetchDialogs(context.Background(), api, -1, 1); err == nil || items != nil {
+		t.Fatalf("recovery index accepted a partial list: %d %v", len(items), err)
+	}
+}

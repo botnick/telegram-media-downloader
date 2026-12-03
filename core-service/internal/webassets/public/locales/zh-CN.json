@@ -2599,5 +2599,6 @@
   "maintenance.logs.history.result": "结果",
   "maintenance.logs.history.forward": "转发",
   "maintenance.logs.history.local_file": "本地文件",
-  "maintenance.logs.history.load_more": "加载更多"
+  "maintenance.logs.history.load_more": "加载更多",
+  "chats.list_incomplete": "Telegram 未返回全部聊天（通常是“已归档”文件夹）。现显示已加载的聊天，请稍后重试。"
 }

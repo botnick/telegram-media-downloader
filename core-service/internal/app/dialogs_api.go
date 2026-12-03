@@ -70,7 +70,7 @@ func setDialogsServerTiming(w http.ResponseWriter, elapsed time.Duration) {
 
 func (a *App) handleDialogs(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
-	dialogs, err := a.browseDialogs(r.Context())
+	dialogs, incomplete, err := a.browseDialogs(r.Context())
 	setDialogsServerTiming(w, time.Since(start))
 	if err != nil {
 		if a.output != nil {
@@ -171,13 +171,20 @@ func (a *App) handleDialogs(w http.ResponseWriter, r *http.Request) {
 			accountList = append(accountList, map[string]any{"id": session.ID, "name": session.ID, "phone": "", "username": ""})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "dialogs": result, "allowDM": allowDM, "accounts": accountList})
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "dialogs": result, "allowDM": allowDM, "accounts": accountList, "incomplete": incomplete})
 }
 
 // browseDialogs shares active Telegram listings for equivalent session roles.
 // Each caller can cancel its own wait without aborting work needed by others.
 // Results are not retained after a listing finishes.
-func (a *App) browseDialogs(ctx context.Context) ([]engine.Dialog, error) {
+// dialogListing is one shared Telegram listing. Incomplete means some
+// folder could not be read to the end; the chats read so far are included.
+type dialogListing struct {
+	dialogs    []engine.Dialog
+	incomplete bool
+}
+
+func (a *App) browseDialogs(ctx context.Context) ([]engine.Dialog, bool, error) {
 	user, _ := auth.SessionFromContext(ctx)
 	// Admin is allowed to start the engine, unlike a guest; don't let a
 	// guest's listing race suppress an administrator's startup attempt.
@@ -194,16 +201,17 @@ func (a *App) browseDialogs(ctx context.Context) ([]engine.Dialog, error) {
 	})
 	select {
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, false, ctx.Err()
 	case result := <-ch:
 		if result.Err != nil {
-			return nil, result.Err
+			return nil, false, result.Err
 		}
-		return result.Val.([]engine.Dialog), nil
+		listing := result.Val.(dialogListing)
+		return listing.dialogs, listing.incomplete, nil
 	}
 }
 
-func (a *App) browseDialogsRemote(ctx context.Context) ([]engine.Dialog, error) {
+func (a *App) browseDialogsRemote(ctx context.Context) (dialogListing, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	stage := "open"
@@ -237,7 +245,7 @@ func (a *App) browseDialogsRemote(ctx context.Context) ([]engine.Dialog, error) 
 		stage = "list"
 	}
 	if err != nil {
-		return nil, err
+		return dialogListing{}, err
 	}
 	// Keep the connection available for subsequent browsing. Monitor stop,
 	// account changes and shutdown retain ownership of its lifetime.
@@ -247,30 +255,40 @@ func (a *App) browseDialogsRemote(ctx context.Context) ([]engine.Dialog, error) 
 	phaseStart = time.Now()
 	dialogs, err := session.List(-1)
 	listDuration = time.Since(phaseStart)
+	if a.output != nil {
+		for _, warning := range session.Warnings() {
+			fmt.Fprintf(a.output, "Telegram dialogs incomplete: %s\n", warning)
+		}
+	}
 	count = len(dialogs)
 	if err == nil {
 		stage = "validate"
 	}
 	if err != nil {
-		return nil, err
+		return dialogListing{}, err
 	}
 	a.monitorOp.Lock()
 	defer a.monitorOp.Unlock()
 	if err := session.Err(); err != nil {
-		return nil, err
+		return dialogListing{}, err
 	}
 	if version != a.dialogVersion {
-		return nil, errors.New("chat list changed; refresh to load current chats")
+		return dialogListing{}, errors.New("chat list changed; refresh to load current chats")
 	}
 	stage = "persist"
 	phaseStart = time.Now()
-	if err := a.saveDialogAccess(ctx, dialogs, observedAt); err != nil {
-		persistDuration = time.Since(phaseStart)
-		return nil, err
+	// Access states aggregate every account's view of a chat. A list cut
+	// short could miss the account that can still read a chat and mark it
+	// unavailable, which blocks forwards; keep the earlier evidence instead.
+	if len(session.Warnings()) == 0 {
+		if err := a.saveDialogAccess(ctx, dialogs, observedAt); err != nil {
+			persistDuration = time.Since(phaseStart)
+			return dialogListing{}, err
+		}
 	}
 	persistDuration = time.Since(phaseStart)
 	stage = "done"
-	return dialogs, nil
+	return dialogListing{dialogs: dialogs, incomplete: len(session.Warnings()) > 0}, nil
 }
 
 func (a *App) loadDialogAccess(r *http.Request) map[string]map[string]any {

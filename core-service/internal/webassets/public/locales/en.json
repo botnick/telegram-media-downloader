@@ -2599,5 +2599,6 @@
     "fullbackup.err.backup_password": "Wrong backup password, or the file is damaged.",
     "fullbackup.err.not_backup": "This file is not a whole-app backup (.tgdl-backup).",
     "fullbackup.err.newer": "This backup was made by a newer version. Update the app first, then restore.",
-    "fullbackup.err.space": "Not enough free disk space: {msg}"
+    "fullbackup.err.space": "Not enough free disk space: {msg}",
+    "chats.list_incomplete": "Telegram did not return every chat (often the Archived folder). Showing the chats that loaded; try again later."
 }

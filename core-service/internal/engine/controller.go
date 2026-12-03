@@ -225,7 +225,13 @@ type DialogSession struct {
 	cancel context.CancelFunc
 	stop   func() bool
 	once   sync.Once
+	// warnings lists the folders whose listing was cut short; the rest of
+	// the result is still usable.
+	warnings []string
 }
+
+// Warnings describes the parts of the last List call that are incomplete.
+func (s *DialogSession) Warnings() []string { return s.warnings }
 
 func (c *Controller) OpenDialogs(ctx context.Context) (*DialogSession, error) {
 	c.opMu.Lock()
@@ -275,6 +281,7 @@ func (s *DialogSession) List(limit int) ([]Dialog, error) {
 	if limit != -1 && (limit <= 0 || limit > 1000) {
 		limit = 500
 	}
+	s.warnings = nil
 	accounts, accountIDs := s.run.accounts, s.run.ids
 	if len(accounts) == 0 {
 		return nil, errors.New("Telegram monitor is not running")
@@ -292,7 +299,18 @@ func (s *DialogSession) List(limit int) ([]Dialog, error) {
 		}
 		for _, archived := range []bool{false, true} {
 			items, err := source.Dialogs(ctx, limit, archived)
-			if err != nil {
+			var incomplete *telegram.IncompleteDialogsError
+			switch {
+			case err == nil:
+			case errors.As(err, &incomplete):
+				// Telegram's pages could not be followed to the end; keep
+				// the chats read so far instead of showing none.
+				s.warnings = append(s.warnings, fmt.Sprintf("account %s dialogs (archived=%t) are incomplete after %d chats: %v", id, archived, len(items), err))
+			case archived && ctx.Err() == nil:
+				// The archive folder must not hide the main chat list.
+				s.warnings = append(s.warnings, fmt.Sprintf("account %s archived dialogs skipped: %v", id, err))
+				continue
+			default:
 				return nil, fmt.Errorf("list account %s dialogs (archived=%t): %w", id, archived, err)
 			}
 			for _, item := range items {

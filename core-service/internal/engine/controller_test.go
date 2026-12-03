@@ -5,13 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/botnick/telegram-media-downloader/core-service/internal/telegram"
-	"github.com/gotd/td/tg"
-	"github.com/gotd/td/tgerr"
 	"io"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/botnick/telegram-media-downloader/core-service/internal/telegram"
+	"github.com/gotd/td/tg"
+	"github.com/gotd/td/tgerr"
 )
 
 type connectingAccount struct{ entered chan struct{} }
@@ -145,9 +147,16 @@ func TestDialogsRejectsStoppedAccountsAndIncompleteFolder(t *testing.T) {
 		t.Fatalf("called a disconnected account %d times", calls)
 	}
 	c.state = "running"
-	items, err := c.Dialogs(context.Background(), 500)
-	if !errors.Is(err, unreachable) || items != nil || calls != 2 {
-		t.Fatalf("partial archive shown as complete: %+v %v calls=%d", items, err, calls)
+	// An unreadable archive folder keeps the main list (#125) but is
+	// reported, so the caller does not treat the result as complete.
+	session, err := c.OpenDialogs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	items, err := session.List(500)
+	if err != nil || len(items) != 1 || calls != 2 || len(session.Warnings()) != 1 || !strings.Contains(session.Warnings()[0], unreachable.Error()) {
+		t.Fatalf("partial archive not reported: %+v %v calls=%d warnings=%q", items, err, calls, session.Warnings())
 	}
 }
 
@@ -228,14 +237,44 @@ func (a *connectingAccount) DownloadMedia(context.Context, telegram.Attachment, 
 
 type dialogTestAccount struct {
 	connectingAccount
-	active, archived []telegram.Dialog
+	active, archived       []telegram.Dialog
+	activeErr, archivedErr error
 }
 
 func (a *dialogTestAccount) Dialogs(_ context.Context, _ int, archived bool) ([]telegram.Dialog, error) {
 	if archived {
-		return a.archived, nil
+		return a.archived, a.archivedErr
 	}
-	return a.active, nil
+	return a.active, a.activeErr
+}
+
+// One unreadable or unfollowable folder must not empty the chat list (#125).
+func TestDialogsKeepWhatWasReadWhenAFolderFails(t *testing.T) {
+	one := &dialogTestAccount{
+		active:      []telegram.Dialog{{ID: "-1", Name: "Main"}},
+		archived:    []telegram.Dialog{{ID: "-2", Name: "Read before the gap", Archived: true}},
+		archivedErr: &telegram.IncompleteDialogsError{Reason: "Telegram dialogs page is missing its last message"},
+	}
+	two := &dialogTestAccount{active: []telegram.Dialog{{ID: "-3", Name: "Other"}}, archivedErr: errors.New("rpc error code 400: CHANNEL_PRIVATE")}
+	c := &Controller{state: "running", run: &running{accounts: map[string]Account{"one": one, "two": two}, ids: []string{"one", "two"}}}
+	session, err := c.OpenDialogs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	items, err := session.List(-1)
+	if err != nil || len(items) != 3 {
+		t.Fatalf("items=%+v err=%v", items, err)
+	}
+	if warnings := session.Warnings(); len(warnings) != 2 {
+		t.Fatalf("warnings=%q", warnings)
+	}
+	// A failure of the main folder still fails: showing only archived
+	// chats would look like every other chat had gone.
+	two.activeErr = errors.New("rpc error code 500: INTERNAL")
+	if _, err := session.List(-1); err == nil {
+		t.Fatal("main folder failure ignored")
+	}
 }
 
 func TestDialogsMergeAccountsAndPreferActiveEntries(t *testing.T) {

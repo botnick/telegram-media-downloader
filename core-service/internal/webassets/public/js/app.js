@@ -94,11 +94,30 @@ import {
 // forwarding. This coalesces overlapping Telegram-backed HTTP requests; it
 // does not cache indefinitely or replace explicit refreshes after completion.
 let dialogsInFlight = null;
+let dialogsIncompleteWarned = false;
 function fetchDialogsShared() {
     if (!dialogsInFlight) {
-        dialogsInFlight = api.get('/api/dialogs').finally(() => {
-            dialogsInFlight = null;
-        });
+        dialogsInFlight = api
+            .get('/api/dialogs')
+            .then((response) => {
+                // Telegram could not page through every folder; the chats
+                // that did load are shown. Warn once per page load.
+                if (response?.incomplete && !dialogsIncompleteWarned) {
+                    dialogsIncompleteWarned = true;
+                    showToast(
+                        i18nT(
+                            'chats.list_incomplete',
+                            'Telegram did not return every chat (often the Archived folder). Showing the chats that loaded; try again later.',
+                        ),
+                        'warning',
+                        10000,
+                    );
+                }
+                return response;
+            })
+            .finally(() => {
+                dialogsInFlight = null;
+            });
     }
     return dialogsInFlight;
 }

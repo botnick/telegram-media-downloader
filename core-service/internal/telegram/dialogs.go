@@ -67,18 +67,44 @@ func (a *Account) Dialogs(ctx context.Context, limit int, archived bool) ([]Dial
 	if archived {
 		folder = 1
 	}
-	return fetchDialogPages(ctx, a.API(), limit, folder, func(ctx context.Context, chats []tg.ChatClass, users []tg.UserClass) error {
+	items, err := fetchDialogPages(ctx, a.API(), limit, folder, func(ctx context.Context, chats []tg.ChatClass, users []tg.UserClass) error {
 		return a.state.cacheStoryPeers(ctx, a.selfID, chats, users)
 	})
+	// The chat browser shows what Telegram returned before pagination got
+	// stuck; IncompleteDialogs tells the caller the list is not whole.
+	var incomplete *IncompleteDialogsError
+	if errors.As(err, &incomplete) {
+		return items, err
+	}
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
+// IncompleteDialogsError reports that Telegram's dialog pages could not be
+// followed to the end. Dialogs returns the rows read so far with it.
+type IncompleteDialogsError struct{ Reason string }
+
+func (e *IncompleteDialogsError) Error() string { return e.Reason }
+
+func errDialogsIncomplete(reason string) error { return &IncompleteDialogsError{Reason: reason} }
+
+// fetchDialogs never returns a partial list: recovery treats its result as
+// the complete dialog index.
 func fetchDialogs(ctx context.Context, api dialogsAPI, limit, folder int) ([]Dialog, error) {
-	return fetchDialogPages(ctx, api, limit, folder, nil)
+	items, err := fetchDialogPages(ctx, api, limit, folder, nil)
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 // The requested limit is a total, not an RPC page size. Telegram can return a
 // slice even when fewer than the requested number of dialogs fit in the page.
-// Never interpret a partial or malformed page as a complete recovery index.
+// Never interpret a partial or malformed page as a complete recovery index:
+// a page that cannot be followed returns the rows so far with an
+// *IncompleteDialogsError.
 func fetchDialogPages(ctx context.Context, api dialogsAPI, limit, folder int, observe func(context.Context, []tg.ChatClass, []tg.UserClass) error) ([]Dialog, error) {
 	if limit != -1 && (limit <= 0 || limit > 1000) {
 		limit = 500
@@ -138,40 +164,49 @@ func fetchDialogPages(ctx context.Context, api dialogsAPI, limit, folder int, ob
 			sort.SliceStable(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 			return out, nil
 		}
+		// The cursor is the oldest unpinned dialog whose top message came with
+		// the page. Telegram omits the top message of some dialogs (for
+		// example a channel that became private), so walk back past those;
+		// rows after the cursor come again on the next page and are deduped.
 		var last *tg.Dialog
-		for i := len(rawDialogs) - 1; i >= 0; i-- {
-			if dialog, ok := rawDialogs[i].(*tg.Dialog); ok && dialog.Peer != nil && !dialog.Pinned {
-				last = dialog
-				break
+		unpinned := false
+		date := 0
+		for i := len(rawDialogs) - 1; i >= 0 && date == 0; i-- {
+			dialog, ok := rawDialogs[i].(*tg.Dialog)
+			if !ok || dialog.Peer == nil || dialog.Pinned {
+				continue
+			}
+			unpinned = true
+			if dialog.TopMessage == 0 {
+				continue
+			}
+			for _, raw := range messages {
+				if message, ok := raw.AsNotEmpty(); ok && message.GetID() == dialog.TopMessage && samePeer(message.GetPeerID(), dialog.Peer) && message.GetDate() != 0 {
+					last, date = dialog, message.GetDate()
+					break
+				}
 			}
 		}
-		if last == nil {
+		if !unpinned {
 			// Pinned entries don't define chronological pagination. An initial
 			// page containing only pinned entries must be followed by a first
 			// unpinned page, with the empty offset preserved.
 			if req.ExcludePinned {
-				return nil, errors.New("Telegram dialogs page has no usable cursor")
+				return out, errDialogsIncomplete("Telegram dialogs page has no usable cursor")
 			}
 			req.SetExcludePinned(true)
 			continue
 		}
-		date := 0
-		for _, raw := range messages {
-			if message, ok := raw.AsNotEmpty(); ok && message.GetID() == last.TopMessage && samePeer(message.GetPeerID(), last.Peer) {
-				date = message.GetDate()
-				break
-			}
-		}
-		if date == 0 || last.TopMessage == 0 {
-			return nil, errors.New("Telegram dialogs page is missing its last message")
+		if last == nil {
+			return out, errDialogsIncomplete("Telegram dialogs page is missing its last message")
 		}
 		peer, err := dialogOffsetPeer(last.Peer, chats, users)
 		if err != nil {
-			return nil, err
+			return out, errDialogsIncomplete(err.Error())
 		}
 		cursor := fmt.Sprintf("%T:%v:%d:%d", last.Peer, last.Peer, last.TopMessage, date)
 		if cursors[cursor] {
-			return nil, errors.New("Telegram dialogs pagination did not advance")
+			return out, errDialogsIncomplete("Telegram dialogs pagination did not advance")
 		}
 		cursors[cursor] = true
 		req.OffsetID, req.OffsetDate, req.OffsetPeer = last.TopMessage, date, peer

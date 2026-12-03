@@ -2599,5 +2599,6 @@
     "fullbackup.err.backup_password": "Kata sandi cadangan salah, atau file rusak.",
     "fullbackup.err.not_backup": "File ini bukan cadangan seluruh aplikasi (.tgdl-backup).",
     "fullbackup.err.newer": "Cadangan ini dibuat oleh versi yang lebih baru. Perbarui aplikasi dulu, lalu pulihkan.",
-    "fullbackup.err.space": "Ruang disk tidak cukup: {msg}"
+    "fullbackup.err.space": "Ruang disk tidak cukup: {msg}",
+    "chats.list_incomplete": "Telegram tidak mengembalikan semua obrolan (biasanya folder Arsip). Menampilkan obrolan yang berhasil dimuat; coba lagi nanti."
 }

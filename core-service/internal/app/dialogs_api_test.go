@@ -231,7 +231,7 @@ func TestDialogTopicsRefreshesPeerIndexWhenCachedLookupFails(t *testing.T) {
 	}
 }
 
-func TestDialogsHTTPRejectsPartialArchiveResult(t *testing.T) {
+func TestDialogsHTTPKeepsMainListWhenArchiveFails(t *testing.T) {
 	factory := func(_ engine.AccountConfig, _ *telegram.UpdateState, handler func(context.Context, tg.UpdatesClass) error, _ func(int64)) (engine.Account, error) {
 		return &dialogAppAccount{
 			fixtureAccount: fixtureAccount{handle: handler},
@@ -256,15 +256,24 @@ func TestDialogsHTTPRejectsPartialArchiveResult(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: a.sessions.CookieName(), Value: token})
 	rec := httptest.NewRecorder()
 	a.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("incomplete list appeared successful: %d %s", rec.Code, rec.Body.String())
+	// An unreadable archive keeps the main list (#125), flags it as
+	// incomplete and records no access evidence from the partial view.
+	if rec.Code != http.StatusOK {
+		t.Fatalf("main chats hidden by an archive failure: %d %s", rec.Code, rec.Body.String())
 	}
-	var body map[string]any
+	var body struct {
+		Dialogs    []map[string]any `json:"dialogs"`
+		Incomplete bool             `json:"incomplete"`
+	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body["error"] != "dialogs_unavailable" {
-		t.Fatalf("RPC error misreported as disconnected: %v", body)
+	if !body.Incomplete || len(body.Dialogs) != 1 || body.Dialogs[0]["id"] != "-1000000000042" {
+		t.Fatalf("partial list not flagged: %s", rec.Body.String())
+	}
+	var rows int
+	if err := a.db.Reader.QueryRow(`SELECT COUNT(*) FROM chat_access`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("access evidence saved from a partial list: rows=%d err=%v", rows, err)
 	}
 }
 

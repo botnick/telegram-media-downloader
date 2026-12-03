@@ -2599,5 +2599,6 @@
     "fullbackup.err.backup_password": "รหัสผ่านไฟล์สำรองไม่ถูกต้อง หรือไฟล์เสีย",
     "fullbackup.err.not_backup": "ไฟล์นี้ไม่ใช่ไฟล์สำรองทั้งแอป (.tgdl-backup)",
     "fullbackup.err.newer": "ไฟล์สำรองนี้มาจากรุ่นที่ใหม่กว่า อัปเดตแอปก่อนแล้วค่อยกู้คืน",
-    "fullbackup.err.space": "พื้นที่ดิสก์ไม่พอ: {msg}"
+    "fullbackup.err.space": "พื้นที่ดิสก์ไม่พอ: {msg}",
+    "chats.list_incomplete": "Telegram ส่งรายชื่อแชทมาไม่ครบ (มักเป็นโฟลเดอร์เก็บถาวร) แสดงเฉพาะแชทที่โหลดได้ ลองใหม่ภายหลัง"
 }
