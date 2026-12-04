@@ -10,8 +10,14 @@
   <div class="rel-head"><h2 id="rel-title" style="font-size:inherit;letter-spacing:0">{{ include.title }}</h2><span>{{ include.note }}</span></div>
   <ol id="rel-list">
 {%- for r in tgdl_releases limit: 4 %}
-    {%- assign what = r.body | split: "**" -%}
-    <li><a href="{{ r.html_url }}"><span class="tag">{{ r.tag_name }}</span><span class="what">{% if what.size > 1 %}{{ what[1] | strip_html | replace: "`", "" | strip }}{% else %}{{ r.name | default: r.tag_name }}{% endif %}</span><span class="when"><time datetime="{{ r.published_at | date_to_xmlschema }}">{{ r.published_at | date: "%-d %b %Y" }}</time></span></a></li>
+    {%- comment -%} Headline = first bold phrase that is not a link (skips "Requested by **[@user](…)**" credits). {%- endcomment -%}
+    {%- assign parts = r.body | split: "**" -%}
+    {%- assign what = "" -%}
+    {%- for p in parts -%}
+      {%- assign odd = forloop.index0 | modulo: 2 -%}
+      {%- if odd == 1 and what == "" -%}{%- unless p contains "](" or p contains "@" -%}{%- assign what = p | strip_html | replace: "`", "" | strip -%}{%- endunless -%}{%- endif -%}
+    {%- endfor %}
+    <li><a href="{{ r.html_url }}"><span class="tag">{{ r.tag_name }}</span><span class="what">{% if what != "" %}{{ what }}{% else %}{{ r.name | default: r.tag_name }}{% endif %}</span><span class="when"><time datetime="{{ r.published_at | date_to_xmlschema }}">{{ r.published_at | date: "%-d %b %Y" }}</time></span></a></li>
 {%- endfor %}
   </ol>
   <div class="rel-foot">

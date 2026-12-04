@@ -50,7 +50,9 @@
         while ((m = re.exec(md)) && heads.length < 5) heads.push({ v: m[1], date: m[2], at: m.index + m[0].length });
         var items = heads.slice(0, 4).map(function (h, i) {
           var body = md.slice(h.at, i + 1 < heads.length ? heads[i + 1].at : undefined);
-          var b = /\*\*(.+?)\*\*/.exec(body);
+          // First bold phrase that is not a link: skips "Requested by **[@user](…)**" credits.
+          var bre = /\*\*(.+?)\*\*/g, b;
+          while ((b = bre.exec(body)) && /\]\(|@/.test(b[1])) {}
           var what = b ? b[1].replace(/`/g, '').replace(/[.:]$/, '') : 'v' + h.v;
           var li = document.createElement('li');
           var a = document.createElement('a');
