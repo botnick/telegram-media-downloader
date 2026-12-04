@@ -18,7 +18,6 @@ behaves, start with the user guides: [Install and deploy](DEPLOY.md),
 
 | Note | Topic |
 |---|---|
-| [tgdl-core (2.x companion)](GO-CORE.md) | The 2.x Go helper binary that 3.0 replaced |
 | [Backups](GO-BACKUP.md) | Transport details, TGDB archives, crash recovery |
 | [Cluster](GO-CLUSTER.md) | Pairing, catalog sync and media proxy internals |
 | [Dialogs](GO-DIALOGS.md) | Chat list pagination |

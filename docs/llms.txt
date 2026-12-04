@@ -56,4 +56,4 @@ Key facts for 3.x (current 3.11): no Node.js runtime; Telegram via gotd; state i
 - core-service/internal/store, dbread: SQLite schema, migrations and read projections
 - core-service/internal/backup, cluster, rescue: backups and restore, peer pairing and sync, rescue retention
 - core-service/internal/webassets/public: browser dashboard (ES modules) embedded in the binary
-- Build and test with `make build`, `make test`, `make check`. Historical HTTP/WS contract snapshots are in tests/contract; the removed Node backend is in Git at commit aa83eed. faces-service (tgdl-faces) and nsfw-service (tgdl-nsfw) are separate sidecar projects the server calls over HTTP; seekbar-service is no longer used (sprites are built in the server).
+- Build and test with `make build`, `make test`, `make check`. The removed Node backend and its 2.x HTTP/WS snapshots are in Git at commit aa83eed. faces-service (tgdl-faces) and nsfw-service (tgdl-nsfw) are separate sidecar projects the server calls over HTTP; seekbar-service is no longer used (sprites are built in the server).

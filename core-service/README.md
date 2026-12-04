@@ -8,9 +8,8 @@ external program it calls (thumbnails and MP4 faststart).
 
 User documentation: [install and deploy](../docs/DEPLOY.md),
 [configuration](../docs/CONFIGURATION.md) and [features](../docs/FEATURES.md).
-`cmd/tgdl-core` and the `api` package belong to the 2.x companion binary;
-they are not built for 3.x releases. The `front`, `dbscan` and `seekbar`
-packages started there and are now used by the server.
+The `front`, `dbscan` and `seekbar` packages started in `tgdl-core`, the 2.x
+Go helper, and are now part of the server.
 
 ## Run
 
@@ -161,7 +160,5 @@ make check    # gofmt, go vet, go test -race ./...
 make build    # core-service/tgdl-server
 ```
 
-Historical HTTP/WebSocket contract snapshots of the 2.x release remain under
-`tests/contract/` as reference data. They are never copied into the
-production image, and the production process tree contains only `tgdl-server`
-(plus ffmpeg while it generates media).
+The production process tree contains only `tgdl-server` (plus ffmpeg while it
+generates media).

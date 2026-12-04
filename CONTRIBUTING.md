@@ -42,9 +42,7 @@ See [Architecture](docs/ARCHITECTURE.md) and the
   confinement and configuration. Keep Telegram IDs lossless.
 - Changes must preserve existing data folders, reject unauthorized requests and
   come with tests for the behaviour they touch. New tests go in the Go packages.
-- `tests/contract/` holds historical HTTP/WebSocket snapshots of the 2.x
-  release for reference; it is not an executable suite. The removed Node
-  backend is in Git at commit `aa83eed`.
+- The removed 2.x Node backend is in Git at commit `aa83eed`.
 - `faces-service/`, `nsfw-service/` and `seekbar-service/` are separate
   projects with their own release workflows.
 - User-visible changes need a `CHANGELOG.md` entry; keep

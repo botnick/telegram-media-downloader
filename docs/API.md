@@ -530,7 +530,6 @@ Connect to `ws://<host>:3000/ws` (or `wss://` behind TLS). An upgrade on `/` is 
 ## Internal routes
 
 - **`/v1/db/*`** (`POST`, admin session) are read helpers that `tgdl-server` registers for its own use, behind the same session gate. The dashboard does not call them directly, and they are not a supported API.
-- The **`tgdl-core`** helper (`core-service/cmd/tgdl-core`) has its own `/v1/*` API secured by a bearer token. It is a development and testing tool, not part of 3.x: the Docker image, CI and the release archives only build `tgdl-server`.
 - Every path not listed here serves the embedded dashboard (HTML, JS, CSS, service worker).
 
 ## See also

@@ -45,11 +45,9 @@ flowchart LR
 | `thumbs`, `faststart`, `seekbar`, `jobs` | Thumbnails, MP4 faststart rewrites, seekbar sprites and tracked background jobs |
 | `nsfw` | Client for the `tgdl-nsfw` sidecar (the faces client lives in `app`) |
 
-`cmd/tgdl-core` and the `api` package belong to the 2.x companion binary.
-They still compile, but `tgdl-core` is not built for releases or images.
-The `front`, `dbscan` and `seekbar` packages started there and are used by
-the server. The
-only application build and release target is `cmd/tgdl-server`.
+The `front`, `dbscan` and `seekbar` packages started in `tgdl-core`, the 2.x
+Go helper, and are now part of the server. The only application build and
+release target is `cmd/tgdl-server`.
 
 ## Durable download flow
 
@@ -90,10 +88,8 @@ tests and native/cross builds. Docker CI checks an actual candidate container
 before publication. `scripts/build-server-release.sh` creates native archives
 and SHA-256 checksums; tagged app releases must match the source AppVersion.
 
-Historical route snapshots, schema and media fixtures remain under
-`tests/contract/`. The removed backend and its Node harness are available in Git
-at `aa83eed`. They document prior behavior rather than serving as a second
-runtime. New behavior and security regressions are tested in Go.
+The removed Node backend, its harness and the 2.x route snapshots are
+available in Git at `aa83eed`. New behavior and security regressions are tested in Go.
 
 The `faces-service` and `nsfw-service` folders are separate sidecar projects
 with their own release workflows (images `tgdl-faces` and `tgdl-nsfw`). The
