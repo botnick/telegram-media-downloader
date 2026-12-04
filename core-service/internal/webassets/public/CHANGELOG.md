@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.11.0] — 2026-12-04
+Requested by **[@sampotter123](https://github.com/sampotter123)** in #129. Thank you!
+### Added
+- **Import an existing collection** (#129). Chats → a chat → Storage → *Import a folder* matches files you downloaded earlier (with this app or another one) to the chat's messages, so they join the library and are never downloaded again. The scan reads the chat's history metadata only; nothing is downloaded. Matching, always within the chat and with the exact size: a message ID in the file name, the original name, a similar name (case, separators, copy tags and number prefixes or suffixes ignored), then same size only (always reviewed). The review screen shows matched files (untick to leave out), files to review with their possible messages, files with no match, media the folder does not have and files already in the library. Matched files can be copied or moved into the downloads folder, kept in place when the folder is inside it, or registered at an archive location (#127). Each file is hashed and recorded with its chat, message and Telegram media ID; *Download the missing media* starts a full backfill that skips them. See docs/CONFIGURATION.md#import-an-existing-collection.
+- API: `POST /api/import/scan`, `GET /api/import`, `POST /api/import/apply`, `POST /api/import/cancel`, `DELETE /api/import` (admin only) and the `import_progress` WebSocket event.
+### Fixed
+- The saved-messages page (3.10.0) and the new import page are admin-only in the dashboard router too; a guest opening the link lands on the gallery.
+- A chat gallery that finished loading after you had moved to another page overwrote that page's subtitle with “N files”.
+### Changed
+- Service worker cache version `v311000`.
 ## [3.10.0] — 2026-12-04
 Requested by **[@sampotter123](https://github.com/sampotter123)** in #126. Thank you!
 ### Added

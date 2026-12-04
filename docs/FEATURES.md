@@ -125,6 +125,10 @@ This page lists what the current 3.x release (3.5) does. Detailed guides:
   message with senders, replies, forwards, topics and service messages,
   keeps messages deleted on Telegram, and shows them as a conversation you
   can read offline, search and export to HTML or JSON.
+- **Import an existing collection**: match a folder of files downloaded
+  earlier (by any app) to the chat's messages by message ID, name and size,
+  review the uncertain ones, then copy, move, keep in place or register at
+  an archive location. Imported files are never downloaded again.
 
 ## Dashboard
 

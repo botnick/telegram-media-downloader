@@ -696,3 +696,27 @@ func nullBytes(v []byte) any {
 	}
 	return v
 }
+
+// ImportPath is where an imported file (#129) is placed under the downloads
+// folder: the same chat and type folders as a download, keeping the file's
+// own name.
+func ImportPath(groupName, groupID, fileType, fileName string) string {
+	group := groupName
+	if strings.TrimSpace(group) == "" {
+		group = groupID
+	}
+	folder := "documents"
+	switch fileType {
+	case "photo":
+		folder = "images"
+	case "video":
+		folder = "videos"
+	case "audio":
+		folder = "audio"
+	case "sticker":
+		folder = "stickers"
+	case "gif":
+		folder = "gifs"
+	}
+	return safeComponent(group) + "/" + folder + "/" + safeComponent(fileName)
+}

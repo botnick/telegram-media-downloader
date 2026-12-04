@@ -59,6 +59,7 @@ type App struct {
 	restart              func()
 	bootID               string
 	fullBackups          fullBackupDownloads
+	imports              importState
 	archiveJobs          archiveJobState
 	topicNames           topicNameCache
 	topicListerOverride  topicLister
@@ -350,6 +351,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerFullBackupRoutes(mux, a)
 	registerArchiveLocationRoutes(mux, a)
 	registerMessageArchiveRoutes(mux, a)
+	registerImportRoutes(mux, a)
 	registerShareRoutes(mux, a)
 	registerReadRoutes(mux, read, a.requireSession)
 	mux.HandleFunc("GET /ws", a.handleWebSocket)

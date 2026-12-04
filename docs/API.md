@@ -134,6 +134,20 @@ Deleted, restricted and unreachable chats.
 | `GET` | `/api/chats/leave-batch/status` | Admin | Progress of the batch leave. |
 | `POST` | `/api/chats/{id}/follow-migration` | Admin | Move a basic group's settings to the supergroup it was upgraded to. |
 
+### Import an existing collection
+
+See [Configuration](CONFIGURATION.md#import-an-existing-collection). One
+import at a time; progress is also sent as the `import_progress`
+WebSocket event.
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| `POST` | `/api/import/scan` | Admin | Body `{groupId, folder}` (absolute server path). Starts the scan: files, then the chat's history (metadata only), then matching. `409` while another import runs. |
+| `GET` | `/api/import` | Admin | The job (`state`: `scanning`, `ready`, `applying`, `done`, `error`, `cancelled`), `counts` (`matched`, `review`, `unmatched`, `missing`, `already`) and, when not running, `lists` (first 500 of each). |
+| `POST` | `/api/import/apply` | Admin | Body `{mode, matched, skip, picks}`: `mode` is `copy`, `move`, `in_place` or `archive`; `matched: true` imports every confident match except the `skip` file paths; `picks` is `[{file, messageId}]` for reviewed files. |
+| `POST` | `/api/import/cancel` | Admin | Stop the running scan or import. |
+| `DELETE` | `/api/import` | Admin | Discard the finished scan. |
+
 ### Message archive
 
 Saved text of chats with `archiveMessages` on (see

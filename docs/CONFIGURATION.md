@@ -21,7 +21,7 @@ port to listen on and how to sit behind a proxy.
 | **Settings → Downloads** (disk) | Library size cap (`maxTotalSize`) and **Auto-rotate when full**, see [disk rotation](#advanced-settings) |
 | **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, HTTP, MTProxy), dashboard and guest passwords, share links, CSP and HTTPS policy, rescue mode, appearance |
 | **Settings → Forward protection** | Protect forwarded copies by default (`forwarding.protect`); a chat can override it |
-| **Chats → a chat** | Monitor on/off, media types, senders, forum topics and their folder layout (`folderLayout`), [Save all messages](#message-archive) (`archiveMessages`), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
+| **Chats → a chat** | Monitor on/off, media types, senders, forum topics and their folder layout (`folderLayout`), [Save all messages](#message-archive) (`archiveMessages`), [import an existing folder](#import-an-existing-collection), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
 | **Maintenance** | Updates, database tools, logs, sessions, cluster pairing and sweep, seekbar previews, NSFW review |
 | **Safety & AI** | Face recognition and its sidecar, see [AI](AI.md) |
 | **Backup** | Destinations and schedules, see [Backup](BACKUP.md) |
@@ -100,6 +100,55 @@ not only its media. It is off by default.
   full-text index. Plain text messages are small (a few hundred bytes
   each), but a very busy chat adds up; check the database size under
   Maintenance.
+
+### Import an existing collection
+
+Files you downloaded earlier, with this app or another one, can be matched
+to their messages so they join the library and are never downloaded again:
+**Chats → a chat → Storage → Import a folder**.
+
+1. **Folder:** the full path of that chat's folder as the server sees it
+   (with Docker, a path inside the container, so mount it first).
+   Subfolders are included; hidden files and `.part` files are skipped.
+2. **Scan:** the app lists the files, then reads the chat's whole history
+   through the account that reads the chat. Only message metadata is read;
+   nothing is downloaded. A large chat takes a while (about one page of 100
+   messages per second).
+3. **Matching**, strongest first, always within this chat and always with
+   the exact file size:
+   - a number in the file name that is one of the chat's message IDs (this
+     app's own names, and many other downloaders);
+   - the original file name;
+   - a similar name: case, separators, a ` (1)` copy tag and leading or
+     trailing numbers such as dates or IDs are ignored; the extension must
+     be the same;
+   - size only, among media of the same kind (a photo for a `.jpg`):
+     always shown for review, never imported on its own. Photos have no
+     file name on Telegram, so they usually land here.
+   A message claimed by two files is shown for review for both.
+4. **Review:** *Matched* files are ticked (untick to leave one out). Files
+   *to review* list the possible messages; pick one or leave *Skip*. *No
+   match*, *Not in the folder* and *Already in library* are listed for
+   information.
+5. **Import**, choosing what happens to the files:
+   - *Copy* into the downloads folder (`<chat>/<type>/<name>`; a different
+     file with that name gets the message ID added) — the default;
+   - *Move* into the downloads folder;
+   - *Keep them where they are*, offered when the folder is inside the
+     downloads folder;
+   - *Register at an archive location*, offered when the folder is inside
+     one (see Archive locations); the files are then never downloaded
+     again.
+   Every imported file is hashed and recorded with its chat, message and
+   Telegram media ID.
+
+Nothing missing is downloaded by the import itself. *Download the missing
+media* starts a full history backfill (*rescan*): imported files are
+recognised and skipped. A plain *older messages* backfill starts below the
+oldest message in the library, so after an import use the full one.
+
+One import runs at a time. The scan result is kept in memory until *New
+scan* or a restart.
 
 ## Advanced settings
 

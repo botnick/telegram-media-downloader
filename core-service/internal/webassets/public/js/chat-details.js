@@ -1079,6 +1079,13 @@ function render() {
             <h3 id="cd-h-storage" class="cd-heading">${escapeHtml(i18nT('chat.section.storage', 'Storage'))}</h3>
             <div class="cd-card">
                 <div id="group-data-stats" class="cd-stats">${renderStats(cur.stats)}</div>
+                <div class="cd-subheading"><i class="ri-folder-download-line" aria-hidden="true"></i>${escapeHtml(i18nT('import.entry.title', 'Files you already have'))}</div>
+                <p class="cd-help">${escapeHtml(i18nT('import.entry.help', 'Downloaded this chat with another app before? Import that folder: files are matched to their messages and are not downloaded again.'))}</p>
+                <div class="cd-actions">
+                    <button type="button" class="tg-btn-secondary cd-action" data-cd-import>
+                        <i class="ri-folder-download-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('import.entry.button', 'Import a folder'))}</span>
+                    </button>
+                </div>
                 <div class="cd-subheading" id="cd-rescue-label"><i class="ri-lifebuoy-line" aria-hidden="true"></i>${escapeHtml(i18nT('group.rescue.title', 'Rescue mode'))}</div>
                 <p class="cd-help">${escapeHtml(i18nT('group.rescue.help', 'Only keeps messages that get deleted from this chat within X hours. Anything still on Telegram after that gets pruned locally.'))}</p>
                 <div id="setting-rescue-mode" class="gf-seg cd-seg" role="radiogroup" aria-labelledby="cd-rescue-label">
@@ -1737,6 +1744,7 @@ function onClick(e) {
     if (t.closest('[data-cd-back]')) return goBack();
     if (t.closest('[data-cd-gallery]')) return openGallery();
     if (t.closest('[data-cd-messages]')) return void navigate(`#/messages/${encodeURIComponent(cur.id)}`);
+    if (t.closest('[data-cd-import]')) return void navigate(`#/import/${encodeURIComponent(cur.id)}`);
     if (t.closest('#group-backfill-btn')) return void openBackfill();
     if (t.closest('[data-cd-save]')) {
         queueSave({ autoForward: { routes: collectForwardRoutes() } }, 0);

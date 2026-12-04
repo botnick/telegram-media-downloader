@@ -1022,6 +1022,12 @@ function renderPage(page, params = {}) {
     if (prevPage === 'chat' && page !== 'chat') {
         _chatDetailsModule?.then((m) => m.leaveChatDetails()).catch(() => {});
     }
+    if (page === 'import' && !document.getElementById('page-import')) {
+        const el = document.createElement('div');
+        el.id = 'page-import';
+        el.className = 'hidden';
+        document.getElementById('content-area')?.appendChild(el);
+    }
     if (page === 'messages' && !document.getElementById('page-messages')) {
         const el = document.createElement('div');
         el.id = 'page-messages';
@@ -1123,6 +1129,14 @@ function renderPage(page, params = {}) {
         renderGroupsConfig({ restoreScroll: prevPage === 'chat' });
         _setPageText('title', 'groups.page.title', 'Chats');
         _setPageText('subtitle', 'groups.page.subtitle', 'Pick what to monitor and backfill');
+    } else if (page === 'import') {
+        const name = getGroupName(params.groupId);
+        _setPageRaw('title', name);
+        _setPageText('subtitle', 'import.subtitle', 'Import files you already have');
+        updateHeaderAvatar(params.groupId, name);
+        import('./import.js')
+            .then((m) => m.showImport({ groupId: params.groupId, name }))
+            .catch((e) => console.error('import', e));
     } else if (page === 'messages') {
         const name = getGroupName(params.groupId);
         _setPageRaw('title', name);
@@ -1348,6 +1362,9 @@ function registerRoutes() {
     // A chat's archived conversation (#126, js/conversation.js).
     router.route('/messages/:groupId', ({ params }) => {
         renderPage('messages', { groupId: params.groupId, navKey: 'viewer' });
+    });
+    router.route('/import/:groupId', ({ params }) => {
+        renderPage('import', { groupId: params.groupId, navKey: 'groups' });
     });
     router.route('/groups/:groupId', ({ params }) => {
         // Chat details page. `from` (the page we're coming from, unset on
@@ -2021,7 +2038,9 @@ function _setPageRaw(which, text) {
 // Header subtitle for the gallery: "N files", or "N results" while the
 // toolbar holds a search query.
 function _setGallerySubtitle(total) {
-    if (total == null) return;
+    // A gallery page that finishes loading after the user moved on must not
+    // overwrite the other page's subtitle.
+    if (total == null || state.currentPage !== 'viewer') return;
     _setPageRaw(
         'subtitle',
         state.searchQuery

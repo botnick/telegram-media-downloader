@@ -9809,3 +9809,268 @@ html.theme-light .cv-name {
     text-align: center;
     color: var(--tg-textSecondary);
 }
+
+/* ── Import an existing collection (js/import.js, #129) ─────────────── */
+.im-page {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 12px 12px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color: var(--tg-text);
+}
+.im-page.hidden {
+    display: none;
+}
+.im-intro p,
+.im-help {
+    color: var(--tg-textSecondary);
+    font-size: 13.5px;
+    line-height: 1.45;
+}
+.im-card {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--tg-border);
+    background: var(--tg-panel);
+}
+.im-label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+    font-size: 14px;
+}
+.im-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+.im-input {
+    flex: 1 1 260px;
+    min-width: 0;
+    min-height: 44px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 14px;
+}
+.im-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 16px;
+    white-space: nowrap;
+}
+.im-btn:focus-visible,
+.im-mode input:focus-visible,
+.im-item input:focus-visible,
+.im-list summary:focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+}
+.im-folder-line {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow-wrap: anywhere;
+}
+.im-progress,
+.im-note,
+.im-done {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+.im-progress > span,
+.im-note > span,
+.im-done > span {
+    flex: 1 1 200px;
+}
+.im-spin {
+    font-size: 20px;
+    color: var(--tg-blue);
+    animation: im-spin 1s linear infinite;
+}
+@keyframes im-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .im-spin {
+        animation: none;
+    }
+}
+.im-done > i {
+    font-size: 20px;
+    color: var(--tg-green);
+}
+.im-note--error {
+    border-color: var(--tg-red);
+}
+.im-note--error > i {
+    color: var(--tg-red);
+}
+.im-errors ul {
+    margin-top: 6px;
+    padding-left: 18px;
+    list-style: disc;
+    font-size: 13px;
+    color: var(--tg-red);
+    overflow-wrap: anywhere;
+}
+.im-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+}
+.im-tile {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--tg-border);
+    background: var(--tg-panel);
+    font-size: 13px;
+    color: var(--tg-textSecondary);
+}
+.im-tile i {
+    font-size: 18px;
+}
+.im-tile strong {
+    font-size: 18px;
+    color: var(--tg-text);
+}
+.im-tile span {
+    flex-basis: 100%;
+}
+.im-modes > legend {
+    float: left;
+    width: 100%;
+    padding: 0;
+}
+.im-tile--matched i {
+    color: var(--tg-green);
+}
+.im-tile--review i {
+    color: var(--tg-orange);
+}
+.im-tile--unmatched i,
+.im-tile--already i {
+    color: var(--tg-textSecondary);
+}
+.im-tile--missing i {
+    color: var(--tg-blue);
+}
+.im-modes {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.im-mode {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 6px 4px;
+    min-height: 44px;
+    cursor: pointer;
+}
+.im-mode input {
+    margin-top: 4px;
+    accent-color: var(--tg-blue);
+}
+.im-mode span {
+    display: flex;
+    flex-direction: column;
+}
+.im-mode small {
+    color: var(--tg-textSecondary);
+    font-size: 12.5px;
+}
+.im-list summary {
+    cursor: pointer;
+    font-weight: 600;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+}
+.im-list ul {
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+}
+.im-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 6px 0;
+    border-top: 1px solid var(--tg-border);
+    font-size: 13.5px;
+}
+.im-item label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 240px;
+    min-width: 0;
+    min-height: 32px;
+    cursor: pointer;
+}
+.im-item input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--tg-blue);
+    flex: none;
+}
+.im-file {
+    overflow-wrap: anywhere;
+}
+.im-item--plain .im-file,
+.im-item > .im-file {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+.im-file small,
+.im-item small {
+    color: var(--tg-textSecondary);
+}
+.im-arrow {
+    color: var(--tg-textSecondary);
+}
+.im-msg {
+    flex: 1 1 240px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.im-msg em,
+.im-method {
+    color: var(--tg-textSecondary);
+    font-size: 12px;
+    font-style: normal;
+}
+.im-select {
+    flex: 1 1 240px;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 40px;
+}
+.im-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.im-next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+.im-next p {
+    flex: 1 1 260px;
+    font-size: 13.5px;
+    color: var(--tg-textSecondary);
+}

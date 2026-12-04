@@ -43,6 +43,8 @@ const ADMIN_ROUTE_PREFIXES = [
     '/stories',
     '/account/add',
     '/maintenance',
+    '/messages',
+    '/import',
 ];
 // Settings sub-routes guests CAN reach. Everything else under /settings
 // (system, accounts, downloads, network) bounces.
