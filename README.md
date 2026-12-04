@@ -94,6 +94,14 @@ TGDL_DATA_DIR=./data ./tgdl-server
 On the same machine, `http://localhost:3000` shows the setup form for the
 first password. Install ffmpeg for thumbnails and video previews.
 
+On Windows, [Scoop](https://scoop.sh) installs and updates it, keeping your
+data across updates ([details](docs/DEPLOY.md#windows-with-scoop)):
+
+```powershell
+scoop bucket add tgdl https://github.com/botnick/telegram-media-downloader
+scoop install tgdl/tgdl-server
+```
+
 Prefer a git checkout? `./runner.sh` (Windows: `run_safe.bat`) downloads and
 verifies the matching release for you. Details, systemd and reverse-proxy
 examples: [Install and deploy](docs/DEPLOY.md).

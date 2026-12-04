@@ -12,6 +12,9 @@ Requested by **[@sampotter123](https://github.com/sampotter123)** in #128. Thank
 - Database: new nullable `downloads.topic_id` and `topic_name` columns and the `idx_downloads_topic` index, added automatically on start.
 - Service worker cache version `v39000`.
 
+### Packaging (after the release)
+- **Scoop for Windows** (#130, requested by [@sampotter123](https://github.com/sampotter123)): `scoop bucket add tgdl https://github.com/botnick/telegram-media-downloader` then `scoop install tgdl/tgdl-server`. The data folder lives in Scoop's persist folder and survives updates. See docs/DEPLOY.md#windows-with-scoop.
+
 ## [3.8.0] — 2026-12-04
 Requested by **[@sampotter123](https://github.com/sampotter123)** in #127. Thank you!
 ### Added

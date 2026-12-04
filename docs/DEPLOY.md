@@ -9,12 +9,13 @@ nav_order: 2
 Telegram Media Downloader is one `tgdl-server` process with the dashboard
 embedded in the binary. ffmpeg (for thumbnails, seekbar previews and video
 work) is the only external program it calls. Face recognition and NSFW
-scanning are [optional sidecar containers](#optional-ai-sidecars). Pick one of the three ways to run it:
+scanning are [optional sidecar containers](#optional-ai-sidecars). Pick one of these ways to run it:
 
 | Option | Best for | Needs |
 |---|---|---|
 | [Docker Compose](#docker-compose) | Servers, NAS, most people | Docker with Compose |
 | [Release binary](#release-binary) | A plain Linux, Windows or macOS machine | ffmpeg |
+| [Scoop](#windows-with-scoop) | Windows, installed and updated by Scoop | Scoop (ffmpeg optional) |
 | [From a git checkout](#from-a-git-checkout) | Upgraded 2.x checkouts, PM2 users | ffmpeg; Go only to build yourself |
 
 All of them need a Telegram `apiId` and `apiHash` from
@@ -114,6 +115,38 @@ TGDL_DATA_DIR=./data PORT=3000 ./tgdl-server
 Install ffmpeg from your package manager for thumbnails, or point
 `FFMPEG_PATH` at it. `./tgdl-server help` lists the commands (`setup`,
 `backup-restore`, `backup-decrypt`, `backup-oauth`, `version`).
+
+### Windows with Scoop
+
+On Windows, [Scoop](https://scoop.sh) installs and updates the release
+binary. This repository is the Scoop bucket:
+
+```powershell
+scoop bucket add tgdl https://github.com/botnick/telegram-media-downloader
+scoop install tgdl/tgdl-server
+scoop install ffmpeg        # optional: thumbnails and video previews
+tgdl-server                 # in a NEW terminal; then open http://localhost:3000
+```
+
+Open a new terminal after the first install so it sees `TGDL_DATA_DIR`.
+
+- **Updating:** `scoop update tgdl-server` (or `scoop update *`) replaces
+  only the program.
+- **Where the data lives:** the manifest sets `TGDL_DATA_DIR` to
+  `~\scoop\persist\tgdl-server\data` (settings, database, Telegram
+  sessions and downloads). Updates and `scoop uninstall tgdl-server` leave
+  it in place; only `scoop uninstall --purge` removes it.
+- **Moving from a manual install:** set `TGDL_DATA_DIR` to your existing
+  data folder instead, or copy that folder to the path above before the
+  first start.
+- **Other settings:** `PORT`, `TGDL_BIND_HOST` and the other variables in
+  [Configuration](CONFIGURATION.md#environment-variables) work as usual.
+- **Service:** the server runs in the console. To keep it running in the
+  background, use the Task Scheduler ("At log on", start `tgdl-server`) or a
+  service wrapper such as NSSM.
+- **Manifest:** `bucket/tgdl-server.json` is updated after each release
+  (`scripts/update-scoop.py <version>`). Scoop may take a few minutes to see
+  a new version.
 
 ### systemd
 
