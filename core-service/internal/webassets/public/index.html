@@ -3811,6 +3811,8 @@
 
                     <!-- Whole-app backup & restore (js/full-backup.js renders it). -->
                     <section id="full-backup-card" class="bg-tg-panel rounded-xl p-4 mb-3"></section>
+                    <!-- Archive locations (js/archive-locations.js renders it). -->
+                    <section id="archive-locations-card" class="bg-tg-panel rounded-xl p-4 mb-3"></section>
 
                     <div id="backup-empty" class="hidden bg-tg-panel rounded-xl p-8 text-center text-sm text-tg-textSecondary mb-3">
                         <i class="ri-cloud-off-line text-3xl block mb-2 text-tg-textSecondary/60"></i>
@@ -4223,6 +4225,14 @@
         <button id="selection-pin" type="button" class="selection-action px-3 py-1 rounded-full bg-yellow-500/20 text-yellow-300 hover:bg-yellow-500/30" data-admin-only
             data-i18n-title="favorites.pin" title="Pin">
             <i class="ri-pushpin-2-line" aria-hidden="true"></i> <span data-i18n="favorites.pin">Pin</span>
+        </button>
+        <button id="selection-archive" type="button" class="selection-action px-3 py-1 rounded-full bg-tg-blue/10 text-tg-text hover:bg-tg-blue/20" data-admin-only
+            data-i18n-title="archive.move" title="Move to archive">
+            <i class="ri-inbox-archive-line" aria-hidden="true"></i> <span data-i18n="archive.move_short">Archive</span>
+        </button>
+        <button id="selection-unarchive" type="button" class="selection-action px-3 py-1 rounded-full bg-tg-blue/10 text-tg-text hover:bg-tg-blue/20" data-admin-only
+            data-i18n-title="archive.restore" title="Restore from archive">
+            <i class="ri-inbox-unarchive-line" aria-hidden="true"></i> <span data-i18n="archive.restore_short">Restore</span>
         </button>
         <button id="selection-delete" type="button" class="selection-action px-3 py-1 rounded-full bg-red-500/20 text-red-400 hover:bg-red-500/30" data-admin-only
             data-i18n-title="viewer.selection.delete" title="Delete">

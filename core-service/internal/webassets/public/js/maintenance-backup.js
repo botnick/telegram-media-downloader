@@ -17,6 +17,7 @@ import { showToast, escapeHtml, formatBytes, formatRelativeTime } from './utils.
 import { openSheet, confirmSheet } from './sheet.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { init as initFullBackup } from './full-backup.js';
+import { init as initArchiveLocations } from './archive-locations.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -849,6 +850,7 @@ export async function init() {
     _wireWs();
     _wirePage();
     initFullBackup().catch(() => {});
+    initArchiveLocations().catch(() => {});
     await _refreshDestinations();
     await _refreshRecent();
 }

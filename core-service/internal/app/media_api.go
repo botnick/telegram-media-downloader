@@ -287,8 +287,20 @@ func (a *App) handleThumb(w http.ResponseWriter, r *http.Request) {
 		writeText(w, r, http.StatusBadRequest, "Bad id")
 		return
 	}
-	var stored, kind string
-	err = a.db.Reader.QueryRowContext(r.Context(), `SELECT COALESCE(file_path,''), COALESCE(file_type,'') FROM downloads WHERE id=?`, id).Scan(&stored, &kind)
+	var stored, kind, archLoc, archRel string
+	err = a.db.Reader.QueryRowContext(r.Context(), `SELECT COALESCE(file_path,''), COALESCE(file_type,''), COALESCE(archive_location,''), COALESCE(archive_path,'') FROM downloads WHERE id=?`, id).Scan(&stored, &kind, &archLoc, &archRel)
+	// An archived entry keeps its thumbnail: a cached one is served even
+	// while the drive is disconnected, and a new one is rendered from the
+	// archive copy while it is connected.
+	root := a.downloadsDir
+	if err == nil && stored == "" && archLoc != "" && archRel != "" {
+		stored = archRel
+		if l, lerr := a.archiveLocation(r.Context(), archLoc); lerr == nil && archiveLocationOnline(l) {
+			root = l.Path
+		} else {
+			root = ""
+		}
+	}
 	if err != nil || !thumbnailKind(kind) || stored == "" {
 		w.Header().Set("Cache-Control", "no-store")
 		writeText(w, r, http.StatusNotFound, "No thumb")
@@ -299,12 +311,17 @@ func (a *App) handleThumb(w http.ResponseWriter, r *http.Request) {
 	name := hex.EncodeToString(key[:])[:32] + ".webp"
 	thumbPath := filepath.Join(thumbDir, name)
 	if !thumbFileNonEmpty(thumbPath) {
-		f, openErr := openMedia(a.downloadsDir, stored)
+		if root == "" {
+			w.Header().Set("Cache-Control", "no-store")
+			writeText(w, r, http.StatusNotFound, "No thumb")
+			return
+		}
+		f, openErr := openMedia(root, stored)
 		if openErr != nil {
 			writeText(w, r, http.StatusNotFound, "No thumb")
 			return
 		}
-		source := filepath.Join(a.downloadsDir, filepath.FromSlash(strings.ReplaceAll(stored, "\\", "/")))
+		source := filepath.Join(root, filepath.FromSlash(strings.ReplaceAll(stored, "\\", "/")))
 		_ = f.Close()
 		if mkErr := os.MkdirAll(thumbDir, 0o700); mkErr != nil {
 			writeText(w, r, http.StatusNotFound, "No thumb")

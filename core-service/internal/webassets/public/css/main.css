@@ -1743,7 +1743,8 @@ html.theme-light .notify-source-chip {
    pill marks files whose source got deleted (kept forever); the
    hourglass pill marks pending files (auto-prune at countdown). */
 .badge-rescued,
-.badge-pending {
+.badge-pending,
+.badge-archived {
     position: absolute;
     top: 4px;
     right: 4px;
@@ -1758,6 +1759,12 @@ html.theme-light .notify-source-chip {
 }
 .badge-rescued {
     background: rgba(42, 171, 238, 0.85);
+}
+.badge-archived {
+    background: rgba(88, 101, 120, 0.85);
+}
+.badge-archived.is-offline {
+    background: rgba(150, 90, 30, 0.9);
 }
 .badge-pending {
     background: rgba(244, 180, 0, 0.85);

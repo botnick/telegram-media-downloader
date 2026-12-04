@@ -473,6 +473,13 @@ async function init() {
     ws.on('bulk_delete', () => {
         if (state.currentPage === 'viewer') refreshCurrentPage();
     });
+    // An archive move/restore finished: tiles change status (#127).
+    ws.on('archive_job', (m) => {
+        if (m?.job && !m.job.running) {
+            if (state.selected) state.selected.clear();
+            if (state.currentPage === 'viewer') refreshCurrentPage();
+        }
+    });
     // Rescue Mode aggregate — fires once after every sweep. The per-row
     // `file_deleted` events above already kept the gallery + stats in
     // sync; the aggregate is just a friendly toast so the operator sees
@@ -2833,6 +2840,19 @@ function _wireMediaGridDelegation(grid) {
             ev.preventDefault();
             return;
         }
+        const picked = state.files[idx];
+        if (picked?.storage === 'offline') {
+            showToast(
+                i18nTf(
+                    'archive.offline_open',
+                    { name: picked.archiveLocation?.name || '' },
+                    `This file is archived on “${picked.archiveLocation?.name || ''}”. Connect that drive to open it.`,
+                ),
+                'warning',
+                6000,
+            );
+            return;
+        }
         Viewer.openMediaViewer(idx);
     });
 }
@@ -3022,6 +3042,18 @@ function renderGalleryEmptyState() {
  * to pin the file before it sweeps.
  */
 function renderRescueBadge(file) {
+    // Archive locations (#127): the file lives on an archive drive.
+    if (file && (file.storage === 'archived' || file.storage === 'offline')) {
+        const where = file.archiveLocation?.name || '';
+        const offline = file.storage === 'offline';
+        const label = offline
+            ? i18nT('archive.badge.offline', 'Archived · offline')
+            : i18nT('archive.badge.archived', 'Archived');
+        const tip = offline
+            ? i18nTf('archive.badge.offline_tip', { name: where }, `Archived on “${where}”, which is not connected now.`)
+            : i18nTf('archive.badge.archived_tip', { name: where }, `Archived on “${where}”.`);
+        return `<div class="badge-archived${offline ? ' is-offline' : ''}" title="${escapeHtml(tip)}"><i class="ri-archive-line" aria-hidden="true"></i> ${escapeHtml(label)}</div>`;
+    }
     if (file && file.rescuedAt) {
         const label = i18nT('viewer.badge.rescued', 'Rescued');
         return `<div class="badge-rescued" title="${escapeHtml(label)}">🛟 ${escapeHtml(label)}</div>`;
@@ -3403,6 +3435,22 @@ async function setupMediaSearch() {
                 submit.disabled = false;
             }
         });
+    });
+
+    // Archive locations (#127): own entries only; the server skips files
+    // that are not local (move) or not archived (restore).
+    const selectedOwnIds = () => bulkDeleteTargets(Array.from(state.selected || []), state.files).ids;
+    document.getElementById('selection-archive')?.addEventListener('click', async () => {
+        const ids = selectedOwnIds();
+        if (!ids.length) return;
+        const { openMoveToArchive } = await import('./archive-locations.js');
+        openMoveToArchive({ ids });
+    });
+    document.getElementById('selection-unarchive')?.addEventListener('click', async () => {
+        const ids = selectedOwnIds();
+        if (!ids.length) return;
+        const { restoreFromArchive } = await import('./archive-locations.js');
+        restoreFromArchive({ ids });
     });
 
     selDel?.addEventListener('click', async () => {

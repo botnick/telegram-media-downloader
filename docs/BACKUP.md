@@ -120,6 +120,61 @@ finish the restore. Set `TGDL_RESTART_ON_EXIT=1` for another supervisor that
 restarts on a non-zero exit, or `TGDL_RESTART_ON_EXIT=0` for a container
 without a restart policy.
 
+## Archive locations
+
+Archive locations (3.8) free space in the downloads folder without losing
+anything from the library. An archive location is a folder on the server, for
+example an external USB drive, a second disk or a NAS mount. Files moved there
+stay in the library, keep their thumbnails, and are never downloaded again.
+
+**Add a location.** Settings → Tools → Backup & sync → Backup → *Archive
+locations* → *Add location*. Enter a name and the folder's full path as the
+server sees it. The folder must exist, be writable, and must not be inside the
+downloads or data folders (or contain them). The server writes a small marker
+file, `.tgdl-archive`, into it. In Docker, mount the drive into the container
+first and enter the path inside the container:
+
+```yaml
+services:
+  tgdl:
+    volumes:
+      - /mnt/usb-4tb:/archive   # then add /archive as the location
+```
+
+**Move files.** In the library, select files (or open a chat and select all)
+and choose *Archive*. Each file is copied to the same relative path under the
+location (`<chat>/<type>/<file>`), flushed to disk, read back and compared by
+SHA-256. Only then does the library entry point at the archive and the
+original is deleted. A file that a backup destination has not copied yet is
+skipped until the backup catches up. An existing different file at the
+destination is never overwritten.
+
+**Connected or not.** A location counts as connected while its folder and the
+`.tgdl-archive` marker are present. Archived files open from the drive while
+it is connected; tiles show an *Archived* badge. When the drive is unplugged
+the tiles show *Archived · offline*, thumbnails already made are still shown,
+and opening the file asks you to connect the drive. Nothing is removed from
+the library while a drive is away: file checks (Maintenance → Verify files
+and the hourly sweep) skip pruning while any archive location is offline.
+
+**Files you moved yourself.** If you copy files to the archive drive by hand,
+keep the same relative path and press *Scan* on the location. Entries whose
+file is missing from the downloads folder but present in the archive, with
+the same size, are marked archived. The file check does the same on its own
+instead of removing such entries.
+
+**Restore.** Select archived files and choose *Restore*. They are copied back
+into the downloads folder, checked, and removed from the archive. The drive
+must be connected.
+
+**Remove a location.** *Remove* forgets the location only when no files are
+archived there; restore them first. Files on the drive are never deleted by
+removing it.
+
+Archived files are not part of the backup mirror or snapshots, since they no
+longer live in the downloads folder. Back up the archive drive separately if
+you need a second copy.
+
 ## Providers
 
 The dashboard offers these forms. `GET /api/backup/providers` returns the same

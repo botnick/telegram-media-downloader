@@ -253,4 +253,37 @@ func TestArchiveHTTPMovesAChatAndLibraryShowsStatus(t *testing.T) {
 	if code != 200 || len(locs) != 1 || locs[0].(map[string]any)["files"].(float64) != 2 || locs[0].(map[string]any)["online"] != true {
 		t.Fatalf("locations=%d %v", code, out)
 	}
+	raw := func(path string) (int, string) {
+		t.Helper()
+		r := httptest.NewRequest("GET", path, nil)
+		r.AddCookie(&http.Cookie{Name: a.sessions.CookieName(), Value: token})
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	// The chat list still counts archived files.
+	if code, body := raw("/api/downloads"); code != 200 || !strings.Contains(body, `"totalFiles":2`) {
+		t.Fatalf("chat list=%d %s", code, body)
+	}
+	// A cached thumbnail of an archived file is served, also while its drive
+	// is disconnected.
+	if _, err := a.db.Writer.Exec(`UPDATE downloads SET file_type='photo'`); err != nil {
+		t.Fatal(err)
+	}
+	thumbs := filepath.Join(a.dataDir, "thumbs")
+	if err := os.MkdirAll(thumbs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(thumbCachePath(thumbs, 1), []byte("RIFF0000WEBPVP8 "), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, archiveMarkerName)); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := raw("/api/thumbs/1"); code != 200 || body != "RIFF0000WEBPVP8 " {
+		t.Fatalf("archived thumb=%d %q", code, body)
+	}
+	if code, _ := raw("/api/thumbs/2"); code != 404 {
+		t.Fatalf("thumb rendered from a disconnected drive: %d", code)
+	}
 }

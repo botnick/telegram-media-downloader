@@ -156,6 +156,10 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   the dashboard: one encrypted file with the database, settings and Telegram
   accounts (no media), restored with a verified, crash-safe swap at the next
   start.
+- [Archive locations](BACKUP.md#archive-locations): move files to an external
+  drive or NAS folder with a verified copy. They stay in the library with an
+  *Archived* badge, are never downloaded again, and keep their entries while
+  the drive is unplugged.
   `tgdl-server backup-oauth gdrive|dropbox` gets a refresh token on a headless
   server.
 - [Cluster mode](CLUSTER.md): pair instances, browse and stream each other's
