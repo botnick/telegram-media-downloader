@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.0] — 2026-12-04
+Requested by **[@sampotter123](https://github.com/sampotter123)** in #128. Thank you!
+### Added
+- **Folders per forum topic** (#128). Settings → Download → *Folders for forum topics* chooses where files from forum groups are saved: *Chat / type* (default, unchanged), *Chat / topic / type* (`Group/Cats (5)/images/`) or *Chat / type / topic* (`Group/images/Cats (5)/`). A forum chat's settings page can override it (Forum topics → *Folders for topics*). It applies to the realtime monitor, history backfill, pasted links and the auto-forward download fallback; chats without topics keep `<chat>/<type>/`, and General-topic messages go to `General (1)`. Topic folders carry the topic ID, so a renamed topic keeps its folder and two topics with the same name never mix. Topic names are read from Telegram only while a topic layout is selected, cached for 30 minutes per chat. Archive locations keep these paths. Existing files stay where they are. See docs/CONFIGURATION.md#folders-for-forum-topics.
+- **The catalog records each download's forum topic**: `downloads.topic_id` and the topic name at download time (`topic_name`), with any layout.
+### Changed
+- Config: `download.folderLayout` (`chat_type`, `chat_topic_type`, `chat_type_topic`) and a per-chat `folderLayout`; invalid values are refused with `400`.
+- Database: new nullable `downloads.topic_id` and `topic_name` columns and the `idx_downloads_topic` index, added automatically on start.
+- Service worker cache version `v39000`.
+
 ## [3.8.0] — 2026-12-04
 Requested by **[@sampotter123](https://github.com/sampotter123)** in #127. Thank you!
 ### Added
