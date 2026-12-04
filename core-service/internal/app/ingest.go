@@ -44,10 +44,16 @@ func (a *App) ingestTelegramWithForward(ctx context.Context, message *tg.Message
 			return download.Record{}, err
 		}
 		item.Type = "stories"
-	} else if engine.Origin(ctx) != "url" {
-		// A link the operator pasted is always catalogued; monitored and
-		// backfilled messages follow download.skipDuplicates.
-		item.SkipDuplicates = a.skipDuplicates(ctx)
+	} else {
+		if cfg, cfgErr := a.config.Load(ctx); cfgErr == nil {
+			if engine.Origin(ctx) != "url" {
+				// A link the operator pasted is always catalogued; monitored
+				// and backfilled messages follow download.skipDuplicates.
+				dl, _ := cfg["download"].(map[string]any)
+				item.SkipDuplicates = dl["skipDuplicates"] == true
+			}
+			a.applyTopicFolder(ctx, cfg, &item, message, accountID)
+		}
 	}
 	origin := engine.Origin(ctx)
 	attemptID, err := a.startProcessingAttempt(ctx, item, origin)

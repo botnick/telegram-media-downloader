@@ -406,6 +406,24 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			}
 		}
 	}
+	// Forum topics (#128): the topic a file came from, and its name when it
+	// was downloaded.
+	for _, column := range []struct{ name, kind string }{
+		{"topic_id", "INTEGER"}, {"topic_name", "TEXT"},
+	} {
+		var exists int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('downloads') WHERE name=?`, column.name).Scan(&exists); err != nil {
+			return 0, err
+		}
+		if exists == 0 {
+			if _, err := db.ExecContext(ctx, `ALTER TABLE downloads ADD COLUMN `+column.name+` `+column.kind); err != nil {
+				return 0, fmt.Errorf("add topic column %s: %w", column.name, err)
+			}
+		}
+	}
+	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_downloads_topic ON downloads(group_id, topic_id, id) WHERE topic_id IS NOT NULL`); err != nil {
+		return 0, err
+	}
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS archive_locations (
 		id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL)`); err != nil {
 		return 0, err

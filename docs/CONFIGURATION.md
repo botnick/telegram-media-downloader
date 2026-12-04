@@ -17,17 +17,57 @@ port to listen on and how to sit behind a proxy.
 |---|---|
 | **Settings → Telegram API** | `apiId` and `apiHash` from [my.telegram.org](https://my.telegram.org) |
 | **Settings → Accounts** | Telegram accounts (phone and login code, or a QR code scanned from the Telegram app; optional 2FA) |
-| **Settings → Downloads** | Concurrent downloads (1–50, the starting point of the [adaptive concurrency](#advanced-settings)), attempts per file (1–20, counting the first), bandwidth limit (0 = unlimited) |
+| **Settings → Downloads** | Concurrent downloads (1–50, the starting point of the [adaptive concurrency](#advanced-settings)), attempts per file (1–20, counting the first), bandwidth limit (0 = unlimited), skip duplicates, [folders for forum topics](#folders-for-forum-topics) (`download.folderLayout`) |
 | **Settings → Downloads** (disk) | Library size cap (`maxTotalSize`) and **Auto-rotate when full**, see [disk rotation](#advanced-settings) |
 | **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, HTTP, MTProxy), dashboard and guest passwords, share links, CSP and HTTPS policy, rescue mode, appearance |
 | **Settings → Forward protection** | Protect forwarded copies by default (`forwarding.protect`); a chat can override it |
-| **Chats → a chat** | Monitor on/off, media types, senders, forum topics, which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
+| **Chats → a chat** | Monitor on/off, media types, senders, forum topics and their folder layout (`folderLayout`), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
 | **Maintenance** | Updates, database tools, logs, sessions, cluster pairing and sweep, seekbar previews, NSFW review |
 | **Safety & AI** | Face recognition and its sidecar, see [AI](AI.md) |
 | **Backup** | Destinations and schedules, see [Backup](BACKUP.md) |
 
 Settings that 3.x does not act on (`rateLimits` and `pollingInterval`) are
 kept as they are but have no effect.
+
+### Folders for forum topics
+
+Files are saved as `<chat>/<type>/<file>` by default (`images`, `videos`,
+`documents`, `audio`, `stickers`, `gifs`). For forum groups,
+**Settings → Download → Folders for forum topics** (`download.folderLayout`)
+can add the topic to the path:
+
+| Value | Path |
+|---|---|
+| `chat_type` (default) | `Group/images/photo_123_….jpg` |
+| `chat_topic_type` | `Group/Cats (5)/images/photo_123_….jpg` |
+| `chat_type_topic` | `Group/images/Cats (5)/photo_123_….jpg` |
+
+- **Per chat:** a forum chat's settings page (Chats → the chat → Forum
+  topics → *Folders for topics*) can override this; *Use the default*
+  follows the global setting. The override is saved as `folderLayout` on
+  the chat.
+- **Where it applies:** the realtime monitor, history backfill, pasted
+  links and the download fallback of auto-forward.
+- **Chats without topics** always keep `<chat>/<type>/`.
+- **General topic:** messages in a forum's General topic go to
+  `General (1)`.
+- **Folder names:**
+  - A topic folder is named after the topic plus its ID. The ID keeps two
+    topics with the same name apart.
+  - A renamed topic keeps writing into the folder it already has.
+  - When the topic name cannot be read from Telegram, the folder is
+    `Topic (<id>)` until the name is known.
+- **Topic names and Telegram traffic:** the list of a forum's topics is
+  read through the account that reads the chat, only while a topic layout
+  is selected. It is cached for 30 minutes per chat; a topic that is not in
+  the list yet (a new one) triggers one extra lookup at most every 15
+  seconds, and a failed lookup waits 2 minutes.
+- **Catalog:** every download records the topic ID (`downloads.topic_id`)
+  and the topic name at download time (`downloads.topic_name`), whatever
+  the layout.
+- **Existing files** stay where they are when the layout changes.
+- **Archive locations** keep the relative path, so the topic folders carry
+  over to the archive drive.
 
 ## Advanced settings
 

@@ -801,6 +801,33 @@ function monitorSub() {
         : i18nT('chat.monitor.sub_off', 'Off — new posts are not downloaded');
 }
 
+// Folder layout for this chat's topics (#128). Empty = the global setting.
+function folderLayoutField(g) {
+    const value = ['chat_type', 'chat_topic_type', 'chat_type_topic'].includes(g?.folderLayout) ? g.folderLayout : '';
+    const opt = (v, key, fallback) =>
+        `<option value="${v}" ${value === v ? 'selected' : ''}>${escapeHtml(i18nT(key, fallback))}</option>`;
+    return `
+        <div class="cd-route-field mt-3">
+            <label class="cd-label" for="folder-layout-trigger">${escapeHtml(i18nT('chat.folder_layout.label', 'Folders for topics'))}</label>
+            <div class="cd-search-select" data-search-select>
+                <button id="folder-layout-trigger" type="button" class="tg-input cd-input cd-select-trigger" data-select-trigger aria-haspopup="listbox" aria-expanded="false">
+                    <span data-select-value></span>
+                    <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
+                </button>
+                <div class="cd-select-menu hidden" data-select-menu data-no-search>
+                    <div class="cd-select-options" data-select-options role="listbox"></div>
+                </div>
+                <select id="folder-layout" class="cd-native-select" data-selected="${value}" tabindex="-1" aria-hidden="true">
+                    ${opt('', 'chat.folder_layout.inherit', 'Use the default (Settings → Download)')}
+                    ${opt('chat_type', 'settings.download.layout.chat_type', 'Chat / type')}
+                    ${opt('chat_topic_type', 'settings.download.layout.chat_topic_type', 'Chat / topic / type')}
+                    ${opt('chat_type_topic', 'settings.download.layout.chat_type_topic', 'Chat / type / topic')}
+                </select>
+            </div>
+            <p class="cd-help">${escapeHtml(i18nT('chat.folder_layout.help', 'Where new downloads from this forum are saved. Files already downloaded stay where they are.'))}</p>
+        </div>`;
+}
+
 function render() {
     const el = root();
     if (!el || !cur) return;
@@ -936,6 +963,7 @@ function render() {
                         </div>
                         <p id="cd-topics-help" class="cd-help">${escapeHtml(i18nT('group.topics.note', 'No topics selected means all topics. This filter decides which messages reach download and auto-forward; Forward to routes choose their destinations.'))}</p>
                         </div>
+                        ${folderLayoutField(g)}
                         </div>
                     </section>` : cur.topicsUnavailable ? `
                         <p class="cd-help" role="status">${escapeHtml(i18nT('group.fwd.topics_error', "Topic names are unavailable. Saved topic rules still apply, but you can't edit them now."))}</p>` : ''}
@@ -1861,6 +1889,10 @@ async function onChange(e) {
         } else {
             queueSave({ autoForward: { routes }, ...(confirmForwardReroute ? { confirmForwardReroute: true } : {}) }, 0);
         }
+    } else if (id === 'folder-layout') {
+        e.target.dataset.selected = e.target.value;
+        if (cur.group) cur.group.folderLayout = e.target.value || undefined;
+        queueSave({ folderLayout: e.target.value || null }, 0);
     } else if (e.target.matches('[data-topic-filter-id]') || id === 'topics-mode') {
         const rule = topicsPatch().topics;
         if (cur.group) cur.group.topics = { ...(cur.group.topics || {}), ...rule };

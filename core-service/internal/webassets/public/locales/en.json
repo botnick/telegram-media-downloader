@@ -2644,5 +2644,13 @@
     "archive.badge.offline": "Archived · offline",
     "archive.badge.archived_tip": "Archived on “{name}”.",
     "archive.badge.offline_tip": "Archived on “{name}”, which is not connected now.",
-    "archive.offline_open": "This file is archived on “{name}”. Connect that drive to open it."
+    "archive.offline_open": "This file is archived on “{name}”. Connect that drive to open it.",
+    "settings.download.layout": "Folders for forum topics",
+    "settings.download.layout.chat_type": "Chat / type",
+    "settings.download.layout.chat_topic_type": "Chat / topic / type",
+    "settings.download.layout.chat_type_topic": "Chat / type / topic",
+    "settings.download.layout_help": "Where files from forum topics are saved, for example Group/Topic/images. Chats without topics always use Chat / type. Each chat can override this in its settings. Files already downloaded stay where they are.",
+    "chat.folder_layout.label": "Folders for topics",
+    "chat.folder_layout.inherit": "Use the default (Settings → Download)",
+    "chat.folder_layout.help": "Where new downloads from this forum are saved. Files already downloaded stay where they are."
 }

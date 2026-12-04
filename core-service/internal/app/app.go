@@ -60,6 +60,8 @@ type App struct {
 	bootID               string
 	fullBackups          fullBackupDownloads
 	archiveJobs          archiveJobState
+	topicNames           topicNameCache
+	topicListerOverride  topicLister
 	httpOptions          HTTPOptions
 	proxyPolicy          proxyPolicy
 	webPolicy            webPolicyCache

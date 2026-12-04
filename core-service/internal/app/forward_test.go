@@ -1088,7 +1088,9 @@ func TestAutoForwardReturnsBeforeNativeForwardCompletes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(100 * time.Millisecond):
+	// The native forward stays blocked until release, so any bound proves
+	// ingest did not wait for it; 100 ms flaked under -race on 2 CPUs.
+	case <-time.After(2 * time.Second):
 		t.Fatal("ingest waited for native forward instead of queueing it")
 	}
 	close(release)

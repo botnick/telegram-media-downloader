@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"time"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/telegram"
 	"github.com/gotd/td/tg"
@@ -117,4 +118,34 @@ func (c *Controller) SendFile(ctx context.Context, accountID string, req telegra
 	}
 	id, err := sender.SendFile(ctx, req)
 	return accountID, id, err
+}
+
+// ForumTopics lists a forum's topics through the requested account, or the
+// first loaded account when it is empty or not loaded. Used to name topic
+// folders (#128); callers cache the result.
+func (c *Controller) ForumTopics(ctx context.Context, accountID, groupID string) ([]telegram.ForumTopic, error) {
+	run, err := c.queueRun()
+	if err != nil {
+		return nil, err
+	}
+	if run.accounts[accountID] == nil {
+		if len(run.ids) == 0 {
+			return nil, ErrEngineNotRunning
+		}
+		accountID = run.ids[0]
+	}
+	lister, ok := run.accounts[accountID].(interface {
+		ForumTopics(context.Context, string) ([]telegram.ForumTopic, error)
+	})
+	if !ok {
+		return nil, errors.New("account cannot list forum topics")
+	}
+	run.jobUsers.Add(1)
+	defer run.jobUsers.Add(-1)
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if run.ctx != nil {
+		defer context.AfterFunc(run.ctx, cancel)()
+	}
+	return lister.ForumTopics(ctx, groupID)
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/download"
 	"io"
 	"math"
 	"net/http"
@@ -84,6 +85,12 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 			n := number(value, -1)
 			if n < 1 || n > 50 || n != math.Trunc(n) {
 				writeJSONError(w, http.StatusBadRequest, "download.concurrent must be an integer from 1 to 50")
+				return
+			}
+		}
+		if value, present := raw["folderLayout"]; present {
+			if v, ok := value.(string); !ok || !download.ValidLayout(v) {
+				writeJSONError(w, http.StatusBadRequest, "download.folderLayout must be chat_type, chat_topic_type or chat_type_topic")
 				return
 			}
 		}
@@ -255,6 +262,16 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				group[key] = normalized
+			case "folderLayout":
+				// Empty or null: follow download.folderLayout.
+				if v, ok := value.(string); ok && download.ValidLayout(v) {
+					group[key] = v
+				} else if value == nil || value == "" {
+					delete(group, key)
+				} else {
+					writeJSONError(w, http.StatusBadRequest, "folderLayout must be chat_type, chat_topic_type, chat_type_topic or empty")
+					return
+				}
 			case "rescueMode":
 				if mode, ok := value.(string); ok && (mode == "on" || mode == "off") {
 					group[key] = mode
@@ -303,6 +320,13 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 				}
 			case "topics":
 				saved[key] = normalizedTopics(value)
+			case "folderLayout":
+				if v, ok := value.(string); ok && download.ValidLayout(v) {
+					saved[key] = v
+				} else if value != nil && value != "" {
+					writeJSONError(w, http.StatusBadRequest, "folderLayout must be chat_type, chat_topic_type, chat_type_topic or empty")
+					return
+				}
 			case "autoForward":
 				normalized, err := normalizedAutoForward(nil, value)
 				if err != nil {

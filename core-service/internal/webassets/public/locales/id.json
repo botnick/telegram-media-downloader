@@ -2644,5 +2644,13 @@
     "archive.badge.offline": "Diarsipkan · offline",
     "archive.badge.archived_tip": "Diarsipkan di “{name}”.",
     "archive.badge.offline_tip": "Diarsipkan di “{name}”, yang saat ini tidak terhubung.",
-    "archive.offline_open": "File ini diarsipkan di “{name}”. Hubungkan drive tersebut untuk membukanya."
+    "archive.offline_open": "File ini diarsipkan di “{name}”. Hubungkan drive tersebut untuk membukanya.",
+    "settings.download.layout": "Folder untuk topik forum",
+    "settings.download.layout.chat_type": "Obrolan / jenis",
+    "settings.download.layout.chat_topic_type": "Obrolan / topik / jenis",
+    "settings.download.layout.chat_type_topic": "Obrolan / jenis / topik",
+    "settings.download.layout_help": "Tempat file dari topik forum disimpan, misalnya Grup/Topik/images. Obrolan tanpa topik selalu memakai Obrolan / jenis. Setiap obrolan dapat mengubahnya di pengaturannya. File yang sudah diunduh tetap di tempatnya.",
+    "chat.folder_layout.label": "Folder untuk topik",
+    "chat.folder_layout.inherit": "Gunakan bawaan (Pengaturan → Unduhan)",
+    "chat.folder_layout.help": "Tempat unduhan baru dari forum ini disimpan. File yang sudah diunduh tetap di tempatnya."
 }

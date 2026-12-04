@@ -2644,5 +2644,13 @@
     "archive.badge.offline": "เก็บถาวร · ไม่ได้เชื่อมต่อ",
     "archive.badge.archived_tip": "เก็บไว้ที่ “{name}”",
     "archive.badge.offline_tip": "เก็บไว้ที่ “{name}” ซึ่งตอนนี้ไม่ได้เชื่อมต่อ",
-    "archive.offline_open": "ไฟล์นี้เก็บไว้ที่ “{name}” เสียบไดรฟ์นั้นก่อนจึงจะเปิดได้"
+    "archive.offline_open": "ไฟล์นี้เก็บไว้ที่ “{name}” เสียบไดรฟ์นั้นก่อนจึงจะเปิดได้",
+    "settings.download.layout": "โฟลเดอร์สำหรับหัวข้อในกลุ่ม (ฟอรัม)",
+    "settings.download.layout.chat_type": "แชท / ประเภท",
+    "settings.download.layout.chat_topic_type": "แชท / หัวข้อ / ประเภท",
+    "settings.download.layout.chat_type_topic": "แชท / ประเภท / หัวข้อ",
+    "settings.download.layout_help": "ไฟล์จากหัวข้อในกลุ่มฟอรัมจะถูกเก็บที่ไหน เช่น กลุ่ม/หัวข้อ/images แชทที่ไม่มีหัวข้อใช้ แชท / ประเภท เสมอ ตั้งแยกรายแชทได้ในหน้าตั้งค่าแชท ไฟล์ที่โหลดไว้แล้วอยู่ที่เดิม",
+    "chat.folder_layout.label": "โฟลเดอร์ตามหัวข้อ",
+    "chat.folder_layout.inherit": "ใช้ค่าเริ่มต้น (ตั้งค่า → Download)",
+    "chat.folder_layout.help": "ไฟล์ใหม่จากฟอรัมนี้จะถูกเก็บที่ไหน ไฟล์ที่โหลดไว้แล้วอยู่ที่เดิม"
 }

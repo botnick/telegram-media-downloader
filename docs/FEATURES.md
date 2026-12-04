@@ -37,6 +37,10 @@ This page lists what the current 3.x release (3.5) does. Detailed guides:
 - **Per-chat filters**: photos, videos, files, links, voice messages, GIFs and
   stickers; include or exclude specific senders; include or exclude forum
   topics.
+- **Folders per forum topic** (optional): save files from forum groups as
+  `Group/Topic/images` or `Group/images/Topic`, globally or per chat; every
+  download records its topic ID and name. See
+  [Configuration](CONFIGURATION.md#folders-for-forum-topics).
 - **History backfill**: pull older messages, catch up from the newest, or
   rescan, with a message limit (default 100, up to 50,000, or 0 for
   unlimited) and an optional date window (messages sent between two days).

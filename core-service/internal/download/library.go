@@ -34,6 +34,16 @@ type Item struct {
 	Identity   telegram.MediaIdentity
 	Facts      telegram.MediaFacts
 	TTLSeconds int // self-destruct timer of the source media, 0 when none
+	// TopicID and TopicName: the forum topic of the message (0 and "" outside
+	// forums). Layout places files: LayoutChatType (default),
+	// LayoutChatTopicType or LayoutChatTypeTopic. Topic layouts only apply
+	// when TopicID is set.
+	TopicID   int64
+	TopicName string
+	Layout    string
+	// TopicFolder, when set, is the folder already used for this topic, so
+	// a renamed topic keeps writing into one folder.
+	TopicFolder string
 	// SkipDuplicates: media already in the library under another message is
 	// not catalogued again. Reposts and forwards of one photo or clip
 	// otherwise each became an entry pointing at the same file.
@@ -323,6 +333,34 @@ func safeComponent(value string) string {
 	return value
 }
 
+// Folder layouts (#128).
+const (
+	LayoutChatType      = "chat_type"
+	LayoutChatTopicType = "chat_topic_type"
+	LayoutChatTypeTopic = "chat_type_topic"
+)
+
+// ValidLayout reports whether v names a folder layout.
+func ValidLayout(v string) bool {
+	return v == LayoutChatType || v == LayoutChatTopicType || v == LayoutChatTypeTopic
+}
+
+// TopicFolder names a topic's folder: its name with the ID as a suffix, so
+// a renamed topic keeps one folder and two topics with one name never mix.
+func TopicFolder(id int64, name string) string {
+	suffix := " (" + strconv.FormatInt(id, 10) + ")"
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "Topic" + suffix
+	}
+	name = safeComponent(name)
+	for len(name)+len(suffix) > 120 {
+		_, n := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-n]
+	}
+	return strings.TrimRight(name, " .") + suffix
+}
+
 func (l *Library) destination(item Item) (string, error) {
 	group := item.GroupName
 	if strings.TrimSpace(group) == "" {
@@ -342,6 +380,21 @@ func (l *Library) destination(item Item) (string, error) {
 		folder = "gifs"
 	}
 	dir := filepath.Join(safeComponent(group), folder)
+	if item.TopicID > 0 {
+		topic := TopicFolder(item.TopicID, item.TopicName)
+		// Reuse the topic's earlier folder unless that one was only named
+		// "Topic (<id>)" because the name was unknown then.
+		if existing := safeComponent(item.TopicFolder); item.TopicFolder != "" && strings.HasSuffix(existing, " ("+strconv.FormatInt(item.TopicID, 10)+")") &&
+			(existing != TopicFolder(item.TopicID, "") || strings.TrimSpace(item.TopicName) == "") {
+			topic = existing
+		}
+		switch item.Layout {
+		case LayoutChatTopicType:
+			dir = filepath.Join(safeComponent(group), topic, folder)
+		case LayoutChatTypeTopic:
+			dir = filepath.Join(safeComponent(group), folder, topic)
+		}
+	}
 	root, err := os.OpenRoot(l.root)
 	if err != nil {
 		return "", err
@@ -577,16 +630,16 @@ func (l *Library) register(ctx context.Context, item Item, media candidate, reus
 	var id int64
 	facts := item.Facts
 	err = tx.QueryRowContext(ctx, `INSERT INTO downloads(group_id,group_name,message_id,file_name,file_size,file_type,file_path,file_hash,source_hash,telegram_media_kind,telegram_media_id,telegram_media_size,
-		telegram_mime,media_width,media_height,media_duration_ms,forward_origin,telegram_thumb,ttl_seconds,status)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'completed') ON CONFLICT(group_id,message_id) DO UPDATE SET
+		telegram_mime,media_width,media_height,media_duration_ms,forward_origin,telegram_thumb,ttl_seconds,topic_id,topic_name,status)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'completed') ON CONFLICT(group_id,message_id) DO UPDATE SET
 		group_name=excluded.group_name,file_name=excluded.file_name,file_size=excluded.file_size,file_type=excluded.file_type,
 		file_path=excluded.file_path,file_hash=excluded.file_hash,source_hash=excluded.source_hash,telegram_media_kind=excluded.telegram_media_kind,
 		telegram_media_id=excluded.telegram_media_id,telegram_media_size=excluded.telegram_media_size,
 		telegram_mime=excluded.telegram_mime,media_width=excluded.media_width,media_height=excluded.media_height,
 		media_duration_ms=excluded.media_duration_ms,forward_origin=excluded.forward_origin,telegram_thumb=excluded.telegram_thumb,
-		ttl_seconds=COALESCE(excluded.ttl_seconds,ttl_seconds),status='completed' RETURNING id`,
+		ttl_seconds=COALESCE(excluded.ttl_seconds,ttl_seconds),topic_id=COALESCE(excluded.topic_id,topic_id),topic_name=COALESCE(excluded.topic_name,topic_name),status='completed' RETURNING id`,
 		item.GroupID, item.GroupName, item.MessageID, item.Name, item.Identity.Size, item.Type, filepath.ToSlash(media.path), media.sha256, nullString(media.sourceSHA), item.Identity.Kind, item.Identity.ID, item.Identity.Size,
-		nullString(facts.Mime), nullInt(int64(facts.Width)), nullInt(int64(facts.Height)), nullInt(facts.DurationMs), nullString(facts.Origin), nullBytes(facts.Thumb), nullInt(int64(item.TTLSeconds))).Scan(&id)
+		nullString(facts.Mime), nullInt(int64(facts.Width)), nullInt(int64(facts.Height)), nullInt(facts.DurationMs), nullString(facts.Origin), nullBytes(facts.Thumb), nullInt(int64(item.TTLSeconds)), nullInt(item.TopicID), nullString(item.TopicName)).Scan(&id)
 	if err != nil {
 		return Record{}, err
 	}

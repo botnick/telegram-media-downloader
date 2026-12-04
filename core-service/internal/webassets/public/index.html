@@ -1201,6 +1201,15 @@
                                 </label>
                                 <p class="text-xs text-tg-textSecondary mt-1" data-i18n="settings.download.skip_duplicates_help">A photo or video already in the library (reposted, or forwarded to another chat) is not added again. Links you paste are always added.</p>
                             </div>
+                            <div>
+                                <label for="setting-folder-layout" class="block text-tg-text text-sm mb-1" data-i18n="settings.download.layout">Folders for forum topics</label>
+                                <select id="setting-folder-layout" class="tg-input w-full text-sm">
+                                    <option value="chat_type" data-i18n="settings.download.layout.chat_type">Chat / type</option>
+                                    <option value="chat_topic_type" data-i18n="settings.download.layout.chat_topic_type">Chat / topic / type</option>
+                                    <option value="chat_type_topic" data-i18n="settings.download.layout.chat_type_topic">Chat / type / topic</option>
+                                </select>
+                                <p class="text-xs text-tg-textSecondary mt-1" data-i18n="settings.download.layout_help">Where files from forum topics are saved, for example Group/Topic/images. Chats without topics always use Chat / type. Each chat can override this in its settings. Files already downloaded stay where they are.</p>
+                            </div>
                             <!-- Download folder field retired in v2.9: it
                                  was read-only and changing it required CLI
                                  anyway, so it leaked information without

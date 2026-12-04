@@ -2644,5 +2644,13 @@
   "archive.badge.offline": "已归档 · 离线",
   "archive.badge.archived_tip": "已归档到“{name}”。",
   "archive.badge.offline_tip": "已归档到“{name}”，该位置当前未连接。",
-  "archive.offline_open": "此文件已归档到“{name}”。请连接该硬盘后再打开。"
+  "archive.offline_open": "此文件已归档到“{name}”。请连接该硬盘后再打开。",
+  "settings.download.layout": "论坛话题的文件夹",
+  "settings.download.layout.chat_type": "聊天 / 类型",
+  "settings.download.layout.chat_topic_type": "聊天 / 话题 / 类型",
+  "settings.download.layout.chat_type_topic": "聊天 / 类型 / 话题",
+  "settings.download.layout_help": "论坛话题中的文件保存位置，例如 群组/话题/images。没有话题的聊天始终使用“聊天 / 类型”。每个聊天可在其设置中单独覆盖。已下载的文件保持原位。",
+  "chat.folder_layout.label": "话题文件夹",
+  "chat.folder_layout.inherit": "使用默认值（设置 → 下载）",
+  "chat.folder_layout.help": "此论坛新下载文件的保存位置。已下载的文件保持原位。"
 }

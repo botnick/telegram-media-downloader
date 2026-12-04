@@ -120,6 +120,7 @@ export async function loadSettings() {
             };
         }
 
+        bind('setting-folder-layout', ['chat_type', 'chat_topic_type', 'chat_type_topic'].includes(dl.folderLayout) ? dl.folderLayout : 'chat_type');
         bind('setting-path', dl.path || './data/downloads');
 
         // Max Download Speed — dual-input (numeric value + unit picker)
@@ -1602,6 +1603,7 @@ function _gatherSettingsPayload() {
             skipDuplicates:
                 document.getElementById('setting-skip-duplicates')?.classList.contains('active') ===
                 true,
+            folderLayout: get('setting-folder-layout') || 'chat_type',
         },
         diskManagement: {
             maxTotalSize: combineDiskCap(
@@ -1725,6 +1727,7 @@ export async function saveSettings() {
             skipDuplicates:
                 document.getElementById('setting-skip-duplicates')?.classList.contains('active') ===
                 true,
+            folderLayout: get('setting-folder-layout') || 'chat_type',
         },
         diskManagement: {
             maxTotalSize: combineDiskCap(
