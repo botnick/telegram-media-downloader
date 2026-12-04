@@ -37,12 +37,15 @@ const (
 )
 
 type integrityResult struct {
-	Scanned   int    `json:"scanned"`
-	Pruned    int    `json:"pruned"`
-	SizeFixed int    `json:"sizeFixed"`
-	Missing   int    `json:"missing,omitempty"`
-	Skipped   bool   `json:"skipped,omitempty"`
-	Reason    string `json:"reason,omitempty"`
+	Scanned   int `json:"scanned"`
+	Pruned    int `json:"pruned"`
+	SizeFixed int `json:"sizeFixed"`
+	// Archived: missing files found at the same path in an archive location;
+	// their entries became archived instead of being removed.
+	Archived int    `json:"archived,omitempty"`
+	Missing  int    `json:"missing,omitempty"`
+	Skipped  bool   `json:"skipped,omitempty"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 type integrityRow struct {
@@ -225,11 +228,19 @@ func (a *App) sweepIntegrity(ctx context.Context, auto bool, progress integrityP
 		report(total, total, "done")
 		return result, nil
 	}
+	// A file may have been moved to an archive drive that is not connected
+	// now; forgetting it would lose the entry for good.
+	if len(prune) > 0 && a.anyArchiveLocationOffline(ctx) {
+		result.Skipped, result.Reason, result.Missing = true, "archive_location_offline", len(prune)
+		report(total, total, "done")
+		return result, nil
+	}
 	if len(prune) > 0 {
 		report(0, len(prune), "pruning")
 		for i := 0; i < len(prune); i += integrityDeleteChunk {
-			n, err := a.pruneMissingRows(ctx, prune[i:min(len(prune), i+integrityDeleteChunk)])
+			n, archived, err := a.pruneMissingRows(ctx, prune[i:min(len(prune), i+integrityDeleteChunk)])
 			result.Pruned += n
+			result.Archived += archived
 			if err != nil {
 				return result, err
 			}
@@ -238,7 +249,7 @@ func (a *App) sweepIntegrity(ctx context.Context, auto bool, progress integrityP
 		if err := a.library.CleanDerived(ctx); err != nil {
 			return result, err
 		}
-		if result.Pruned > 0 {
+		if result.Pruned > 0 || result.Archived > 0 {
 			a.hub.Broadcast(ws.Event{Type: "integrity_swept", Flat: true, Payload: map[string]any{"pruned": result.Pruned, "scanned": result.Scanned}})
 			a.broadcastStatsUpdate(ctx)
 		}
@@ -267,16 +278,17 @@ func (a *App) integrityPage(ctx context.Context, before int64, limit int) ([]int
 // pruneMissingRows deletes catalog rows (never files) whose file is still
 // missing once the writer lock is held: the library publishes files under the
 // same lock, so a download that lands between scan and prune keeps its row.
-func (a *App) pruneMissingRows(ctx context.Context, rows []integrityRow) (int, error) {
+// A file found at the same path in an archive location makes its entry
+// archived instead (archived counts those).
+func (a *App) pruneMissingRows(ctx context.Context, rows []integrityRow) (pruned, archived int, err error) {
 	tx, err := a.db.Writer.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer tx.Rollback()
 	if _, err = tx.ExecContext(ctx, `UPDATE tgdl_file_cleanup SET path=path WHERE 0`); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	pruned := 0
 	for _, row := range rows {
 		if verdict, _ := integrityCheck(row); verdict != integrityPrune {
 			continue
@@ -287,20 +299,28 @@ func (a *App) pruneMissingRows(ctx context.Context, rows []integrityRow) (int, e
 			continue // re-published or removed since the scan
 		}
 		if err != nil {
-			return 0, err
+			return 0, 0, err
+		}
+		moved, err := a.archiveInsteadOfPrune(ctx, tx, row.id, row.path, row.size.Int64)
+		if err != nil {
+			return 0, 0, err
+		}
+		if moved {
+			archived++
+			continue
 		}
 		if err = a.library.InvalidateDerived(ctx, tx, row.id); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		if _, err = tx.ExecContext(ctx, `DELETE FROM downloads WHERE id=?`, row.id); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		pruned++
 	}
 	if err = tx.Commit(); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return pruned, nil
+	return pruned, archived, nil
 }
 
 // integrityInterval is advanced.integrity.intervalMin with 2.x's 60-minute

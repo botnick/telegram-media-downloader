@@ -390,6 +390,29 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			}
 		}
 	}
+	// Archive locations: an archived entry keeps its catalog row with
+	// file_path NULL and remembers where the file went. Added columns only;
+	// older versions read the database unchanged.
+	for _, column := range []struct{ name, kind string }{
+		{"archive_location", "TEXT"}, {"archive_path", "TEXT"}, {"archived_at", "INTEGER"},
+	} {
+		var exists int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('downloads') WHERE name=?`, column.name).Scan(&exists); err != nil {
+			return 0, err
+		}
+		if exists == 0 {
+			if _, err := db.ExecContext(ctx, `ALTER TABLE downloads ADD COLUMN `+column.name+` `+column.kind); err != nil {
+				return 0, fmt.Errorf("add archive column %s: %w", column.name, err)
+			}
+		}
+	}
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS archive_locations (
+		id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL)`); err != nil {
+		return 0, err
+	}
+	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_downloads_archive ON downloads(archive_location) WHERE archive_location IS NOT NULL`); err != nil {
+		return 0, err
+	}
 	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_source_hash ON downloads(source_hash) WHERE source_hash IS NOT NULL`); err != nil {
 		return 0, err
 	}

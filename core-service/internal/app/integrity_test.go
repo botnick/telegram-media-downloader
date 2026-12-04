@@ -118,7 +118,7 @@ func TestIntegrityPruneRechecksRowAndFile(t *testing.T) {
 	rescueInsert(t, a, 1, "moved.bin", nil, nil, 0)
 	rescueInsert(t, a, 2, "back.bin", nil, nil, 0)
 	stale := []integrityRow{{id: 1, path: "old.bin", abs: filepath.Join(a.downloadsDir, "old.bin")}, {id: 2, path: "back.bin", abs: rescueFile(t, a, "back.bin")}}
-	n, err := a.pruneMissingRows(ctx, stale)
+	n, _, err := a.pruneMissingRows(ctx, stale)
 	if err != nil || n != 0 || rowCount(t, a, "1") != 2 {
 		t.Fatalf("pruned a re-published row or a reappeared file: %d %v", n, err)
 	}

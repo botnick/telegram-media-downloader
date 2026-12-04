@@ -143,6 +143,15 @@ func (l *Library) Ingest(ctx context.Context, item Item, client Client) (Record,
       ON CONFLICT(group_id,message_id) DO UPDATE SET generation=generation+1 RETURNING generation`, item.GroupID, item.MessageID).Scan(&item.generation); err != nil {
 		return Record{}, err
 	}
+	// An entry moved to an archive location is kept on purpose: never fetch
+	// it again because it is absent from the downloads folder.
+	var archivedID int64
+	switch err := l.reader.QueryRowContext(ctx, `SELECT id FROM downloads WHERE group_id=? AND message_id=? AND archive_location IS NOT NULL`, item.GroupID, item.MessageID).Scan(&archivedID); {
+	case err == nil:
+		return Record{ID: archivedID, Skipped: true, SkipReason: "archived"}, nil
+	case !errors.Is(err, sql.ErrNoRows):
+		return Record{}, err
+	}
 	release, err := l.enter(ctx, "identity:"+item.Identity.Key())
 	if err != nil {
 		return Record{}, err

@@ -67,6 +67,11 @@ func (a *App) handleFile(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := openMedia(a.downloadsDir, rel)
 	if err != nil {
+		// An archived entry is served from its archive location while that
+		// drive is connected.
+		f, err = a.openArchived(r.Context(), rel)
+	}
+	if err != nil {
 		a.autoPruneMissingFile(r, rel)
 		fileText(w, r, http.StatusNotFound, "File not found")
 		return
@@ -171,6 +176,11 @@ func fileMountNotFound(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) autoPruneMissingFile(r *http.Request, rel string) {
+	// With archive locations configured the file may have been moved to
+	// one; the integrity sweep checks them before it forgets an entry.
+	if locations, err := a.archiveLocations(r.Context()); err != nil || len(locations) > 0 {
+		return
+	}
 	// Rows outside the media root (custom Node download paths) are never
 	// proof that a file was deleted.
 	if !filepath.IsLocal(filepath.FromSlash(rel)) {

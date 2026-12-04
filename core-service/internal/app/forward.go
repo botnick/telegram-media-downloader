@@ -1757,6 +1757,9 @@ func (a *App) downloadForForward(ctx context.Context, job *forwardJob) error {
 	if err != nil {
 		return fmt.Errorf("fallback download failed: %w", err)
 	}
+	if record.SkipReason == "archived" {
+		return errors.New("the file was moved to an archive location; restore it to forward it")
+	}
 	job.recordID, job.path = record.ID, record.Path
 	job.fileName = path.Base(record.Path)
 	for i := range job.destinations {

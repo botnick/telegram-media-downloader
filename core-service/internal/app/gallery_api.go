@@ -174,6 +174,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	}
 	defer rows.Close()
 	out := make([]map[string]any, 0)
+	archiveOnline := map[string]archiveLocationView{}
 	var mediaRoot *os.Root
 	rootChecked := false
 	defer func() {
@@ -225,6 +226,9 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 			"extension": filepath.Ext(fileName), "modified": created, "pendingUntil": nullableInt(pending),
 			"rescuedAt": nullableInt(rescued), "pinned": pinned == 1, "peer_id": peerID.String,
 			"peer_name": nullableString(peerName), "duration": nullableFloat(duration),
+		}
+		if !filePath.Valid && peerID.String == "self" {
+			a.describeArchived(tx, r.Context(), id, item, archiveOnline)
 		}
 		if !q.perGroup {
 			item["groupId"] = nullableString(groupID)
