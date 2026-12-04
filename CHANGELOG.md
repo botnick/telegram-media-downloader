@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.8.0] — 2026-12-04
+Requested by **[@sampotter123](https://github.com/sampotter123)** in #127. Thank you!
+### Added
+- **Archive locations: move downloads to another drive and keep them in the library** (#127). Settings → Tools → Backup & sync → Backup has a new *Archive locations* card. Add a folder on the server (an external drive, a second disk or a NAS mount; in Docker, mount it into the container first), then select files or a whole chat in the library and choose *Archive*. Each file is copied to the same relative path on the archive, flushed, read back and compared by SHA-256 before the original is deleted; an existing different file is never overwritten, and a file a backup destination still has to copy waits for the backup. Archived files keep their library entry and thumbnail, show an *Archived* badge, open from the drive while it is connected, and are never downloaded again. *Restore* copies them back. Each location holds a `.tgdl-archive` marker so the app knows whether the drive is plugged in: while one is unplugged its files show *Archived · offline*, and the file check (Verify files and the hourly sweep) removes nothing. Files moved to the drive by hand are matched by *Scan* (same relative path and size), and the file check adopts them instead of forgetting them. See docs/BACKUP.md#archive-locations.
+### Changed
+- Chat totals in the sidebar count archived files.
+- Database: new nullable `downloads.archive_location`, `archive_path` and `archived_at` columns and an `archive_locations` table, added automatically on start.
+- API: `GET/POST /api/archive-locations`, `DELETE /api/archive-locations/{id}`, `POST /api/archive-locations/{id}/move|scan`, `POST /api/archived/restore`, WebSocket event `archive_job`; library items of archived files carry `storage: "archived"|"offline"` and `archiveLocation` (see docs/API.md).
+- Service worker cache version `v38000`.
+
 ## [3.7.1] — 2026-12-04
 Simplified Chinese contributed by **[@chengnas](https://github.com/chengnas)** in #124, and the chat-list bug reported with a precise diagnosis by **[@sampotter123](https://github.com/sampotter123)** in #125. Thank you!
 ### Added

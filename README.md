@@ -133,6 +133,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
   verified database snapshot first, or scheduled automatic updates
 - Backups to local disk, S3-compatible storage, SFTP, FTP/FTPS, Google Drive
   and Dropbox, with encrypted archives and offline restore
+- Archive locations: move older files to an external drive or NAS folder
+  and keep them in the library, verified by SHA-256
 - Whole-app backup and restore in the dashboard: one encrypted file with the
   database, settings and Telegram accounts
 - Cluster mode: pair instances, browse each other's files, cross-peer
@@ -361,8 +363,8 @@ Thanks to **[@eason102](https://github.com/eason102)** for Safari and iOS
 playback of HEVC downloads and GPU seekbar previews with VA-API in 3.5.2.
 
 Thanks to **[@sampotter123](https://github.com/sampotter123)** for asking
-for QR-code sign-in (3.6.0) and for the careful diagnosis of the chat-list
-failure fixed in 3.7.1.
+for QR-code sign-in (3.6.0), for the careful diagnosis of the chat-list
+failure fixed in 3.7.1, and for archive locations (3.8.0).
 
 Thanks to **[@chengnas](https://github.com/chengnas)** for the Simplified
 Chinese translation of the dashboard in 3.7.1.
