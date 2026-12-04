@@ -112,9 +112,7 @@ listener. They verify:
 
 These fixtures establish routing and lifecycle behavior. They do not establish
 successful login or media downloading through a public proxy on Telegram's live
-network. Browser and live Telegram E2E remain release requirements. See
-[migration status](GO-MIGRATION-STATUS.md) for the full application's remaining
-work and contract results.
+network.
 
 The full Go race suite passes, as do vet and Linux builds. Windows amd64 and
 macOS arm64 cross-builds pass; neither binary was run on its target OS. Protocol
@@ -144,8 +142,8 @@ go test ./internal/telegram -run '^$' -bench '^BenchmarkNativeSOCKS5Handshake$' 
 ## References
 
 - [gotd transport and proxy configuration](https://gotd.dev/docs/advanced/transports-and-proxy/)
-- [Pinned gotd DC resolver implementation](https://github.com/gotd/td/tree/v0.115.0/telegram/dcs)
-- [Pinned gotd FakeTLS parser](https://github.com/gotd/td/blob/v0.115.0/mtproxy/faketls/server_hello.go)
+- [Pinned gotd DC resolver implementation](https://github.com/gotd/td/tree/v0.166.1/telegram/dcs)
+- [Pinned gotd FakeTLS parser](https://github.com/gotd/td/blob/v0.166.1/mtproxy/faketls/server_hello.go)
 - [Telegram transports and obfuscation](https://core.telegram.org/mtproto/mtproto-transports)
 - [SOCKS5 protocol, RFC 1928](https://www.rfc-editor.org/rfc/rfc1928)
 - [SOCKS5 username/password authentication, RFC 1929](https://www.rfc-editor.org/rfc/rfc1929)

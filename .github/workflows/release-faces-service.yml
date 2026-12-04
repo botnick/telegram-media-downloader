@@ -8,8 +8,7 @@
 # Release jobs (all gated by the reusable sidecar test workflow):
 #   1. build-binaries  — PyInstaller one-file binary per platform/arch,
 #                        attached to the GH Release as a tarball asset.
-#                        Consumed by src/core/ai/faces-spawn.js for the
-#                        standalone bare-metal install path.
+#                        For running the sidecar without Docker.
 #   2. build-docker    — buildx multi-arch (linux/amd64 + linux/arm64)
 #                        image pushed to ghcr.io/botnick/tgdl-faces.
 #                        Consumed by docker-compose.yml under the

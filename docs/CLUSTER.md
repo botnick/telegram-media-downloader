@@ -338,9 +338,7 @@ Whether a pairing needs to be redone depends on how it was made:
   secret): the peer is listed with `migrationRequired` and every request to
   or from it fails with `migration_required`. 3.0 no longer accepts the old
   shared-token fallback. Remove the peer on both sides and pair again with a
-  code. [MIGRATION-v2.9-to-v2.10.md](MIGRATION-v2.9-to-v2.10.md) describes the
-  2.10 change; its notes on discovery, failover, relay and config sync do not
-  apply to 3.x.
+  code.
 
 ### Mixed 2.x and 3.x peers
 

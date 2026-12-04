@@ -13,7 +13,7 @@ group, forum topic and private chat that account can read. Everything runs on
 your machine in one `tgdl-server` process with the dashboard built in; face
 recognition and NSFW scoring use optional companion containers.
 
-This page lists what the current 3.x release (3.5) does. Detailed guides:
+This page lists what the current 3.x release (3.11) does. Detailed guides:
 
 | Guide | What it covers |
 |---|---|
@@ -80,8 +80,9 @@ This page lists what the current 3.x release (3.5) does. Detailed guides:
     to the queue on its own.
   - **Forward download history** and manual forwards of library items use
     the same queue.
-- **Several accounts**: add more than one Telegram account and pin a chat to
-  the account that should read it.
+- **Several accounts**: add more than one Telegram account (phone and login
+  code, or a QR code scanned from the Telegram app) and pin a chat to the
+  account that should read it.
 - **Proxies**: SOCKS5, SOCKS4, HTTP and MTProxy, used by sign-in, live updates
   and media downloads, with a built-in connection test.
 - **Adaptive speed**: the number of files downloading at once starts at
@@ -164,6 +165,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
 - [Backups](BACKUP.md) to a local disk, S3-compatible storage, SFTP, FTP/FTPS,
   Google Drive and Dropbox, as a continuous mirror or scheduled snapshots,
   optionally encrypted, with an offline restore command.
+  `tgdl-server backup-oauth gdrive|dropbox` gets a refresh token on a headless
+  server.
 - [Whole-app backup and restore](BACKUP.md#whole-app-backup-and-restore) from
   the dashboard: one encrypted file with the database, settings and Telegram
   accounts (no media), restored with a verified, crash-safe swap at the next
@@ -172,8 +175,6 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   drive or NAS folder with a verified copy. They stay in the library with an
   *Archived* badge, are never downloaded again, and keep their entries while
   the drive is unplugged.
-  `tgdl-server backup-oauth gdrive|dropbox` gets a refresh token on a headless
-  server.
 - [Cluster mode](CLUSTER.md): pair instances, browse and stream each other's
   files, peer thumbnails, and a cross-peer duplicate sweep with conflict
   resolution (Maintenance → Cluster).

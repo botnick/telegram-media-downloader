@@ -45,9 +45,10 @@ flowchart LR
 | `thumbs`, `faststart`, `seekbar`, `jobs` | Thumbnails, MP4 faststart rewrites, seekbar sprites and tracked background jobs |
 | `nsfw` | Client for the `tgdl-nsfw` sidecar (the faces client lives in `app`) |
 
-`cmd/tgdl-core` and packages such as `api`, `front` and `dbscan` belong to
-the 2.x companion binary. They still compile and keep protocol and
-filesystem helpers, but `tgdl-core` is not built for releases or images. The
+`cmd/tgdl-core` and the `api` package belong to the 2.x companion binary.
+They still compile, but `tgdl-core` is not built for releases or images.
+The `front`, `dbscan` and `seekbar` packages started there and are used by
+the server. The
 only application build and release target is `cmd/tgdl-server`.
 
 ## Durable download flow

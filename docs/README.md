@@ -38,7 +38,7 @@ Run it with Docker or as a native binary on Linux, Windows or macOS.
 | Page | Covers |
 |---|---|
 | [Architecture](ARCHITECTURE.md) | How the Go server, queue, storage and dashboard fit together |
-| [Developer notes](DEVELOPER-NOTES.md) | Engineering notes from the Go migration and older audits |
+| [Developer notes](DEVELOPER-NOTES.md) | Engineering notes on each subsystem of the Go server |
 | [Contributing](https://github.com/botnick/telegram-media-downloader/blob/main/CONTRIBUTING.md) | Build, test and send a pull request |
 | [Security policy](https://github.com/botnick/telegram-media-downloader/blob/main/SECURITY.md) | Report a vulnerability |
 | [Changelog](https://github.com/botnick/telegram-media-downloader/blob/main/CHANGELOG.md) | Release notes |

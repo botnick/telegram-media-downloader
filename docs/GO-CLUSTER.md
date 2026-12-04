@@ -280,8 +280,7 @@ application versions instead of a missing package-environment value, durable
 per-pair migration state, refusal of the global-key fallback, mandatory secret
 acknowledgement, last-successful-contact semantics, and clearer failure output.
 The federated-files case now differs in error text and cache/Vary headers. These
-are still counted as failing frozen cases, not silently waived. See the current
-[whole-application totals and remaining work](GO-MIGRATION-STATUS.md).
+are still counted as failing frozen cases, not silently waived.
 
 ## Remaining cluster work
 

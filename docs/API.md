@@ -103,7 +103,8 @@ curl -b jar http://localhost:3000/api/stats
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/dialogs` | Admin | Chats the accounts can see. Works without starting the monitor. |
+| `GET` | `/api/dialogs` | Admin | Chats the accounts can see. Works without starting the monitor. If one account or folder fails, the chats that did load are returned with `incomplete: true`. |
+| `GET` | `/api/dialogs/{id}/topics` | Admin | Forum topics of a group, `{topics: [...]}`. |
 | `GET` | `/api/groups` | Guest | Configured chats with download counts and access state. |
 | `PUT` | `/api/groups/{id}` | Admin | Save one chat's settings. |
 | `GET` | `/api/groups/{id}/stats` | Guest | Per-chat statistics. |
@@ -195,6 +196,8 @@ Saved text of chats with `archiveMessages` on (see
 | `POST` | `/api/queue/{key}/cancel` | Admin | Cancel one item. |
 | `POST` | `/api/queue/{key}/retry` | Admin | Retry one failed item. |
 | `POST` | `/api/queue/batch` | Admin | Apply one action to several items. |
+| `POST` | `/api/queue/download/pause` | Admin | Pause the download queue only. |
+| `POST` | `/api/queue/download/resume` | Admin | Resume the download queue. |
 | `POST` | `/api/queue/pause-all` | Admin | Pause everything, the forward queue included. |
 | `POST` | `/api/queue/resume-all` | Admin | Resume everything, the forward queue included. |
 | `POST` | `/api/queue/cancel-all` | Admin | Cancel everything. |
@@ -474,6 +477,7 @@ Built in the server with ffmpeg. See [AI](AI.md#seekbar-previews).
 | `GET` | `/api/maintenance/seekbar/stats`, `/queue/stats`, `/list` | Admin | Coverage, queue and sprite list. |
 | `GET` | `/api/maintenance/seekbar/health` | Admin | ffmpeg found, mode `builtin`. |
 | `GET` | `/api/maintenance/seekbar/hwaccel-probe` | Admin | Compiled ffmpeg accelerators. |
+| `POST` | `/api/maintenance/seekbar/sidecar-test`, `/sidecar/restart` | Admin | Kept for 2.x dashboards; the built-in encoder has no sidecar, so these only report its status. |
 
 ## Share links
 

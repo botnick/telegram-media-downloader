@@ -1,8 +1,8 @@
 ---
 title: "Forward queue"
-description: "How Telegram Media Downloader 3.5 forwards media: the durable forward queue, job states, retries, FloodWait protection, restart recovery and uncertain deliveries."
+description: "How Telegram Media Downloader 3.x forwards media: the durable forward queue, job states, retries, FloodWait protection, restart recovery and uncertain deliveries."
 parent: Features
-nav_order: 4
+nav_order: 5
 ---
 
 # Forward queue

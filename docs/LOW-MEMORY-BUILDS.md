@@ -1,3 +1,10 @@
+---
+title: "Small hosts"
+description: "Running Telegram Media Downloader on a Raspberry Pi or other 1 GiB host, and building the Docker image with little memory."
+parent: Features
+nav_order: 6
+---
+
 # Running and building on small hosts
 
 Most installs pull the prebuilt multi-arch image (`ghcr.io/botnick/telegram-media-downloader`) and never compile anything; that is also the right choice on a Raspberry Pi. This page covers two separate things: keeping a running server light, and building the image yourself on a host with little memory.

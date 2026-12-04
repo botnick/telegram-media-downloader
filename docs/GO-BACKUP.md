@@ -571,8 +571,7 @@ database grew from 129 to 130 pages during VACUUM. That earlier evidence remains
 valid: different schema packing does not make non-growth a general guarantee.
 The application keeps actual measurements and database errors visible. Both
 the added fields and the earlier VACUUM finding are documented rather than
-hidden by changing frozen expectations. See
-[the current migration totals and release gates](GO-MIGRATION-STATUS.md).
+hidden by changing frozen expectations.
 
 Further work includes live Google Drive/Dropbox account verification, independent crypto
 review, bounded concurrency tuning, cleanup of interrupted

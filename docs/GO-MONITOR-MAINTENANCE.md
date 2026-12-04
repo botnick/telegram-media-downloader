@@ -104,7 +104,7 @@ unknown metadata and cancellation. Telegram transport is injected in these tests
   **23/36** files; **107 cases in 13 files still fail**. Monitor is **8/8**,
   chats **9/9**, groups **13/13**. Snapshots were not rewritten to obtain this.
 - No live Telegram, browser or production-data migration E2E claim follows from
-  these fixtures. See [remaining release work](GO-MIGRATION-STATUS.md).
+  these fixtures.
 
 `BenchmarkResync1000Groups` uses 1,000 configured/catalog groups, injected dialog
 metadata and no-photo responses. Database creation, account setup and resetting

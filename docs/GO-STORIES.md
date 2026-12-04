@@ -159,13 +159,12 @@ It is not a comparison against Node or an RSS measurement. Reproduce from
 go test ./internal/app -run '^$' -bench '^BenchmarkStoriesBatch100$' -benchtime=10x -count=3 -benchmem
 ```
 
-See [migration status](GO-MIGRATION-STATUS.md) for current full-suite results and
-remaining release requirements. Protocol and implementation references:
+Protocol and implementation references:
 
 - [Get a peer's active stories](https://core.telegram.org/method/stories.getPeerStories)
 - [Read full stories by ID](https://core.telegram.org/method/stories.getStoriesByID)
 - [Paginated active story list](https://core.telegram.org/method/stories.getAllStories)
 - [Story fields and save restrictions](https://core.telegram.org/constructor/storyItem)
-- [Pinned gotd protocol implementation](https://github.com/gotd/td/tree/v0.115.0/tg)
+- [Pinned gotd protocol implementation](https://github.com/gotd/td/tree/v0.166.1/tg)
 - [Go IP address classification](https://pkg.go.dev/net/netip#Addr)
 - [Go context-aware network dialing](https://pkg.go.dev/net#Dialer.DialContext)

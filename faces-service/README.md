@@ -3,18 +3,16 @@
 Face detection + 512-dim embedding HTTP sidecar for **telegram-media-downloader**.
 
 Wraps the [insightface](https://github.com/deepinsight/insightface) `buffalo_l` model
-(ArcFace, 512-dim, MIT-licensed) behind a tiny FastAPI service. The Node app talks to it
-over HTTP, so the Node side carries no Python / native-binding burden — which means a
-fresh `npm install` works uniformly on Windows, Linux, macOS, Raspberry Pi, and Synology
-DSM.
+(ArcFace, 512-dim, MIT-licensed) behind a tiny FastAPI service. The `tgdl-server`
+dashboard calls it over HTTP and clusters the returned faces into people itself, so the
+server carries no Python or native-model dependency.
 
-End users never touch this directory directly. Two delivery paths cover every install:
-
-1. **Standalone bare-metal** — the Node app downloads a prebuilt PyInstaller binary on
-   first use and caches it under `data/faces-service/`. Each binary already bundles
-   Python + onnxruntime + insightface + the buffalo_l weights.
-2. **Docker compose** — `docker-compose.yml` adds a `tgdl-faces` sidecar service from
-   the prebuilt multi-arch image `ghcr.io/botnick/tgdl-faces:<version>`.
+End users run the prebuilt multi-arch image `ghcr.io/botnick/tgdl-faces:<version>` next to
+the server and point the server at it (`FACES_SERVICE_URL` or Safety & AI → Faces → External
+URL). The server does not download or start the sidecar on its own. See
+[AI: faces, NSFW and previews](../docs/AI.md#face-recognition-with-the-tgdl-faces-sidecar)
+for the compose block. Prebuilt PyInstaller binaries are also published for running it
+without Docker (`python -m tgdl_faces` works too).
 
 This README is for contributors who want to run the sidecar from source.
 
@@ -81,7 +79,7 @@ Non-2xx responses (and per-item batch errors) use:
 | `503` | `model_load_failed` | Model failed to load permanently. |
 | `500` | `detect_failed` | Unexpected model-side failure. |
 
-Certain errors return **HTTP 200** with an `error` field so the Node retry loop stays
+Certain errors return **HTTP 200** with an `error` field so the server's retry loop stays
 cheap and doesn't log spurious 4xx/5xx entries:
 
 | `error` value | Meaning |
@@ -111,7 +109,7 @@ curl -X POST http://127.0.0.1:8011/detect/batch \
 
 ### `/detect/batch-b64` example
 
-GPU-pipelined batch detection from base64 images. Designed for the Node
+GPU-pipelined batch detection from base64 images. Designed for the
 video-b64-fallback path (frames extracted locally, sent in bulk). Skips
 quality-score computation for throughput.
 
@@ -137,7 +135,7 @@ curl -X POST http://127.0.0.1:8011/detect/batch-b64 \
 | Variable | Default | Purpose |
 |---|---|---|
 | `TGDL_FACES_HOST` | `127.0.0.1` | Bind address. Docker compose flips this to `0.0.0.0`. |
-| `TGDL_FACES_PORT` | `8011` | TCP port. The Node auto-spawn path overrides with a random high port. |
+| `TGDL_FACES_PORT` | `8011` | TCP port. |
 | `TGDL_FACES_MODEL_DIR` / `TGDL_FACES_MODELS_DIR` | `~/.cache/tgdl-faces/models` | Where insightface caches the buffalo_l weights. Plural form wins when both are set. |
 | `TGDL_FACES_ALLOW_ROOTS` | _empty_ | Comma-separated absolute paths the sidecar may read from. If empty, path-mode is rejected (403); only base64 works. |
 | `TGDL_FACES_PROVIDERS` | `auto` | onnxruntime provider hint. Shorthand aliases: `auto`, `cpu`, `cuda`, `coreml`, `directml`, `openvino`. Or a comma-separated list of full provider names: `CUDAExecutionProvider,CPUExecutionProvider`. |
@@ -145,7 +143,7 @@ curl -X POST http://127.0.0.1:8011/detect/batch-b64 \
 | `TGDL_FACES_DET_SIZE` | `640` | Detector input size. `480` is the Pi 4 sweet spot. |
 | `TGDL_FACES_MAX_CONCURRENCY` | `2` (CPU, ≤ CPU budget) / `24` (GPU) | Max parallel detection requests. Auto-scales when GPU is detected. |
 | `TGDL_FACES_CPU_THREADS` | effective CPUs − reserve | CPU provider: total inference threads, split across `TGDL_FACES_MAX_CONCURRENCY`. "Effective" honours cgroup quota and affinity, unlike `os.cpu_count()` in a container. |
-| `TGDL_FACES_RESERVE_CPUS` | `0` | Cores left for co-located processes. The Node app sets `1` when it auto-spawns the sidecar. |
+| `TGDL_FACES_RESERVE_CPUS` | `0` | Cores left for co-located processes. Set `1` when the sidecar shares a host with the server. |
 | `TGDL_FACES_INTRA_OP_THREADS` | budget ÷ concurrency | Explicit onnxruntime intra-op threads per session. |
 | `TGDL_FACES_ORT_SPIN` | `0` | `1` re-enables onnxruntime busy-wait spinning (off by default on CPU so idle threads don't burn cores). |
 | `TGDL_FACES_SKIP_QUALITY` | _empty_ | Set to `1` to skip per-face quality score computation for higher throughput. |
@@ -206,7 +204,7 @@ curl -X POST http://127.0.0.1:8011/detect \
     -d '{"path": "/abs/path/to/test/images/portrait.jpg"}'
 ```
 
-Base64 mode works without an allow-root (useful in Docker / when the Node and sidecar
+Base64 mode works without an allow-root (useful in Docker / when the server and sidecar
 processes don't share a filesystem):
 
 ```bash

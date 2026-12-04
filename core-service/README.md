@@ -8,8 +8,9 @@ external program it calls (thumbnails and MP4 faststart).
 
 User documentation: [install and deploy](../docs/DEPLOY.md),
 [configuration](../docs/CONFIGURATION.md) and [features](../docs/FEATURES.md).
-`cmd/tgdl-core` and the `api`, `front`, `dbscan` and `seekbar` packages belong
-to the 2.x companion binary; they are not built for 3.x releases.
+`cmd/tgdl-core` and the `api` package belong to the 2.x companion binary;
+they are not built for 3.x releases. The `front`, `dbscan` and `seekbar`
+packages started there and are now used by the server.
 
 ## Run
 
@@ -31,6 +32,7 @@ Commands:
 ./tgdl-server setup --password-stdin < password-file   # first dashboard password, via the running server
 ./tgdl-server backup-restore --help                     # offline snapshot restore
 ./tgdl-server backup-decrypt --help                     # decrypt a TGDB archive
+./tgdl-server backup-oauth gdrive|dropbox               # refresh token for Google Drive / Dropbox on a headless host
 ```
 
 ## HTTP and WebSocket surface
@@ -72,7 +74,7 @@ Commands:
   DCs. Handshakes are bounded and invalid settings cannot silently select direct
   connections. See [proxy configuration and verification](../docs/GO-PROXIES.md).
 
-- Native local, S3, SFTP and FTP/FTPS mirror/snapshot backups cover durable enqueue,
+- Native local, S3, SFTP, FTP/FTPS, Google Drive and Dropbox mirror/snapshot backups cover durable enqueue,
   destination controls, retry/pause, cron and retention. S3 uses bounded multipart
   uploads and checksums; SFTP persists host keys and publishes complete files.
   Shared upload pacing respects network deadlines, and a durable journal cleans
@@ -81,7 +83,7 @@ Commands:
   and supports explicit/implicit TLS without downgrading the selected mode.
   TGDB v1 encrypted uploads and offline `backup-decrypt`/`backup-restore`
   commands use bounded buffers and authenticate before publishing output.
-  Google Drive and Dropbox are not available in 3.0. See [backup](../docs/BACKUP.md)
+  Google Drive and Dropbox returned in 3.4. See [backup](../docs/BACKUP.md)
   and [backup internals](../docs/GO-BACKUP.md).
 
 ## Data safety
@@ -120,9 +122,7 @@ durably accepted before gotd can advance a cursor; persistence failures latch
 account shutdown. Oversized update gaps preserve a history-recovery marker and
 prevent restart until repaired. Channel-gap repair, account login, account
 pinning, proxies and durable queue controls are implemented. Tests use injected
-accounts and actual gotd update processing with fake RPCs; the
-[migration status](../docs/GO-MIGRATION-STATUS.md) records the pre-release
-evidence.
+accounts and actual gotd update processing with fake RPCs.
 
 Transfer attempts have a deadline of two minutes plus one second per 16 KiB,
 capped at 24 hours, so internal RPC retries cannot occupy a worker forever.
@@ -147,7 +147,7 @@ References:
 - [gotd first client](https://gotd.dev/docs/getting-started/first-client/)
 - [Telegram API](https://core.telegram.org/api)
 - [Telegram update sequence and differences](https://core.telegram.org/api/updates)
-- [Pinned gotd update manager](https://github.com/gotd/td/tree/v0.115.0/telegram/updates)
+- [Pinned gotd update manager](https://github.com/gotd/td/tree/v0.166.1/telegram/updates)
 - [Go net/http](https://pkg.go.dev/net/http)
 - [modernc SQLite](https://pkg.go.dev/modernc.org/sqlite)
 

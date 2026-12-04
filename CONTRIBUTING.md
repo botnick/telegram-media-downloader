@@ -28,7 +28,7 @@ the change requires.
 | `core-service/internal/engine`, `download`, `filepublish` | Durable queue, dedup, publication |
 | `core-service/internal/store`, `dbread` | SQLite schema, migrations, read queries |
 | `core-service/internal/backup`, `cluster`, `rescue` | Backups, cluster peers, rescue mode |
-| `core-service/internal/webassets/public` | Dashboard (ES modules, prebuilt CSS, locales `en`/`th`) |
+| `core-service/internal/webassets/public` | Dashboard (ES modules, prebuilt CSS, locales `en`, `th`, `id`, `zh-CN`) |
 | `docs/` | User docs and the GitHub Pages site (Jekyll, just-the-docs) |
 
 See [Architecture](docs/ARCHITECTURE.md) and the

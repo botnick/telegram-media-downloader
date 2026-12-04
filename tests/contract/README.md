@@ -19,8 +19,7 @@ make check
 HTTP, WebSocket, authentication, accounts, raw Telegram update ingestion,
 download-time dedup, queue/recovery, history/URL and filesystem regression tests
 live in `core-service/internal/`. Browser assets are embedded from
-`core-service/internal/webassets/public/`. See
-[verified scope and outstanding work](../../docs/GO-MIGRATION-STATUS.md).
+`core-service/internal/webassets/public/`.
 
 Snapshots contain normalized timestamps, random token placeholders, platform
 masks and some known legacy defects. An intentional native security fix must be

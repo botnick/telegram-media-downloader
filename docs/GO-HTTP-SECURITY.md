@@ -149,7 +149,7 @@ frozen expectations were changed. The HTTP security contract passes 4/5 cases;
 the remaining redirect case expects `X-Powered-By: Express`. Go omits that
 framework header. Native tests exercise the subsequent HEAD/mutation/HSTS
 branches which that stopped legacy test cannot reach. The difference remains
-counted as a failure in [the migration totals](GO-MIGRATION-STATUS.md).
+counted as a failure in the contract totals.
 
 A subsequent increment now closes established WebSockets on revocation, expiry
 and shutdown, and invalidates old admin sessions on password changes. This

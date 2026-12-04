@@ -99,7 +99,7 @@ Protocol references: [messages.getHistory](https://core.telegram.org/method/mess
 [gotd v0.115.0](https://github.com/gotd/td/tree/v0.115.0).
 
 At the history checkpoint, the full frozen HTTP/WebSocket run passed 213/324
-cases (22/36 files); see [migration status](GO-MIGRATION-STATUS.md) for the latest run.
+cases (22/36 files).
 At that checkpoint the monitor file improved from 2/8 to 5/8; subsequent native
 [resync/restart maintenance](GO-MONITOR-MAINTENANCE.md) brings it to 8/8. Full Go race
 tests and vet pass. Focused lifecycle regressions also pass after the final

@@ -24,7 +24,7 @@ if not defined TGDL_FACES_SKIP_QUALITY set TGDL_FACES_SKIP_QUALITY=1
 if not defined TGDL_FACES_ALLOW_ROOTS set TGDL_FACES_ALLOW_ROOTS=%~dp0data\downloads
 if not defined TGDL_FACES_MODELS_DIR set TGDL_FACES_MODELS_DIR=%~dp0data\faces-service\models
 
-REM ---- Resolve CUDA 12.x DLLs (mirrors faces-spawn.js) ----
+REM ---- Resolve CUDA 12.x DLLs ----
 set CUDA_BINS=
 
 REM 1. CUDA_PATH env var

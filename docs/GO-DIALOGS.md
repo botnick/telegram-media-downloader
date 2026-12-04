@@ -25,8 +25,9 @@ The native implementation now:
   A first page containing only pinned dialogs is followed by an unpinned request
   with an empty offset. Repeated dialogs are emitted once.
 - Rejects missing cursor data, unusable access hashes, repeated/cyclic offsets,
-  unexpected responses and failed pages. Any failed account or folder makes the
-  HTTP request fail; previously successful partial results are not published.
+  unexpected responses and failed pages. Since 3.7.1 a failed account or
+  folder no longer fails the whole request: the chats that did load are
+  returned with `incomplete: true`.
 - Bounds each RPC to 30 seconds and the multi-account list to two minutes.
   Account shutdown cancels an active list, and stopped accounts cannot be queried.
 - Saves complete channel access hashes in one SQLite transaction per page,
@@ -63,5 +64,5 @@ remaining recovery difference deliberately fixes the old file-cleanup bug.
   limits and offset navigation.
 - [Telegram minimal entities](https://core.telegram.org/api/min) explains why
   their hashes require context instead of unrestricted reuse.
-- [gotd v0.115.0 dialog iterator](https://github.com/gotd/td/blob/v0.115.0/telegram/query/dialogs/iter.go)
+- [gotd v0.166.1 dialog iterator](https://github.com/gotd/td/blob/v0.166.1/telegram/query/dialogs/iter.go)
   provides the pinned dependency's peer/date/ID pagination implementation.

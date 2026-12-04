@@ -22,3 +22,7 @@
   a: Nothing has to change. Press Install update in Settings > Maintenance, or run `docker compose pull && docker compose up -d`. The image, port, data folder, password and Telegram logins carry over. See [Upgrading from 2.x](https://botnick.github.io/telegram-media-downloader/UPGRADING.html).
 - q: Where are the files stored, and can I back them up?
   a: Downloads live under `data/downloads/<chat>/`, or `TGDL_DOWNLOADS_DIR` on another disk. Backups go to a local folder, S3-compatible storage, SFTP, FTP/FTPS, Google Drive or Dropbox, with optional encryption and an offline restore command. See the [backup guide](https://botnick.github.io/telegram-media-downloader/BACKUP.html).
+- q: Can it save the text of messages, not only media?
+  a: Yes. Turn on Save all messages for a chat and it keeps every message's text, sender, replies, forwards and topic, marks messages deleted on Telegram instead of losing them, and shows the chat as a conversation you can read offline, search and export to HTML or JSON. See [Features](https://botnick.github.io/telegram-media-downloader/FEATURES.html#chats).
+- q: I already downloaded a channel with another tool. Do I have to download it again?
+  a: No. Import the folder from the chat's settings. Files are matched to their Telegram messages by message ID, name and size, you review the uncertain ones, and the matched files are never downloaded again.

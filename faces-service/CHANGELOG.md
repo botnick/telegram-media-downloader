@@ -1,8 +1,7 @@
 # tgdl-faces sidecar — changelog
 
 Released as `faces-v<version>` tags (PyInstaller binaries on the GitHub
-Release, images on `ghcr.io/botnick/tgdl-faces`). The Node app pins the
-binary it downloads via `SIDECAR_VERSION` in `src/core/ai/faces-spawn.js`.
+Release, images on `ghcr.io/botnick/tgdl-faces`).
 
 ## 0.5.1
 

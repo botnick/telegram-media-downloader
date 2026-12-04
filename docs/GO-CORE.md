@@ -232,8 +232,7 @@ Each later phase follows the same rule as phase 2: Node code is removed
 only once tests prove the Go path gives identical results.
 
 The end state — the whole backend in Go, no Node at runtime, gated by the
-black-box API contract suite in `tests/contract/` — is planned in
-[GO-MIGRATION.md](GO-MIGRATION.md).
+black-box API contract suite in `tests/contract/` — shipped in 3.0.0.
 
 ## Front server (`tgdl-core front`)
 

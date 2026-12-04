@@ -53,11 +53,6 @@ defaults:
     values:
       image: /assets/og.png
 
-# Internal design notes and agent scratch files are not part of the site.
-exclude:
-  - superpowers
-  - .superpowers
-
 # Read by _includes/head_custom.html (JSON-LD). On GitHub Pages the version
 # comes from the latest GitHub release; this value is the offline fallback.
 software:

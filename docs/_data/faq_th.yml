@@ -22,3 +22,7 @@
   a: ไม่ต้องเปลี่ยนอะไร กด Install update ใน Settings > Maintenance หรือรัน `docker compose pull && docker compose up -d` image, พอร์ต, โฟลเดอร์ข้อมูล, รหัสผ่าน และบัญชี Telegram ใช้ต่อได้ทั้งหมด ดู[การอัปเกรดจาก 2.x](https://botnick.github.io/telegram-media-downloader/UPGRADING.html)
 - q: ไฟล์เก็บไว้ที่ไหน และสำรองข้อมูลได้ไหม?
   a: ไฟล์ที่โหลดอยู่ใน `data/downloads/<chat>/` หรือย้ายไปดิสก์อื่นด้วย `TGDL_DOWNLOADS_DIR` สำรองข้อมูลไปที่โฟลเดอร์ในเครื่อง, S3, SFTP, FTP/FTPS, Google Drive หรือ Dropbox ได้ เลือกเข้ารหัสได้ และมีคำสั่งกู้คืนแบบออฟไลน์ ดู[คู่มือสำรองข้อมูล](https://botnick.github.io/telegram-media-downloader/BACKUP.html)
+- q: เก็บข้อความในแชตได้ด้วยไหม ไม่ใช่แค่ไฟล์?
+  a: ได้ เปิด Save all messages ในตั้งค่าของแชตนั้น จะเก็บข้อความ ผู้ส่ง การตอบกลับ การส่งต่อ และ topic ทุกข้อความ ข้อความที่ถูกลบใน Telegram จะติดป้ายไว้ไม่หายไป อ่านเป็นแชตแบบออฟไลน์ ค้นหา และ export เป็น HTML หรือ JSON ได้ ดู[ฟีเจอร์](https://botnick.github.io/telegram-media-downloader/FEATURES.html#chats)
+- q: เคยโหลดช่องไว้ด้วยโปรแกรมอื่นแล้ว ต้องโหลดใหม่ไหม?
+  a: ไม่ต้อง นำเข้าโฟลเดอร์นั้นจากตั้งค่าของแชต ระบบจับคู่ไฟล์กับข้อความ Telegram ด้วยเลขข้อความ ชื่อ และขนาด ให้คุณตรวจอันที่ไม่แน่ใจ แล้วไฟล์ที่จับคู่ได้จะไม่ถูกโหลดซ้ำ

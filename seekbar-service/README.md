@@ -1,11 +1,13 @@
 # seekbar-service
 
 A plug-and-play Go HTTP service (+ CLI) that generates WebP sprite-sheet
-thumbnails for video timelines / seek-bar hover previews. Built to drop
-in next to an existing media system (the parent
-[telegram-media-downloader](https://github.com/botnick/telegram-media-downloader)
-ships with the integration baked in) but works standalone with any
-backend that can speak HTTP.
+thumbnails for video timelines / seek-bar hover previews. It works
+standalone with any backend that can speak HTTP.
+
+> **Not used by telegram-media-downloader 3.x.** The `tgdl-server`
+> dashboard builds seekbar sprites itself with ffmpeg and ignores this
+> sidecar. The service is kept as a standalone tool for other media
+> systems.
 
 ## Why a separate service
 
@@ -35,7 +37,7 @@ backend that can speak HTTP.
 | Overwrite policy            | `never` / `if-changed` (source size+mtime) / `always`                 |
 | Multi-arch container        | One image runs on x86 servers AND ARM NAS / Pi 4 / Pi 5                |
 | Structured logs             | Plain text or JSON; configurable level                                |
-| Health check                | `GET /health` — used by Docker `HEALTHCHECK` + parent app probe       |
+| Health check                | `GET /health` — used by Docker `HEALTHCHECK`       |
 
 ## Quick start
 
@@ -234,7 +236,7 @@ drains.
 
 Two patterns work well:
 
-1. **From the parent app's database** — generate a JSON-lines stream of
+1. **From your app's database** — generate a JSON-lines stream of
    `{"video_id":..., "path":...}` and pipe it into `seekbar-cli --stdin`.
    Memory stays flat because the CLI reads one line at a time.
 2. **From a filesystem tree** — `seekbar-cli --dir /videos` walks the
@@ -267,8 +269,9 @@ in — see `docker-compose.yml`.
 
 ## Frontend integration
 
-Minimal vanilla-JS hover-preview is in `examples/frontend/seekbar.html`.
-The relevant snippet:
+Fetch `/meta/{videoId}` for the grid (`cols`, `rows`, `tile_w`,
+`interval_sec`, `frames`, `duration_sec`), then show the matching tile of
+`/sprite/{videoId}` while the pointer moves over the scrub bar:
 
 ```js
 const meta = await fetch(`/meta/${videoId}`).then(r => r.json());
@@ -289,38 +292,14 @@ scrubBar.addEventListener('pointermove', (e) => {
 });
 ```
 
-## Integration with telegram-media-downloader
-
-The parent app ships an opt-in *Maintenance → Seekbar* page that spawns
-this service as a local sidecar binary (matching the `tgdl-faces` /
-face-clustering pattern). The Node side handles:
-
-- Reading `cfg.advanced.seekbar.{enabled,autoOnDownload,…}` from the kv
-  config store.
-- Pregenerate hook in `src/core/downloader.js` after each new download.
-- Bulk backfill driven by the dashboard's `JobTracker`, posting to
-  `POST /v1/batch` in chunks.
-- Serving sprites to the SPA viewer via a reverse-proxy route.
-
-No special configuration is required on the seekbar-service side — the
-parent app sets `SEEKBAR_API_TOKEN` + listens for the spawn URL on
-localhost.
-
 ## Configuration
 
-When this service runs as a sidecar of
-[telegram-media-downloader](https://github.com/botnick/telegram-media-downloader),
-**every knob is editable from the dashboard's *Maintenance → Seekbar*
-page** — interval, tile width, columns, quality, hardware acceleration,
-concurrency. The dashboard writes the value into its kv-backed config
-and the sidecar reads the matching env var on next start. No separate
-YAML or per-service `.env` file is required.
-
-When running this service standalone, the same knobs are accepted via:
+Settings are accepted via:
 
 - Environment variables — the canonical way for Docker / Compose / Kubernetes.
-  Every key is documented in the parent project's `.env.example` under
-  the `SEEKBAR_*` block.
+  All keys start with `SEEKBAR_` (for example `SEEKBAR_HTTP_LISTEN`,
+  `SEEKBAR_CONCURRENCY`, `SEEKBAR_HWACCEL`, `SEEKBAR_API_TOKEN`); see
+  `internal/config/config.go` for the full list and defaults.
 - A YAML file passed via `--config path/to/config.yaml` for traditional
   systemd-managed installs. Same keys as the env vars, nested by
   section (see `internal/config/config.go` for the exact shape).

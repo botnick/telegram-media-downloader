@@ -238,6 +238,7 @@ ignored.
 | `TGDL_DOWNLOAD_THREADS` | `4` | Parts of one file fetched at the same time (1–16). An account that gets a `FLOOD_WAIT` during a file drops to half for its next files and climbs back by one after 8 files without one. `1` fetches one part at a time, as before 3.4.15. |
 | `TGDL_HEVC_HVC1` | `1` | Renames the HEVC sample entry of new MP4 downloads from `hev1` to `hvc1` when the parameter sets are in the `hvcC` box, so Safari and every iOS browser can play them. Lossless: the file size and every sample stay the same. The hash of Telegram's original bytes is kept as `source_hash`, so duplicate detection and the NSFW blocklist still match copies saved before the change. `0` keeps Telegram's bytes unchanged. |
 | `TGDL_VERIFY_CHUNKS` | `0` | `1` checks every part against Telegram's chunk hashes. It uses 128 KiB parts one at a time, so downloads are several times slower. |
+| `TGDL_TELEGRAM_DEBUG` | unset | Writes the Telegram (MTProto) client's own log to standard error: connection drops, reconnects, RPC errors. Any value logs at info level; `debug` logs everything. For troubleshooting only. |
 | `WATCHTOWER_URL` | unset (`http://watchtower:8080` in Compose) | Enables **Install update** through the watchtower sidecar. |
 | `WATCHTOWER_HTTP_API_TOKEN` | generated | Token shared with watchtower. When unset, it is generated once in `data/watchtower/api-token`. |
 | `PUBLIC_URL` | unset | This instance's own address as seen by cluster peers. See [Cluster mode](CLUSTER.md). |

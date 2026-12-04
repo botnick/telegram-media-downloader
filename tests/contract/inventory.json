@@ -1369,14 +1369,14 @@
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "download_error",
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "download_pinned",
@@ -1389,14 +1389,14 @@
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "download_start",
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "downloads_pinned",
@@ -1448,14 +1448,14 @@
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "forward_error",
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "auto-forward after a real download — engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "auto-forward after a real download — engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "group_files_deleted",
@@ -1578,28 +1578,28 @@
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "monitor_error",
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "monitor_started",
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "monitor_state",
       "sources": [
         "src/web/server.js"
       ],
-      "skip": "runtime state change: POST /api/monitor/start never gets past the account check without a Telegram session — engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "runtime state change: POST /api/monitor/start never gets past the account check without a Telegram session — engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "monitor_status_push",
@@ -1612,7 +1612,7 @@
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "nsfw_blocklist_deleted",
@@ -1712,14 +1712,14 @@
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "rate_wait",
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "recovery_bulk_done",
@@ -1757,7 +1757,7 @@
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "needs a Telegram delete event for a message kept in rescue mode — engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "needs a Telegram delete event for a message kept in rescue mode — engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "restart_monitor_done",
@@ -1790,7 +1790,7 @@
       "sources": [
         "src/core/runtime.js"
       ],
-      "skip": "downloader autoscaler tick — engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs the fake-Telegram seam (docs/GO-MIGRATION.md, wave D)"
+      "skip": "downloader autoscaler tick — engine event: only a running Telegram engine (monitor / downloader / rate limiter) emits it; needs a fake Telegram engine"
     },
     {
       "type": "seekbar_config_changed",

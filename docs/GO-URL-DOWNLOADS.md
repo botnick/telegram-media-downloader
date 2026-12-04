@@ -141,6 +141,3 @@ a paused durable queue. Database/account setup is excluded. It measures request
 acceptance, not Telegram/network throughput or a speedup over the previous
 runtime. A 300-iteration run on Linux amd64, Core Ultra 7 270K Plus measured
 836,892 ns/op (about 0.837 ms), 84,439 B/op and 1,322 allocs/op.
-The full migration still requires the domains and release checks in
-[migration status](GO-MIGRATION-STATUS.md), including native test tooling and
-removal of remaining Node sources/dependencies.

@@ -16,7 +16,6 @@ journal. This applies to live messages, history and explicit URL downloads.
 Stories retain their separate identity and are excluded from rescue retention.
 
 This is fixture-verified behavior, not a live Telegram reliability guarantee.
-See [remaining migration gates](GO-MIGRATION-STATUS.md).
 
 ## Retention and source deletion
 

@@ -1,3 +1,12 @@
+---
+title: "Live large-file test"
+description: "Opt-in acceptance test that downloads large existing files through a real Telegram account and checks them byte for byte."
+parent: "Developer notes"
+nav_order: 18
+sitemap: false
+noindex: true
+---
+
 # Live large-file acceptance testing
 
 The normal Go test suite does not contact Telegram. An operator can explicitly

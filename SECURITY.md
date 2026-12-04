@@ -34,5 +34,4 @@ Out of scope: anything that requires a compromised Telegram account, self-XSS, o
 - **Keep the watchtower token private.** It lives in `data/watchtower/api-token`; the watchtower service publishes no port.
 - **Pin the Docker image by digest** if you need strict supply-chain control; the one-click update follows the tag in your compose file.
 
-See [Configuration](docs/CONFIGURATION.md) for every variable and
-[`docs/AUDIT.md`](docs/AUDIT.md) for the historical v2.0 audit.
+See [Configuration](docs/CONFIGURATION.md) for every variable.

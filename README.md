@@ -126,6 +126,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Adaptive parallel downloads (scale between a minimum and maximum with the
   queue), FloodWait protection, retries and a live bandwidth limit
 - Rescue mode: keep only media whose source message was deleted
+- Optional folders per forum topic (`Group/Topic/images`), globally or per chat
 
 **Library**
 - Duplicates skipped by Telegram media identity, confirmed by SHA-256, plus a
@@ -134,6 +135,10 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Video player with MP4 faststart and seekbar hover previews; signed,
   expiring share links
 - Separate tab for deleted or inaccessible chats; leave dead chats in bulk
+- Message archive (per chat): save the text of every message, read the chat
+  offline as a conversation, search it and export to HTML or JSON
+- Import a collection downloaded earlier by another app: files are matched to
+  their Telegram messages and never downloaded again
 - Installable PWA, dark and light theme, English, Thai, Indonesian and Simplified Chinese
 
 **Operations**
@@ -327,6 +332,7 @@ and restores it from the dashboard. See
 ล็อกอินด้วยบัญชี Telegram ของคุณ จึงโหลดจากช่องส่วนตัวที่เป็นสมาชิกได้ เฝ้าแชตแบบเรียลไทม์
 ดึงข้อความย้อนหลังทั้งช่อง ข้ามไฟล์ซ้ำ และสำรองข้อมูลไป S3, Google Drive หรือ Dropbox ได้
 ส่งต่อไฟล์ใหม่ไปหลายแชตหรือหลาย topic ผ่านคิวที่ไม่หายเมื่อรีสตาร์ท
+แยกโฟลเดอร์ตาม topic ได้ เก็บข้อความแชตไว้อ่านและค้นหาแบบออฟไลน์ และนำเข้าไฟล์เก่าที่เคยโหลดด้วยโปรแกรมอื่นโดยไม่ต้องโหลดซ้ำ
 หน้าเว็บจัดการมีภาษาไทย อ่านต่อที่[หน้าเว็บภาษาไทย](https://botnick.github.io/telegram-media-downloader/th/)
 
 ## Documentation
@@ -340,6 +346,7 @@ and restores it from the dashboard. See
 | [Backup](docs/BACKUP.md) | Local, S3, SFTP, FTP/FTPS, Google Drive, Dropbox, encryption, restore |
 | [Cluster mode](docs/CLUSTER.md) | Pairing several instances |
 | [Forward queue](docs/GO-FORWARD-QUEUE.md) | Auto-forward jobs, retries, FloodWait, restart recovery |
+| [Small hosts](docs/LOW-MEMORY-BUILDS.md) | Raspberry Pi and other 1 GiB hosts, building the image with little memory |
 | [AI: faces, NSFW and previews](docs/AI.md) | Seekbar previews and the face and NSFW sidecars |
 | [API reference](docs/API.md) | HTTP and WebSocket endpoints |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Common problems and fixes |
