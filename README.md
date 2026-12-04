@@ -372,8 +372,8 @@ playback of HEVC downloads and GPU seekbar previews with VA-API in 3.5.2.
 
 Thanks to **[@sampotter123](https://github.com/sampotter123)** for asking
 for QR-code sign-in (3.6.0), for the careful diagnosis of the chat-list
-failure fixed in 3.7.1, and for archive locations (3.8.0) and forum-topic
-folders (3.9.0).
+failure fixed in 3.7.1, and for archive locations (3.8.0), forum-topic
+folders (3.9.0) and the message archive (3.10.0).
 
 Thanks to **[@chengnas](https://github.com/chengnas)** for the Simplified
 Chinese translation of the dashboard in 3.7.1.

@@ -9480,3 +9480,332 @@ html.theme-light .access-badge[data-access="migrated"] {
     background: var(--tg-blue);
     transition: width 0.2s;
 }
+
+/* ── Saved conversation (js/conversation.js, #126) ─────────────────── */
+.cv-page {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 0 12px 32px;
+}
+.cv-page.hidden {
+    display: none;
+}
+.cv-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 0 8px;
+    background: var(--tg-bg);
+}
+.cv-toolbar::before {
+    /* #content-area has top padding; cover it so scrolled bubbles do not
+       show above the sticky toolbar. */
+    content: '';
+    position: absolute;
+    left: -12px;
+    right: -12px;
+    bottom: 100%;
+    height: 48px;
+    background: var(--tg-bg);
+}
+.cv-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--tg-border);
+    background: var(--tg-panel);
+    color: var(--tg-text);
+    font-size: 14px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.cv-btn:hover {
+    background: var(--tg-hover);
+}
+.cv-btn:focus-visible,
+.cv-reply:focus-visible,
+.cv-thumb:focus-visible,
+.cv-file:focus-visible,
+.cv-time:focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+}
+.cv-search {
+    position: relative;
+    flex: 1 1 220px;
+    min-width: 0;
+}
+.cv-search > i {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--tg-textSecondary);
+    pointer-events: none;
+}
+.cv-search input {
+    width: 100%;
+    min-height: 40px;
+    padding-left: 36px;
+}
+.cv-topic-select {
+    min-height: 40px;
+    max-width: 220px;
+}
+.cv-export {
+    display: flex;
+    gap: 6px;
+}
+.cv-summary {
+    margin: 4px 2px 8px;
+    font-size: 13px;
+    color: var(--tg-textSecondary);
+}
+.cv-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--tg-border);
+    background: var(--tg-panel);
+    color: var(--tg-text);
+    font-size: 14px;
+}
+.cv-note > span {
+    flex: 1 1 240px;
+}
+.cv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.cv-more,
+.cv-day,
+.cv-svc {
+    display: flex;
+    justify-content: center;
+    margin: 8px 0;
+}
+.cv-day span,
+.cv-svc span {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--tg-panel);
+    color: var(--tg-textSecondary);
+    font-size: 12.5px;
+    text-align: center;
+}
+.cv-svc.is-deleted span {
+    text-decoration: line-through;
+}
+.cv-msg {
+    display: flex;
+    justify-content: flex-start;
+    border-radius: 12px;
+    transition: background-color 0.4s;
+}
+.cv-msg.is-out {
+    justify-content: flex-end;
+}
+.cv-msg.is-flash {
+    background: color-mix(in srgb, var(--tg-blue) 22%, transparent);
+}
+.cv-bubble {
+    max-width: min(560px, 86%);
+    min-width: 120px;
+    padding: 6px 10px 4px;
+    border-radius: 12px;
+    background: var(--tg-panel);
+    color: var(--tg-text);
+    overflow-wrap: anywhere;
+}
+.cv-msg.is-out .cv-bubble {
+    background: color-mix(in srgb, var(--tg-blue) 18%, var(--tg-panel));
+}
+.cv-msg.is-deleted .cv-bubble {
+    border: 1px dashed var(--tg-red);
+    opacity: 0.85;
+}
+.cv-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    margin-bottom: 2px;
+}
+.cv-name {
+    font-weight: 600;
+    font-size: 13.5px;
+    color: hsl(var(--cv-hue, 200) 60% 62%);
+}
+html.theme-light .cv-name {
+    color: hsl(var(--cv-hue, 200) 55% 38%);
+}
+.cv-topic {
+    font-size: 12px;
+    color: var(--tg-blue);
+}
+.cv-fwd {
+    font-size: 12.5px;
+    color: var(--tg-blue);
+    margin-bottom: 2px;
+}
+.cv-reply {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    margin: 2px 0 4px;
+    padding: 3px 8px;
+    border-left: 3px solid var(--tg-blue);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--tg-blue) 10%, transparent);
+    text-align: left;
+    font-size: 13px;
+}
+.cv-reply-name {
+    color: var(--tg-blue);
+    font-weight: 600;
+}
+.cv-reply-text {
+    color: var(--tg-textSecondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cv-media {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 4px 0;
+}
+.cv-thumb {
+    position: relative;
+    width: 160px;
+    height: 160px;
+    flex: 1 1 140px;
+    max-width: 100%;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--tg-bg);
+}
+.cv-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.cv-thumb.is-broken img {
+    visibility: hidden;
+}
+.cv-play {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    color: #fff;
+    text-shadow: 0 1px 6px rgb(0 0 0 / 0.6);
+}
+.cv-file {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--tg-bg) 60%, transparent);
+    text-align: left;
+    font-size: 13.5px;
+}
+.cv-file > i {
+    font-size: 20px;
+    color: var(--tg-blue);
+}
+.cv-file-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cv-file:disabled,
+.cv-file.is-placeholder {
+    cursor: default;
+    opacity: 0.8;
+}
+.cv-file.is-placeholder > i {
+    color: var(--tg-textSecondary);
+}
+.cv-muted {
+    color: var(--tg-textSecondary);
+    font-size: 12px;
+}
+.cv-text {
+    font-size: 15px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+}
+.cv-text a {
+    color: var(--tg-blue);
+    text-decoration: underline;
+}
+.cv-text code {
+    padding: 0 3px;
+    border-radius: 4px;
+    background: var(--tg-bg);
+    font-size: 0.92em;
+}
+.cv-text .cv-pre {
+    display: block;
+    padding: 6px 8px;
+    overflow-x: auto;
+    white-space: pre;
+}
+.cv-quote {
+    display: block;
+    padding-left: 8px;
+    border-left: 3px solid var(--tg-blue);
+}
+.cv-mention {
+    color: var(--tg-blue);
+}
+.cv-spoiler {
+    border-radius: 4px;
+    background: var(--tg-textSecondary);
+    color: transparent;
+    cursor: pointer;
+}
+.cv-spoiler.is-shown {
+    background: transparent;
+    color: inherit;
+    cursor: auto;
+}
+.cv-meta {
+    margin-top: 2px;
+    text-align: right;
+    font-size: 11.5px;
+    color: var(--tg-textSecondary);
+}
+.cv-time {
+    color: inherit;
+    text-decoration: none;
+}
+.cv-deleted {
+    color: var(--tg-red);
+}
+.cv-empty {
+    margin: 32px 0;
+    text-align: center;
+    color: var(--tg-textSecondary);
+}

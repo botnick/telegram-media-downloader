@@ -970,6 +970,23 @@ function render() {
             </div>
         </section>
 
+        <section class="cd-section" aria-labelledby="cd-h-messages">
+            <h3 id="cd-h-messages" class="cd-heading">${escapeHtml(i18nT('chat.section.messages', 'Messages'))}</h3>
+            <div class="cd-card">
+                ${switchRow({
+                    id: 'archive-messages-toggle',
+                    label: i18nT('chat.archive_messages.label', 'Save all messages'),
+                    sub: i18nT('chat.archive_messages.sub', 'Keep the text of every message (and edits and deletions) so you can read, search and export this chat offline. Media still follows the download filters.'),
+                    on: g?.archiveMessages === true,
+                })}
+                <div class="cd-actions mt-2">
+                    <button type="button" class="tg-btn-secondary cd-action" data-cd-messages>
+                        <i class="ri-chat-history-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('chat.open_messages', 'Read saved messages'))}</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
         <section class="cd-section" aria-labelledby="cd-h-forward">
             <h3 id="cd-h-forward" class="cd-heading">${escapeHtml(i18nT('chat.section.forward', 'Forward to'))}</h3>
             <p class="cd-help">${escapeHtml(i18nT('chat.section.forward_help', 'Choose destinations for messages allowed by the content filters above.'))}</p>
@@ -1719,6 +1736,7 @@ function onClick(e) {
     if (!cur) return;
     if (t.closest('[data-cd-back]')) return goBack();
     if (t.closest('[data-cd-gallery]')) return openGallery();
+    if (t.closest('[data-cd-messages]')) return void navigate(`#/messages/${encodeURIComponent(cur.id)}`);
     if (t.closest('#group-backfill-btn')) return void openBackfill();
     if (t.closest('[data-cd-save]')) {
         queueSave({ autoForward: { routes: collectForwardRoutes() } }, 0);
@@ -1791,6 +1809,10 @@ function onClick(e) {
             queueSave({ autoForward });
             updateChatAutoForward(autoForward);
             syncDirectForwardToggle();
+        } else if (sw.id === 'archive-messages-toggle') {
+            setSwitch(sw.id, on);
+            if (cur.group) cur.group.archiveMessages = on;
+            queueSave({ archiveMessages: on }, 0);
         } else if (sw.id === 'topics-enable-toggle') {
             setSwitch(sw.id, on);
             document.getElementById('topics-settings')?.classList.toggle('hidden', !on);

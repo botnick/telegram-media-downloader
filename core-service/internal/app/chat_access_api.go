@@ -436,7 +436,7 @@ func (a *App) handleFollowMigration(w http.ResponseWriter, r *http.Request) {
 				"gifs": filters["gifs"], "stickers": filters["stickers"],
 			}
 		}
-		for _, key := range []string{"filters", "autoForward", "trackUsers", "topics", "rescueMode", "rescueRetentionHours", "monitorAccount", "forwardAccount", "ownerPeerId", "backupPeerId", "folderLayout"} {
+		for _, key := range []string{"filters", "autoForward", "trackUsers", "topics", "rescueMode", "rescueRetentionHours", "monitorAccount", "forwardAccount", "ownerPeerId", "backupPeerId", "folderLayout", "archiveMessages"} {
 			if key == "filters" {
 				continue
 			}

@@ -424,6 +424,34 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_downloads_topic ON downloads(group_id, topic_id, id) WHERE topic_id IS NOT NULL`); err != nil {
 		return 0, err
 	}
+	// Message archive (#126): every message of chats with archiveMessages
+	// on, kept after Telegram deletes it. Trigram full-text search works for
+	// any script, Thai and Chinese included.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_chat_messages (
+			group_id TEXT NOT NULL, message_id INTEGER NOT NULL, account_id TEXT NOT NULL DEFAULT '', channel_id INTEGER NOT NULL DEFAULT 0,
+			date INTEGER NOT NULL DEFAULT 0, edit_date INTEGER, sender_id TEXT, sender_name TEXT, post_author TEXT,
+			text TEXT NOT NULL DEFAULT '', entities TEXT, reply_to INTEGER, topic_id INTEGER, forward TEXT, grouped_id INTEGER,
+			service TEXT, media_kind TEXT, media_name TEXT, deleted_at INTEGER, archived_at INTEGER NOT NULL,
+			PRIMARY KEY(group_id, message_id))`,
+		`CREATE INDEX IF NOT EXISTS idx_chat_messages_date ON tgdl_chat_messages(group_id, date, message_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_chat_messages_delete ON tgdl_chat_messages(channel_id, message_id)`,
+		`CREATE VIRTUAL TABLE IF NOT EXISTS tgdl_chat_messages_fts USING fts5(text, sender_name, content='tgdl_chat_messages', tokenize='trigram')`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_chat_messages_ai AFTER INSERT ON tgdl_chat_messages BEGIN
+			INSERT INTO tgdl_chat_messages_fts(rowid, text, sender_name) VALUES (new.rowid, new.text, COALESCE(new.sender_name,''));
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_chat_messages_ad AFTER DELETE ON tgdl_chat_messages BEGIN
+			INSERT INTO tgdl_chat_messages_fts(tgdl_chat_messages_fts, rowid, text, sender_name) VALUES ('delete', old.rowid, old.text, COALESCE(old.sender_name,''));
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_chat_messages_au AFTER UPDATE OF text, sender_name ON tgdl_chat_messages BEGIN
+			INSERT INTO tgdl_chat_messages_fts(tgdl_chat_messages_fts, rowid, text, sender_name) VALUES ('delete', old.rowid, old.text, COALESCE(old.sender_name,''));
+			INSERT INTO tgdl_chat_messages_fts(rowid, text, sender_name) VALUES (new.rowid, new.text, COALESCE(new.sender_name,''));
+		END`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("message archive schema: %w", err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS archive_locations (
 		id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL)`); err != nil {
 		return 0, err

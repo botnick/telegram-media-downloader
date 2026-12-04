@@ -18,8 +18,10 @@ func (a *App) observeRescueUpdate(ctx context.Context, account string, update tg
 		if u.ChannelID <= 0 || u.ChannelID > math.MaxInt64-1000000000000 {
 			return errors.New("invalid source-delete channel")
 		}
+		a.markArchivedDeleted(ctx, account, u.ChannelID, u.Messages)
 		return a.markRescued(ctx, account, u.ChannelID, u.Messages)
 	case *tg.UpdateDeleteMessages:
+		a.markArchivedDeleted(ctx, account, 0, u.Messages)
 		return a.markRescued(ctx, account, 0, u.Messages)
 	}
 	return nil

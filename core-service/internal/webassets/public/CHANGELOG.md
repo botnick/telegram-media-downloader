@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.10.0] — 2026-12-04
+Requested by **[@sampotter123](https://github.com/sampotter123)** in #126. Thank you!
+### Added
+- **Message archive** (#126). A chat's settings page has a new *Messages* section with **Save all messages** (off by default). When it is on, the text of every message is kept in the database: formatting, sender, date, replies, forwards, forum topic, albums, service messages (joins, pins, title changes…) and the name of media that was not downloaded. Edits update the text; messages deleted on Telegram stay in the archive, marked *deleted on Telegram*. New messages are saved while the monitor runs, and every page a history backfill reads is saved too, so a backfill fills in older messages. Media still follows the download filters.
+- **Saved conversation page** (`#/messages/<chat>`): reads the archive as a chat, offline, with day separators, sender names, reply quotes you can jump to, forwarded-from lines, topic badges, album thumbnails that open in the viewer, and *Load older*. Search works in any language, also Thai and Chinese without spaces, and forum chats can be filtered by topic. Open it from the chat's settings (*Read saved messages*) or the new chat-history button in the gallery header (⋮ menu on phones).
+- **Export a chat's messages** as one HTML page or as JSON, oldest first.
+- API: `GET /api/chats/{id}/messages` and `GET /api/chats/{id}/messages/export?format=json|html` (admin only). See docs/API.md#message-archive and docs/CONFIGURATION.md#message-archive.
+### Changed
+- Config: per-chat `archiveMessages` (boolean; anything else is refused with `400`). It moves with the chat when a basic group is upgraded to a supergroup.
+- Database: new `tgdl_chat_messages` table with a trigram full-text index (`tgdl_chat_messages_fts`), created automatically on start. *Delete chat* (purge) removes a chat's saved messages too.
+- Service worker cache version `v310000`.
 ## [3.9.0] — 2026-12-04
 Requested by **[@sampotter123](https://github.com/sampotter123)** in #128. Thank you!
 ### Added

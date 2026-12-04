@@ -21,7 +21,7 @@ port to listen on and how to sit behind a proxy.
 | **Settings → Downloads** (disk) | Library size cap (`maxTotalSize`) and **Auto-rotate when full**, see [disk rotation](#advanced-settings) |
 | **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, HTTP, MTProxy), dashboard and guest passwords, share links, CSP and HTTPS policy, rescue mode, appearance |
 | **Settings → Forward protection** | Protect forwarded copies by default (`forwarding.protect`); a chat can override it |
-| **Chats → a chat** | Monitor on/off, media types, senders, forum topics and their folder layout (`folderLayout`), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
+| **Chats → a chat** | Monitor on/off, media types, senders, forum topics and their folder layout (`folderLayout`), [Save all messages](#message-archive) (`archiveMessages`), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
 | **Maintenance** | Updates, database tools, logs, sessions, cluster pairing and sweep, seekbar previews, NSFW review |
 | **Safety & AI** | Face recognition and its sidecar, see [AI](AI.md) |
 | **Backup** | Destinations and schedules, see [Backup](BACKUP.md) |
@@ -68,6 +68,38 @@ can add the topic to the path:
 - **Existing files** stay where they are when the layout changes.
 - **Archive locations** keep the relative path, so the topic folders carry
   over to the archive drive.
+
+### Message archive
+
+**Chats → a chat → Messages → Save all messages** (`archiveMessages: true`
+on the chat) keeps the text of every message of that chat in the database,
+not only its media. It is off by default.
+
+- **What is saved:** text with formatting, sender, date, replies,
+  forwards (*Forwarded from*), forum topic, albums, service messages (joins,
+  pins, title changes and so on) and the name of media that was not
+  downloaded. Edits replace the text and record the edit date.
+- **Deleted messages:** when a message is deleted on Telegram it stays in
+  the archive, marked *deleted on Telegram*.
+- **When it is saved:** new and edited messages while the monitor runs, and
+  every page a history backfill reads. Run a backfill to fill in older
+  messages. Media still follows the chat's download filters; the archive
+  does not download anything extra.
+- **Reading it:** *Read saved messages* on the chat's settings page, the
+  chat-history button in the gallery header (⋮ menu on phones), or
+  `#/messages/<chat id>`. The page works offline: it reads only the local
+  database and the downloaded files. It can search (any language, also
+  Thai and Chinese without spaces), filter by forum topic, jump to the
+  message a reply quotes and open downloaded media in the viewer.
+- **Export:** HTML (one readable page) or JSON, oldest message first.
+- **Access:** admin only. Guests cannot read the archive.
+- **Removing it:** turning the switch off stops saving; messages already
+  saved stay. *Delete chat* (purge) removes them with the chat's other
+  data.
+- **Storage:** the text lives in the `tgdl_chat_messages` table with a
+  full-text index. Plain text messages are small (a few hundred bytes
+  each), but a very busy chat adds up; check the database size under
+  Maintenance.
 
 ## Advanced settings
 

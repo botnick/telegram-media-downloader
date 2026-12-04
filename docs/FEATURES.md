@@ -121,6 +121,10 @@ This page lists what the current 3.x release (3.5) does. Detailed guides:
 - **Leave dead chats in bulk** from one confirmed account, either keeping the
   downloaded files or deleting them with their history and settings. Chats
   already gone on Telegram count as left and are removed from the app.
+- **Message archive** (per chat, off by default): saves the text of every
+  message with senders, replies, forwards, topics and service messages,
+  keeps messages deleted on Telegram, and shows them as a conversation you
+  can read offline, search and export to HTML or JSON.
 
 ## Dashboard
 

@@ -236,6 +236,36 @@ function _setupChatDetailsEntry() {
             .querySelector('#header-overflow-menu [data-overflow="chat-details"]')
             ?.addEventListener('click', open);
     }
+    // Saved conversation (#126): the chat's archived text messages.
+    const openMessages = () => {
+        if (state.currentGroupId)
+            router.navigate(`#/messages/${encodeURIComponent(state.currentGroupId)}`);
+    };
+    const msgLabel = i18nT('chat.open_messages', 'Read saved messages');
+    if (bf && !document.getElementById('messages-chat-btn')) {
+        bf.insertAdjacentHTML(
+            'beforebegin',
+            `<button id="messages-chat-btn" type="button" data-admin-only data-chat-only
+                class="hidden sm:flex w-10 h-10 min-w-[44px] min-h-[44px] rounded-full hover:bg-tg-hover items-center justify-center"
+                data-i18n-aria-label="chat.open_messages" aria-label="${escapeHtml(msgLabel)}"
+                data-i18n-title="chat.open_messages" title="${escapeHtml(msgLabel)}">
+                <i class="ri-chat-history-line text-xl text-tg-textSecondary" aria-hidden="true"></i>
+            </button>`,
+        );
+        document.getElementById('messages-chat-btn')?.addEventListener('click', openMessages);
+    }
+    if (row && !document.querySelector('[data-overflow="messages-chat"]')) {
+        row.insertAdjacentHTML(
+            'beforebegin',
+            `<button type="button" data-overflow="messages-chat" data-admin-only data-chat-only role="menuitem">
+                <i class="ri-chat-history-line"></i>
+                <span class="vm-label" data-i18n="chat.open_messages">${escapeHtml(msgLabel)}</span>
+            </button>`,
+        );
+        document
+            .querySelector('#header-overflow-menu [data-overflow="messages-chat"]')
+            ?.addEventListener('click', openMessages);
+    }
     const head = document.getElementById('header-avatar')?.parentElement;
     if (head) {
         head.addEventListener('click', (e) => {
@@ -992,6 +1022,12 @@ function renderPage(page, params = {}) {
     if (prevPage === 'chat' && page !== 'chat') {
         _chatDetailsModule?.then((m) => m.leaveChatDetails()).catch(() => {});
     }
+    if (page === 'messages' && !document.getElementById('page-messages')) {
+        const el = document.createElement('div');
+        el.id = 'page-messages';
+        el.className = 'hidden';
+        document.getElementById('content-area')?.appendChild(el);
+    }
     if (page === 'chat') {
         // The page's container is created by js/chat-details.js; make sure
         // it's there before the show/hide pass below.
@@ -1087,6 +1123,14 @@ function renderPage(page, params = {}) {
         renderGroupsConfig({ restoreScroll: prevPage === 'chat' });
         _setPageText('title', 'groups.page.title', 'Chats');
         _setPageText('subtitle', 'groups.page.subtitle', 'Pick what to monitor and backfill');
+    } else if (page === 'messages') {
+        const name = getGroupName(params.groupId);
+        _setPageRaw('title', name);
+        _setPageText('subtitle', 'messages.subtitle', 'Archived messages');
+        updateHeaderAvatar(params.groupId, name);
+        import('./conversation.js')
+            .then((m) => m.showConversation({ groupId: params.groupId, name }))
+            .catch((e) => console.error('conversation', e));
     } else if (page === 'chat') {
         const name = getGroupName(params.groupId);
         _setPageRaw('title', name);
@@ -1300,6 +1344,10 @@ function registerRoutes() {
             switchGroupsTab(query.tab);
         }
         renderPage('groups');
+    });
+    // A chat's archived conversation (#126, js/conversation.js).
+    router.route('/messages/:groupId', ({ params }) => {
+        renderPage('messages', { groupId: params.groupId, navKey: 'viewer' });
     });
     router.route('/groups/:groupId', ({ params }) => {
         // Chat details page. `from` (the page we're coming from, unset on

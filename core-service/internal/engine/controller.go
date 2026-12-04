@@ -101,6 +101,7 @@ type Controller struct {
 	bandwidth      bandwidthLimiter
 	received       atomic.Int64 // media bytes received by all workers
 	scaling        Scaling
+	archiver       MessageArchiver
 }
 
 // LiveRoute runs after filtering and before download enqueue. It must persist
@@ -161,6 +162,18 @@ func (c *Controller) AccountFloodWaitUntil(accountID string) time.Time {
 		return time.Time{}
 	}
 	return gated.FloodWaitUntil()
+}
+
+// MessageArchiver sees every new or edited message (with or without media,
+// service messages included) while the engine observes updates, before any
+// media filter. It must be quick and must not fail the update: the message
+// archive (#126) logs its own errors.
+type MessageArchiver func(ctx context.Context, accountID string, message tg.MessageClass, updates tg.UpdatesClass)
+
+func (c *Controller) SetMessageArchiver(archiver MessageArchiver) {
+	c.mu.Lock()
+	c.archiver = archiver
+	c.mu.Unlock()
 }
 
 func (c *Controller) SetUpdateObserver(observer UpdateObserver) {
@@ -932,6 +945,7 @@ func (c *Controller) accept(ctx context.Context, run *running, accountID string,
 	observe := run.observing.Load() || telegram.IsHistoryRecovery(ctx)
 	c.mu.Lock()
 	observer := c.observer
+	archiver := c.archiver
 	c.mu.Unlock()
 	var list []tg.UpdateClass
 	switch update := u.(type) {
@@ -976,6 +990,9 @@ func (c *Controller) accept(ctx context.Context, run *running, accountID string,
 			pts = update.Pts
 		default:
 			continue
+		}
+		if archiver != nil {
+			archiver(ctx, accountID, raw, u)
 		}
 		message, ok := raw.(*tg.Message)
 		if !ok {

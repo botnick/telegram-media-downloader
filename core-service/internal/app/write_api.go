@@ -262,6 +262,17 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				group[key] = normalized
+			case "archiveMessages":
+				if v, ok := value.(bool); ok {
+					if v {
+						group[key] = true
+					} else {
+						delete(group, key)
+					}
+				} else {
+					writeJSONError(w, http.StatusBadRequest, "archiveMessages must be true or false")
+					return
+				}
 			case "folderLayout":
 				// Empty or null: follow download.folderLayout.
 				if v, ok := value.(string); ok && download.ValidLayout(v) {
@@ -320,6 +331,13 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 				}
 			case "topics":
 				saved[key] = normalizedTopics(value)
+			case "archiveMessages":
+				if v, ok := value.(bool); !ok {
+					writeJSONError(w, http.StatusBadRequest, "archiveMessages must be true or false")
+					return
+				} else if v {
+					saved[key] = true
+				}
 			case "folderLayout":
 				if v, ok := value.(string); ok && download.ValidLayout(v) {
 					saved[key] = v

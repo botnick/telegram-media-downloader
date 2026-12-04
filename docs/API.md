@@ -134,6 +134,16 @@ Deleted, restricted and unreachable chats.
 | `GET` | `/api/chats/leave-batch/status` | Admin | Progress of the batch leave. |
 | `POST` | `/api/chats/{id}/follow-migration` | Admin | Move a basic group's settings to the supergroup it was upgraded to. |
 
+### Message archive
+
+Saved text of chats with `archiveMessages` on (see
+[Configuration](CONFIGURATION.md#message-archive)).
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| `GET` | `/api/chats/{id}/messages` | Admin | Saved messages, oldest first in the page. Query: `limit` (1–200, default 60), `before` / `after` (message ID), `topic` (forum topic ID), `q` (search text). Returns `messages`, `hasOlder`, `hasNewer`, `total`, `deleted`, `firstDate`, `lastDate`, `enabled` and the chat's `topics`. Each message carries its `media` (downloaded files with `id`, `fullPath`, `type`, `storage`) and a short `reply` preview. |
+| `GET` | `/api/chats/{id}/messages/export?format=json\|html` | Admin | Download the whole archive of one chat, oldest first. |
+
 ## Downloads and library
 
 | Method | Path | Access | Notes |

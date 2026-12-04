@@ -290,6 +290,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.monitor = engine.New(db.Writer, db.Reader, cfg.DataDir, cfg.AccountFactory, a.monitorFilter, engine.ForwardSinkAdapter{ForwardSink: engine.ForwardSink(a.ingestWorkWithForward)}, a.monitorEvent)
 	a.monitor.SetLiveRoute(a.routeLiveScan)
 	a.monitor.SetUpdateObserver(a.observeRescueUpdate)
+	a.monitor.SetMessageArchiver(a.archiveLiveMessage)
 	a.forwarder, a.forwards = a.monitor, make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -348,6 +349,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerBackupRoutes(mux, a)
 	registerFullBackupRoutes(mux, a)
 	registerArchiveLocationRoutes(mux, a)
+	registerMessageArchiveRoutes(mux, a)
 	registerShareRoutes(mux, a)
 	registerReadRoutes(mux, read, a.requireSession)
 	mux.HandleFunc("GET /ws", a.handleWebSocket)

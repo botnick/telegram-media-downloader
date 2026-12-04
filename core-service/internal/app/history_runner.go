@@ -182,6 +182,9 @@ func (a *App) runHistory(ctx context.Context, id string) error {
 			}
 			lastProgress = time.Now()
 		}
+		// Message archive (#126): every message of the page, before the
+		// media filters pick what to download.
+		a.archiveHistoryPage(ctx, session.AccountID, page)
 		for _, raw := range page.Messages {
 			var target engine.Target
 			allowed := false
