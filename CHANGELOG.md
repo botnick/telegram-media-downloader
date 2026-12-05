@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.11.2] — 2026-12-05
+Reported by **[@chengnas](https://github.com/chengnas)** in #132. Thank you!
+### Fixed
+- **The queue's cancel dialog had two buttons with the same label** (#132): *Cancel* (close the dialog) and *Cancel* (stop the download and discard the partial file), in every language. The buttons are now *Stop download* (*Stop downloads* for a selection) and *Keep downloading*, translated into Thai, Indonesian and Simplified Chinese (停止下载 / 继续下载).
+### Changed
+- Service worker cache version `v311200`.
 ## [3.11.1] — 2026-12-05
 Reported by **[@chengnas](https://github.com/chengnas)** in #131. Thank you!
 ### Fixed

@@ -397,7 +397,13 @@ async function runBatchAction(action) {
                             ? 'Stop this download? Any partial bytes will be discarded.'
                             : `Stop ${keys.length} downloads? Any partial bytes will be discarded.`,
                     ),
-                    confirmLabel: i18nT('queue.action.cancel', 'Cancel'),
+                    // Distinct from the dismiss button, which is "Cancel" in every
+                    // language (#132).
+                    confirmLabel:
+                        keys.length === 1
+                            ? i18nT('queue.confirm.stop', 'Stop download')
+                            : i18nT('queue.confirm.stop_n', 'Stop downloads'),
+                    cancelLabel: i18nT('queue.confirm.keep', 'Keep downloading'),
                     danger: true,
                 }))
             )
@@ -1939,7 +1945,8 @@ async function runRowAction(action, key) {
                         'queue.confirm.cancel',
                         'Stop this download? Any partial bytes will be discarded.',
                     ),
-                    confirmLabel: i18nT('queue.action.cancel', 'Cancel'),
+                    confirmLabel: i18nT('queue.confirm.stop', 'Stop download'),
+                    cancelLabel: i18nT('queue.confirm.keep', 'Keep downloading'),
                     danger: true,
                 }))
             )
