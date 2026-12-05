@@ -215,6 +215,12 @@ func (a *App) ingestWorkWithForward(ctx context.Context, work *engine.Work, mess
 	if !allowed {
 		return engine.ErrFiltered
 	}
+	// Size limits saved after an item was queued still apply (#131).
+	if work.Origin == "live" || work.Origin == "history" {
+		if media, err := telegram.MessageAttachment(message); err == nil && oversized(cfg, media.FilterKey(), media) {
+			return engine.ErrFiltered
+		}
+	}
 	if work.Origin == "live" || work.Origin == "history" {
 		if settings, accountID, mode := scanRouteSettings(cfg, work.GroupID); mode == "direct" || mode == "both" {
 			if err := a.queueDirectScan(ctx, work.GroupID, work.GroupName, accountID, settings, cfg, message); err != nil {

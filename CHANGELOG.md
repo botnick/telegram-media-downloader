@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.11.1] — 2026-12-05
+Reported by **[@chengnas](https://github.com/chengnas)** in #131. Thank you!
+### Fixed
+- **Maximum video size and maximum image size are enforced** (#131). Settings → Downloads → *Max video size* / *Max image size* were saved but never checked, so a 1.6 GB video still downloaded with a 1 GB limit. Bigger media is now skipped before it is queued, for live messages and history backfills, and queued items are checked again before the transfer starts. Videos and images sent as files count too. A message link pasted in *Download from link* still downloads, because you asked for that file. See docs/CONFIGURATION.md.
+### Changed
+- Service worker cache version `v311100`.
 ## [3.11.0] — 2026-12-04
 Requested by **[@sampotter123](https://github.com/sampotter123)** in #129. Thank you!
 ### Added

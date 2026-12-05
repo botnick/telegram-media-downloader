@@ -86,6 +86,9 @@ func (a *App) monitorFilterConfig(ctx context.Context, cfg map[string]any, accou
 	if filters[key] == false || (key == "stickers" && filters[key] != true) {
 		return engine.Target{}, false, nil
 	}
+	if oversized(cfg, key, media) {
+		return engine.Target{}, false, nil
+	}
 	users, _ := group["trackUsers"].(map[string]any)
 	if users["enabled"] == true && users["mode"] != "all" {
 		sender := ""
@@ -140,4 +143,23 @@ func (a *App) monitorFilterConfig(ctx context.Context, cfg map[string]any, accou
 		}
 	}
 	return engine.Target{ID: toString(group["id"]), Name: toString(group["name"])}, true, nil
+}
+
+// oversized applies diskManagement.maxVideoSize / maxImageSize (#131).
+// Videos and photos sent as files count too. Explicit links and stories
+// return before this check, so a user can still fetch one big file on purpose.
+func oversized(cfg map[string]any, key string, media telegram.Attachment) bool {
+	dm, _ := cfg["diskManagement"].(map[string]any)
+	if dm == nil || media.Identity.Size <= 0 {
+		return false
+	}
+	mime := strings.ToLower(media.Facts.Mime)
+	var limit int64
+	switch {
+	case key == "videos" || key == "files" && strings.HasPrefix(mime, "video/"):
+		limit = parseDiskSize(dm["maxVideoSize"])
+	case key == "photos" || key == "files" && strings.HasPrefix(mime, "image/"):
+		limit = parseDiskSize(dm["maxImageSize"])
+	}
+	return limit > 0 && media.Identity.Size > limit
 }

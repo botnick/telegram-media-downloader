@@ -384,7 +384,8 @@ folders (3.9.0), the message archive (3.10.0) and importing an
 existing collection (3.11.0).
 
 Thanks to **[@chengnas](https://github.com/chengnas)** for the Simplified
-Chinese translation of the dashboard in 3.7.1.
+Chinese translation of the dashboard in 3.7.1, and for reporting that the
+maximum video size was not enforced (fixed in 3.11.1).
 
 ## License
 

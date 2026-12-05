@@ -139,3 +139,75 @@ func TestMonitorRejectsDisabledMediaBeforeQueueAndTransfer(t *testing.T) {
 		t.Fatalf("work=%d catalog=%d message=%d transfers=%d", work, downloaded, messageID, transfers.Load())
 	}
 }
+
+func TestMonitorEnforcesMaxMediaSize(t *testing.T) {
+	ctx := context.Background()
+	a, err := newConfiguredTestApp(ctx, Config{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	const gib = int64(1) << 30
+	for _, tc := range []struct {
+		name, mime string
+		size       int64
+		origin     string
+		allowed    bool
+	}{
+		{name: "video over limit", mime: "video/mp4", size: 1606206234},
+		{name: "video at limit", mime: "video/mp4", size: gib, allowed: true},
+		{name: "video under limit", mime: "video/mp4", size: 500 << 20, allowed: true},
+		{name: "history video over limit", mime: "video/mp4", size: 2 * gib, origin: "history"},
+		{name: "explicit link ignores limit", mime: "video/mp4", size: 2 * gib, origin: "url", allowed: true},
+		{name: "image over limit", mime: "image/png", size: 20 << 20},
+		{name: "image under limit", mime: "image/png", size: 5 << 20, allowed: true},
+		{name: "other files unlimited", mime: "application/zip", size: 4 * gib, allowed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := a.config.Load(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg["diskManagement"] = map[string]any{"maxVideoSize": "1GB", "maxImageSize": "10MB"}
+			cfg["groups"] = []any{map[string]any{"id": "-1000000000042", "name": "Sizes", "enabled": true, "filters": map[string]any{"files": true}}}
+			if err = a.config.Save(ctx, cfg); err != nil {
+				t.Fatal(err)
+			}
+			c := ctx
+			if tc.origin != "" {
+				c = engine.WithOrigin(ctx, tc.origin)
+			}
+			message := &tg.Message{ID: 12, PeerID: &tg.PeerChannel{ChannelID: 42}, Media: &tg.MessageMediaDocument{Document: &tg.Document{ID: 123, DCID: 2, Size: tc.size, MimeType: tc.mime}}}
+			_, allowed, err := a.monitorFilter(c, "one", message, &tg.Updates{})
+			if err != nil || allowed != tc.allowed {
+				t.Fatalf("allowed=%t want=%t error=%v", allowed, tc.allowed, err)
+			}
+		})
+	}
+}
+
+func TestQueuedWorkRechecksMaxMediaSize(t *testing.T) {
+	ctx := context.Background()
+	a, err := newConfiguredTestApp(ctx, Config{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	cfg, err := a.config.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The limit is saved after the item was queued.
+	cfg["diskManagement"] = map[string]any{"maxVideoSize": "1GB"}
+	cfg["groups"] = []any{map[string]any{"id": "-1000000000042", "name": "Sizes", "enabled": true}}
+	if err = a.config.Save(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	message := &tg.Message{ID: 12, PeerID: &tg.PeerChannel{ChannelID: 42}, Media: &tg.MessageMediaDocument{Document: &tg.Document{ID: 123, DCID: 2, Size: 1606206234, MimeType: "video/mp4"}}}
+	for _, origin := range []string{"live", "history"} {
+		work := &engine.Work{ID: 1, MessageID: 12, AccountID: "one", GroupID: "-1000000000042", GroupName: "Sizes", Origin: origin}
+		if err := a.ingestWork(ctx, work, message, nil); err != engine.ErrFiltered {
+			t.Fatalf("%s: err=%v, want ErrFiltered", origin, err)
+		}
+	}
+}
