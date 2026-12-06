@@ -104,7 +104,7 @@ arm64, arm, 386), Windows (amd64, arm64) and macOS (amd64, arm64), plus a
 `SHA256SUMS` file.
 
 ```sh
-VERSION=3.11.2
+VERSION=3.12.0
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/tgdl-server-v$VERSION-linux-amd64.tar.gz
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS

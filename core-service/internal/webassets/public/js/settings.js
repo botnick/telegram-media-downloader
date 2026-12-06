@@ -270,8 +270,8 @@ export async function loadSettings() {
         };
         const sizeGroupsLoad = ++_sizeGroupsLoad;
         if (!isGuest) {
-            // Include Telegram dialogs that have not yet been configured for downloads.
-            // Do not hold up the rest of Settings while Telegram responds.
+            // Only chats configured for downloads can hit a size limit, so the
+            // list comes from the saved groups, not a Telegram dialog fetch.
             const byId = new Map();
             const add = (rows) => {
                 if (sizeGroupsLoad !== _sizeGroupsLoad || !Array.isArray(rows)) return;
@@ -282,10 +282,7 @@ export async function loadSettings() {
                 _sizeGroups = [...byId.values()];
                 renderSizeExceptions();
             };
-            Promise.allSettled([
-                api.get('/api/groups').then(add),
-                api.get('/api/dialogs').then((result) => add(result?.dialogs)),
-            ]).then((results) => {
+            Promise.allSettled([api.get('/api/groups').then(add)]).then((results) => {
                 if (sizeGroupsLoad !== _sizeGroupsLoad) return;
                 _sizeGroupsPending = false;
                 _sizeGroupsFailed = results.some((r) => r.status === 'rejected');

@@ -167,6 +167,7 @@ the range are clamped when saved.
 | `diskManagement.maxTotalSize` | `50GB` | Library cap, e.g. `500GB` or `1.5TB` (binary units). Measured as the sum of catalog file sizes, not free disk space. An unreadable value means no cap. |
 | `diskManagement.maxVideoSize` | none | Largest video to download, e.g. `1GB`. Bigger videos (also videos sent as files) are skipped before they are queued, for live messages and history backfills. A message link you paste in *Download from link* still downloads. Enforced since 3.11.1. |
 | `diskManagement.maxImageSize` | none | The same for photos and images sent as files, e.g. `10MB`. |
+| `diskManagement.sizeLimitExemptGroups` | `[]` | Chat IDs (strings) that ignore `maxVideoSize` and `maxImageSize`. Set in Settings → Downloads → *Chats exempt from per-file limits*; only chats in your download list are offered. The total cap (`maxTotalSize`) still applies, and an exemption follows a basic group to its supergroup. Since 3.12.0. |
 | `diskManagement.sweepIntervalMin` | `10` (1–1440) | Minutes between rotation sweeps. The first sweep runs 5 s after start or a settings change. |
 | `advanced.diskRotator.maxDeletesPerSweep` | `5000` | Most downloads one sweep may delete. |
 | `advanced.integrity.intervalMin` | `60` (at least 60 is used) | Minutes between integrity sweeps, which drop catalog rows whose file is missing. Never deletes files; skips pruning when more than half of the library looks missing. |

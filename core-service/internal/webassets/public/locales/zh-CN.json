@@ -1666,7 +1666,6 @@
   "queue.toast.throttle_saved": "速度限制已更新。",
   "queue.toast.throttle_failed": "更新失败：{msg}",
   "queue.confirm.cancel_all": "取消所有排队中的下载？正在进行的任务会继续。",
-  "queue.confirm.stop_download": "停止下载",
   "queue.confirm.cancel_title": "取消下载？",
   "queue.confirm.cancel": "停止此下载？已下载的部分数据将被丢弃。",
   "common.prev": "上一页",

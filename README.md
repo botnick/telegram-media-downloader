@@ -386,7 +386,8 @@ existing collection (3.11.0).
 Thanks to **[@chengnas](https://github.com/chengnas)** for the Simplified
 Chinese translation of the dashboard in 3.7.1, and for reporting that the
 maximum video size was not enforced (fixed in 3.11.1) and that the
-queue's cancel dialog had two identical buttons (fixed in 3.11.2).
+queue's cancel dialog had two identical buttons (fixed in 3.11.2), and for
+contributing per-chat exceptions to the size limits (3.12.0).
 
 ## License
 

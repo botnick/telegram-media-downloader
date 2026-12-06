@@ -2,10 +2,15 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.12.0] — 2026-12-06
+Contributed by **[@chengnas](https://github.com/chengnas)** in #133. Thank you!
 ### Added
-- Select multiple chats in Settings to exempt their live and history downloads from the per-file video and image size limits. The total disk cap still applies.
-
+- **Chats exempt from the per-file size limits** (#133). Settings → Downloads has a new list under *Max video size* / *Max image size*: pick any number of chats from your download list, and their live and history downloads ignore both limits. The total disk cap still applies. Queued items are re-checked, so adding or removing an exception also affects work already in the queue. When a basic group is upgraded to a supergroup, its exception moves with it.
+- A limit saved with a value that is not one of the presets (from an older version or an edited config) is now shown as its own option and kept on save instead of being cleared.
+### Changed
+- Config: `diskManagement.sizeLimitExemptGroups` (list of chat IDs). See docs/CONFIGURATION.md.
+- The size-limit selects stack on narrow screens.
+- Service worker cache version `v312000`.
 ## [3.11.2] — 2026-12-05
 Reported by **[@chengnas](https://github.com/chengnas)** in #132. Thank you!
 ### Fixed

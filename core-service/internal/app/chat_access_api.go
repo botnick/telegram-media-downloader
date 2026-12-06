@@ -450,6 +450,19 @@ func (a *App) handleFollowMigration(w http.ResponseWriter, r *http.Request) {
 		target["enabled"] = true
 	}
 	old["enabled"] = false
+	// A size-limit exemption follows the chat to its supergroup (#133).
+	if dm, ok := config["diskManagement"].(map[string]any); ok {
+		if ids, ok := dm["sizeLimitExemptGroups"].([]any); ok {
+			oldID, has, hasNew := toString(old["id"]), false, false
+			for _, raw := range ids {
+				has = has || toString(raw) == oldID
+				hasNew = hasNew || toString(raw) == newID
+			}
+			if has && !hasNew {
+				dm["sizeLimitExemptGroups"] = append(ids, newID)
+			}
+		}
+	}
 	if err := a.config.Save(r.Context(), config); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "config save failed")
 		return
