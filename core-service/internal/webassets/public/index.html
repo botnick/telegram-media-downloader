@@ -1252,8 +1252,8 @@
                             <i class="ri-hard-drive-2-line text-tg-green"></i> <span data-i18n="settings.size.title">Size Limits</span>
                         </h3>
                         <div class="space-y-4">
-                            <div class="grid grid-cols-3 gap-3">
-                                <div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div class="min-w-0">
                                     <label class="text-tg-textSecondary text-xs block mb-1" data-i18n="settings.size.total_disk">Total Disk</label>
                                     <div class="flex gap-1">
                                         <input id="setting-max-disk-value" type="number" min="0" step="1" placeholder="500" class="tg-input flex-1 text-sm">
@@ -1285,6 +1285,15 @@
                                         <option value="100MB">100 MB</option>
                                     </select>
                                 </div>
+                            </div>
+                            <div>
+                                <label for="size-exempt-group" class="text-tg-textSecondary text-xs block mb-1" data-i18n="settings.size.exceptions">Groups exempt from per-file limits</label>
+                                <div class="flex gap-2">
+                                    <select id="size-exempt-group" class="tg-input flex-1 min-w-0 text-sm" disabled><option value="" data-i18n="settings.size.groups_loading">Loading groups…</option></select>
+                                    <button id="size-exempt-add" type="button" class="tg-btn text-sm" disabled data-i18n="settings.size.add">＋ Add</button>
+                                </div>
+                                <div id="size-exempt-list" class="space-y-2 mt-2"></div>
+                                <p class="text-xs text-tg-textSecondary mt-1" data-i18n="settings.size.exceptions_help">Exempt groups bypass video and image size limits. The total disk cap still applies.</p>
                             </div>
                             <p class="text-xs text-tg-textSecondary" data-i18n="settings.size.help">Files exceeding these limits will be skipped</p>
                             <p class="text-xs text-tg-textSecondary" data-i18n="settings.disk.cap_help">Use units like "10 GB", "500 MB", or "1 TB". Leave the dropdown empty for no cap.</p>

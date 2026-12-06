@@ -15,6 +15,62 @@ import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { openSheet, confirmSheet, promptSheet } from './sheet.js';
 import { fileTokenQuery } from './media-url.js';
 
+let _sizeExemptGroups = [];
+let _sizeGroups = [];
+let _sizeGroupsLoad = 0;
+let _sizeGroupsPending = false;
+let _sizeGroupsFailed = false;
+function renderSizeExceptions(force = false) {
+    const list = document.getElementById('size-exempt-list');
+    const select = document.getElementById('size-exempt-group');
+    if (!list || !select) return;
+    const name = (id) => _sizeGroups.find((g) => String(g.id) === id)?.name || id;
+    list.replaceChildren();
+    for (const id of _sizeExemptGroups) {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 text-sm text-tg-text';
+        const label = document.createElement('span');
+        label.textContent = name(id);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = i18nT('settings.size.remove', 'Remove');
+        remove.setAttribute('aria-label', `${remove.textContent}: ${name(id)}`);
+        remove.onclick = () => {
+            _sizeExemptGroups = _sizeExemptGroups.filter((v) => v !== id);
+            renderSizeExceptions();
+            _scheduleAutoSave();
+        };
+        row.append(label, remove);
+        list.append(row);
+    }
+    // Do not replace options while the native popup is being used.
+    if (!force && document.activeElement === select && select.value) return;
+    const selected = select.value;
+    select.replaceChildren();
+    for (const group of _sizeGroups) {
+        const id = String(group.id);
+        if (_sizeExemptGroups.includes(id)) continue;
+        const option = document.createElement('option');
+        option.value = id;
+        option.textContent = group.name || id;
+        select.append(option);
+    }
+    const hasGroups = select.options.length > 0;
+    if (!hasGroups) {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = _sizeGroupsPending
+            ? i18nT('settings.size.groups_loading', 'Loading groups…')
+            : _sizeGroupsFailed
+                ? i18nT('settings.size.groups_failed', 'Could not load groups; reopen settings to retry')
+                : i18nT('settings.size.groups_empty', 'No groups available');
+        select.append(option);
+    }
+    if ([...select.options].some((option) => option.value === selected)) select.value = selected;
+    select.disabled = !hasGroups;
+    document.getElementById('size-exempt-add').disabled = !hasGroups;
+}
+
 // Disk rotation status line under the auto-rotate toggle: current usage
 // against the cap and the last sweep that removed files. Refreshed on open
 // and after every server-side sweep (disk_rotator_swept).
@@ -179,8 +235,67 @@ export async function loadSettings() {
         if (dvEl) dvEl.value = parsed.value;
         if (duEl) duEl.value = parsed.unit;
 
-        bind('setting-max-video', dm.maxVideoSize || '');
-        bind('setting-max-image', dm.maxImageSize || '');
+        // Keep older or custom limits visible and intact when they are not
+        // among the preset options, including during an unrelated autosave.
+        for (const [id, value] of [['setting-max-video', dm.maxVideoSize], ['setting-max-image', dm.maxImageSize]]) {
+            const select = document.getElementById(id);
+            if (!select) continue;
+            select.querySelector('[data-custom-limit]')?.remove();
+            const limit = value == null ? '' : String(value);
+            if (limit && !Array.from(select.options).some((option) => option.value === limit)) {
+                const option = document.createElement('option');
+                option.value = limit;
+                option.textContent = limit;
+                option.dataset.customLimit = 'true';
+                select.append(option);
+            }
+            select.value = limit;
+        }
+        _sizeExemptGroups = Array.isArray(dm.sizeLimitExemptGroups)
+            ? [...new Set(dm.sizeLimitExemptGroups.filter((id) => typeof id === 'string' && id))] : [];
+        _sizeGroups = [];
+        _sizeGroupsPending = !isGuest;
+        _sizeGroupsFailed = false;
+        const sizeSelect = document.getElementById('size-exempt-group');
+        if (sizeSelect) sizeSelect.onblur = () => renderSizeExceptions(true);
+        renderSizeExceptions(true);
+        const addException = document.getElementById('size-exempt-add');
+        if (addException) addException.onclick = () => {
+            const id = document.getElementById('size-exempt-group')?.value;
+            if (id && !_sizeExemptGroups.includes(id)) {
+                _sizeExemptGroups.push(id);
+                renderSizeExceptions(true);
+                _scheduleAutoSave();
+            }
+        };
+        const sizeGroupsLoad = ++_sizeGroupsLoad;
+        if (!isGuest) {
+            // Include Telegram dialogs that have not yet been configured for downloads.
+            // Do not hold up the rest of Settings while Telegram responds.
+            const byId = new Map();
+            const add = (rows) => {
+                if (sizeGroupsLoad !== _sizeGroupsLoad || !Array.isArray(rows)) return;
+                for (const group of rows) {
+                    if (group?.id == null || String(group.id) === '') continue;
+                    byId.set(String(group.id), group);
+                }
+                _sizeGroups = [...byId.values()];
+                renderSizeExceptions();
+            };
+            Promise.allSettled([
+                api.get('/api/groups').then(add),
+                api.get('/api/dialogs').then((result) => add(result?.dialogs)),
+            ]).then((results) => {
+                if (sizeGroupsLoad !== _sizeGroupsLoad) return;
+                _sizeGroupsPending = false;
+                _sizeGroupsFailed = results.some((r) => r.status === 'rejected');
+                renderSizeExceptions();
+                if (results.every((r) => r.status === 'rejected')) {
+                    showToast(i18nT('groups.load_failed', 'Failed to load dialogs'), 'error');
+                }
+            });
+        }
+
 
         // Auto-rotate toggle (deletes oldest unpinned downloads when the cap
         // is exceeded). Toggle is local-state only; the actual sweep cadence
@@ -1612,6 +1727,7 @@ function _gatherSettingsPayload() {
             ),
             maxVideoSize: get('setting-max-video') || null,
             maxImageSize: get('setting-max-image') || null,
+            sizeLimitExemptGroups: [..._sizeExemptGroups],
             enabled:
                 document.getElementById('setting-disk-rotate')?.classList.contains('active') ===
                 true,
@@ -1736,6 +1852,7 @@ export async function saveSettings() {
             ),
             maxVideoSize: get('setting-max-video') || null,
             maxImageSize: get('setting-max-image') || null,
+            sizeLimitExemptGroups: [..._sizeExemptGroups],
             enabled:
                 document.getElementById('setting-disk-rotate')?.classList.contains('active') ===
                 true,

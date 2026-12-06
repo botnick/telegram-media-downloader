@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync/atomic"
 	"testing"
@@ -153,6 +154,7 @@ func TestMonitorEnforcesMaxMediaSize(t *testing.T) {
 		size       int64
 		origin     string
 		allowed    bool
+		exempt     []any
 	}{
 		{name: "video over limit", mime: "video/mp4", size: 1606206234},
 		{name: "video at limit", mime: "video/mp4", size: gib, allowed: true},
@@ -161,6 +163,9 @@ func TestMonitorEnforcesMaxMediaSize(t *testing.T) {
 		{name: "explicit link ignores limit", mime: "video/mp4", size: 2 * gib, origin: "url", allowed: true},
 		{name: "image over limit", mime: "image/png", size: 20 << 20},
 		{name: "image under limit", mime: "image/png", size: 5 << 20, allowed: true},
+		{name: "second exempt group video", mime: "video/mp4", size: 2 * gib, exempt: []any{"-1000000000999", "-1000000000042"}, allowed: true},
+		{name: "exempt history image", mime: "image/png", size: 20 << 20, origin: "history", exempt: []any{"-1000000000042"}, allowed: true},
+		{name: "other group remains limited", mime: "video/mp4", size: 2 * gib, exempt: []any{"-1000000000999"}},
 		{name: "other files unlimited", mime: "application/zip", size: 4 * gib, allowed: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -168,7 +173,7 @@ func TestMonitorEnforcesMaxMediaSize(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			cfg["diskManagement"] = map[string]any{"maxVideoSize": "1GB", "maxImageSize": "10MB"}
+			cfg["diskManagement"] = map[string]any{"maxVideoSize": "1GB", "maxImageSize": "10MB", "sizeLimitExemptGroups": tc.exempt}
 			cfg["groups"] = []any{map[string]any{"id": "-1000000000042", "name": "Sizes", "enabled": true, "filters": map[string]any{"files": true}}}
 			if err = a.config.Save(ctx, cfg); err != nil {
 				t.Fatal(err)
@@ -208,6 +213,19 @@ func TestQueuedWorkRechecksMaxMediaSize(t *testing.T) {
 		work := &engine.Work{ID: 1, MessageID: 12, AccountID: "one", GroupID: "-1000000000042", GroupName: "Sizes", Origin: origin}
 		if err := a.ingestWork(ctx, work, message, nil); err != engine.ErrFiltered {
 			t.Fatalf("%s: err=%v, want ErrFiltered", origin, err)
+		}
+	}
+	// Adding an exception after queueing must also affect the worker's recheck.
+	cfg["diskManagement"] = map[string]any{"maxVideoSize": "1GB", "sizeLimitExemptGroups": []any{"-1000000000999", "-1000000000042"}}
+	if err = a.config.Save(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	transferReached := errors.New("transfer reached")
+	transport := mediaTransport(func(context.Context, telegram.Attachment, io.Writer) error { return transferReached })
+	for _, origin := range []string{"live", "history"} {
+		work := &engine.Work{ID: 1, MessageID: 12, AccountID: "one", GroupID: "-1000000000042", GroupName: "Sizes", Origin: origin}
+		if err := a.ingestWork(ctx, work, message, transport); !errors.Is(err, transferReached) {
+			t.Fatalf("%s: err=%v, want transfer to start", origin, err)
 		}
 	}
 }

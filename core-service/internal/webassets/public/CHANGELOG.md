@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- Select multiple chats in Settings to exempt their live and history downloads from the per-file video and image size limits. The total disk cap still applies.
+
 ## [3.11.2] — 2026-12-05
 Reported by **[@chengnas](https://github.com/chengnas)** in #132. Thank you!
 ### Fixed

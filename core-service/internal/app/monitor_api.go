@@ -217,7 +217,7 @@ func (a *App) ingestWorkWithForward(ctx context.Context, work *engine.Work, mess
 	}
 	// Size limits saved after an item was queued still apply (#131).
 	if work.Origin == "live" || work.Origin == "history" {
-		if media, err := telegram.MessageAttachment(message); err == nil && oversized(cfg, media.FilterKey(), media) {
+		if media, err := telegram.MessageAttachment(message); err == nil && oversized(cfg, media.FilterKey(), media, work.GroupID) {
 			return engine.ErrFiltered
 		}
 	}
