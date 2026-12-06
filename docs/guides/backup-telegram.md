@@ -3,6 +3,9 @@ title: "Back up Telegram channels, groups and chats"
 description: "Self-hosted backup of Telegram channels, groups and private chats: media, message text and deleted posts, with copies to S3, SFTP, FTP, Google Drive or Dropbox."
 parent: "Guides"
 nav_order: 2
+alternates:
+  en: /guides/backup-telegram.html
+  th: /th/backup-telegram/
 ---
 
 # Back up Telegram channels, groups and chats

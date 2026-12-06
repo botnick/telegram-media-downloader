@@ -3,6 +3,25 @@ title: "Download all videos from a Telegram channel"
 description: "How to download every video, photo and file from a Telegram channel or group, including private ones and old posts, with a free self-hosted web dashboard. No 20 MB bot limit."
 parent: "Guides"
 nav_order: 1
+alternates:
+  en: /guides/download-telegram-channel.html
+  th: /th/download-telegram-channel/
+howto:
+  - name: Install the server
+    text: Start the Docker image (or the single Go binary), open port 3000, choose a dashboard password and paste the apiId and apiHash from my.telegram.org.
+    anchor: 1-install-5-minutes
+  - name: Sign in with your Telegram account
+    text: In Settings, Telegram Accounts, add an account by scanning the QR code with the Telegram app.
+    anchor: 2-sign-in-with-your-telegram-account
+  - name: Add the channel
+    text: In Chats, pick the channel and turn on downloading; choose media types, topics and senders.
+    anchor: 3-add-the-channel
+  - name: Download the old posts
+    text: Open the chat and press Backfill to queue every file in the history or a date range.
+    anchor: 4-download-the-old-posts-backfill
+  - name: Keep new posts coming
+    text: Press Start so every new post in the enabled chats is downloaded within seconds.
+    anchor: 5-keep-new-posts-coming-live-monitor
 ---
 
 # Download all videos and files from a Telegram channel

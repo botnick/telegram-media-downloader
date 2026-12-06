@@ -4,6 +4,25 @@ description: "โหลดวิดีโอ รูป และไฟล์ท�
 lang: th
 nav_exclude: true
 permalink: /th/download-telegram-channel/
+alternates:
+  en: /guides/download-telegram-channel.html
+  th: /th/download-telegram-channel/
+howto:
+  - name: ติดตั้ง
+    text: รัน Docker image หรือไฟล์ Go ไฟล์เดียว เปิดพอร์ต 3000 ตั้งรหัสผ่าน แล้ววาง apiId และ apiHash จาก my.telegram.org
+    anchor: 1-ติดตั้ง-5-นาที
+  - name: เข้าสู่ระบบ Telegram
+    text: ตั้งค่า บัญชี Telegram เพิ่มบัญชีโดยสแกน QR ด้วยแอป Telegram
+    anchor: 2-เข้าสู่ระบบ-telegram
+  - name: เลือกช่อง
+    text: หน้าแชต เลือกช่องแล้วเปิดการโหลด เลือกชนิดไฟล์ หัวข้อ และคนส่ง
+    anchor: 3-เลือกช่อง
+  - name: โหลดโพสต์เก่า
+    text: เปิดแชตแล้วกด Backfill เพื่อโหลดย้อนหลังทั้งหมดหรือตามช่วงวันที่
+    anchor: 4-โหลดโพสต์เก่า
+  - name: โหลดโพสต์ใหม่อัตโนมัติ
+    text: กด Start โพสต์ใหม่ในช่องที่เลือกจะถูกโหลดภายในไม่กี่วินาที
+    anchor: 5-โหลดโพสต์ใหม่อัตโนมัติ
 ---
 
 # วิธีโหลดวิดีโอและไฟล์ทั้งหมดจากช่อง Telegram

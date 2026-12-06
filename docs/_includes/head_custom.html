@@ -59,3 +59,30 @@
   ]
 }
 </script>
+{%- comment -%}
+  Guides: hreflang pairs (front matter `alternates: {en: /path, th: /path}`)
+  and HowTo structured data (front matter `howto:` list of {name, text}).
+{%- endcomment -%}
+{%- if page.alternates %}
+{%- for alt in page.alternates %}
+<link rel="alternate" hreflang="{{ alt[0] }}" href="{{ tgdl_base }}{{ alt[1] }}">
+{%- endfor %}
+<link rel="alternate" hreflang="x-default" href="{{ tgdl_base }}{{ page.alternates.en }}">
+{%- endif %}
+{%- if page.howto %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "HowTo",
+  "name": {{ page.title | jsonify }},
+  "description": {{ page.description | jsonify }},
+  "inLanguage": {{ page.lang | default: "en" | jsonify }},
+  "tool": [{ "@type": "HowToTool", "name": {{ site.title | jsonify }} }],
+  "step": [
+{%- for s in page.howto %}
+    { "@type": "HowToStep", "position": {{ forloop.index }}, "name": {{ s.name | jsonify }}, "text": {{ s.text | jsonify }}, "url": {{ tgdl_base | append: page.url | append: "#" | append: s.anchor | jsonify }} }{% unless forloop.last %},{% endunless %}
+{%- endfor %}
+  ]
+}
+</script>
+{%- endif %}
