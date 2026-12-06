@@ -339,6 +339,7 @@ and restores it from the dashboard. See
 
 | Page | Contents |
 |------|----------|
+| [Guides](docs/guides/index.md) | Download a whole channel, back up Telegram, compare downloaders |
 | [Install and deploy](docs/DEPLOY.md) | Docker, release binaries, systemd, reverse proxy, updating |
 | [Upgrading from 2.x](docs/UPGRADING.md) | What carries over, what changed, rolling back |
 | [Configuration](docs/CONFIGURATION.md) | Dashboard settings, environment variables, data folder |
