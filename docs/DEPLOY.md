@@ -53,6 +53,13 @@ Optional settings go in a `.env` file next to `docker-compose.yml`; start from
 [`.env.example`](https://github.com/botnick/telegram-media-downloader/blob/main/.env.example)
 and see [Configuration](CONFIGURATION.md).
 
+**Unraid:** until the app is in Community Applications, add it from the
+template: Docker → *Add Container* → *Template repositories*, add
+`https://github.com/botnick/telegram-media-downloader`, then pick
+*telegram-media-downloader* (or paste
+[`unraid/telegram-media-downloader.xml`](https://github.com/botnick/telegram-media-downloader/blob/main/unraid/telegram-media-downloader.xml)).
+Media goes to `/mnt/user/media/telegram` by default; files are owned by uid 1000.
+
 **Synology:** download `docker-compose.synology.yml` instead, adjust the data
 volume path, and start it the same way (Container Manager project or
 `docker compose -f docker-compose.synology.yml up -d`).

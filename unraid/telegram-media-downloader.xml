@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>telegram-media-downloader</Name>
+  <Repository>ghcr.io/botnick/telegram-media-downloader:latest</Repository>
+  <Registry>https://github.com/botnick/telegram-media-downloader/pkgs/container/telegram-media-downloader</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/botnick/telegram-media-downloader/issues</Support>
+  <Project>https://botnick.github.io/telegram-media-downloader/</Project>
+  <Overview>Download and back up photos, videos and files from the Telegram channels, groups and chats your own account can read. Web dashboard (installable PWA), live monitoring of new posts, resumable history backfill, deduplication across chats, forum-topic folders, message archive, backups to S3/SFTP/FTP/Google Drive/Dropbox. Sign in with a QR code; get apiId/apiHash from my.telegram.org. Files are written as uid 1000.</Overview>
+  <Category>Downloaders: MediaApp:Photos MediaApp:Video Backup:</Category>
+  <WebUI>http://[IP]:[PORT:3000]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/botnick/telegram-media-downloader/main/unraid/telegram-media-downloader.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/botnick/telegram-media-downloader/main/docs/assets/favicon.png</Icon>
+  <ExtraParams>--stop-timeout 60</ExtraParams>
+  <Config Name="Web UI port" Target="3000" Default="3000" Mode="tcp" Description="Dashboard port" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
+  <Config Name="Data" Target="/app/data" Default="/mnt/user/appdata/telegram-media-downloader" Mode="rw" Description="Database, settings, sessions and (by default) downloads" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/telegram-media-downloader</Config>
+  <Config Name="Downloads" Target="/downloads" Default="/mnt/user/media/telegram" Mode="rw" Description="Where downloaded media is stored (used with TGDL_DOWNLOADS_DIR=/downloads)" Type="Path" Display="always" Required="false" Mask="false">/mnt/user/media/telegram</Config>
+  <Config Name="TGDL_DOWNLOADS_DIR" Target="TGDL_DOWNLOADS_DIR" Default="/downloads" Description="Downloads folder inside the container. Empty = /app/data/downloads" Type="Variable" Display="always" Required="false" Mask="false">/downloads</Config>
+  <Config Name="TZ" Target="TZ" Default="UTC" Description="Time zone, e.g. Asia/Bangkok" Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
+  <Config Name="TRUST_PROXY" Target="TRUST_PROXY" Default="" Description="Set to 1 behind one reverse proxy (SWAG, NPM, Traefik); empty when exposed directly" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="TGDL_SECURE_COOKIES" Target="TGDL_SECURE_COOKIES" Default="0" Description="1 when served over HTTPS" Type="Variable" Display="advanced" Required="false" Mask="false">0</Config>
+</Container>
