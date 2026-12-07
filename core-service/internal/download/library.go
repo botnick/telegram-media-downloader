@@ -361,11 +361,16 @@ func TopicFolder(id int64, name string) string {
 	return strings.TrimRight(name, " .") + suffix
 }
 
-func (l *Library) destination(item Item) (string, error) {
-	group := item.GroupName
-	if strings.TrimSpace(group) == "" {
-		group = item.GroupID
+// GroupFolder names a chat's top folder: its name, or its ID while the
+// name is unknown.
+func GroupFolder(id, name string) string {
+	if strings.TrimSpace(name) == "" {
+		name = id
 	}
+	return safeComponent(name)
+}
+
+func (l *Library) destination(item Item) (string, error) {
 	folder := "documents"
 	switch item.Type {
 	case "photo":
@@ -379,7 +384,8 @@ func (l *Library) destination(item Item) (string, error) {
 	case "gif":
 		folder = "gifs"
 	}
-	dir := filepath.Join(safeComponent(group), folder)
+	group := GroupFolder(item.GroupID, item.GroupName)
+	dir := filepath.Join(group, folder)
 	if item.TopicID > 0 {
 		topic := TopicFolder(item.TopicID, item.TopicName)
 		// Reuse the topic's earlier folder unless that one was only named
@@ -390,9 +396,9 @@ func (l *Library) destination(item Item) (string, error) {
 		}
 		switch item.Layout {
 		case LayoutChatTopicType:
-			dir = filepath.Join(safeComponent(group), topic, folder)
+			dir = filepath.Join(group, topic, folder)
 		case LayoutChatTypeTopic:
-			dir = filepath.Join(safeComponent(group), folder, topic)
+			dir = filepath.Join(group, folder, topic)
 		}
 	}
 	root, err := os.OpenRoot(l.root)

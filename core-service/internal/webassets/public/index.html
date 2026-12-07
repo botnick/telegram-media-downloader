@@ -331,6 +331,13 @@
 
                 <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
                     <!-- Always visible: engine pill + notify bell + select-mode. -->
+                    <!-- Shown while the server keeps the computer awake (#135). -->
+                    <a id="power-awake-pill" href="#/settings/card-download" data-admin-only
+                        class="hidden w-10 h-10 min-w-[44px] min-h-[44px] rounded-full hover:bg-tg-hover items-center justify-center"
+                        data-i18n-title="header.awake" title="Keeping the computer awake"
+                        data-i18n-aria-label="header.awake" aria-label="Keeping the computer awake">
+                        <i class="ri-cup-line text-xl text-tg-green" aria-hidden="true"></i>
+                    </a>
                     <a id="engine-status-pill" href="#/settings/engine" data-admin-only
                         class="engine-status-pill"
                         data-i18n-aria-label="header.engine" aria-label="Engine status">
@@ -1209,6 +1216,16 @@
                                     <option value="chat_type_topic" data-i18n="settings.download.layout.chat_type_topic">Chat / type / topic</option>
                                 </select>
                                 <p class="text-xs text-tg-textSecondary mt-1" data-i18n="settings.download.layout_help">Where files from forum topics are saved, for example Group/Topic/images. Chats without topics always use Chat / type. Each chat can override this in its settings. Files already downloaded stay where they are.</p>
+                            </div>
+                            <div>
+                                <label for="setting-prevent-sleep" class="block text-tg-text text-sm mb-1" data-i18n="settings.download.prevent_sleep">Keep the computer awake</label>
+                                <select id="setting-prevent-sleep" class="tg-input w-full text-sm">
+                                    <option value="off" data-i18n="settings.download.prevent_sleep.off">Off (normal sleep settings)</option>
+                                    <option value="jobs" data-i18n="settings.download.prevent_sleep.jobs">While downloads and other jobs run</option>
+                                    <option value="always" data-i18n="settings.download.prevent_sleep.always">While the server runs</option>
+                                </select>
+                                <p class="text-xs text-tg-textSecondary mt-1" data-i18n="settings.download.prevent_sleep_help">The server stops the computer from going to sleep by itself, so the dashboard can be closed. The screen can still turn off. Works on Windows, macOS and Linux with systemd; in Docker, set this on the host.</p>
+                                <p id="setting-prevent-sleep-status" class="text-xs mt-1 hidden"></p>
                             </div>
                             <!-- Download folder field retired in v2.9: it
                                  was read-only and changing it required CLI
@@ -4106,6 +4123,48 @@
                 <div id="page-maintenance-recovery" class="hidden max-w-5xl mx-auto px-3 sm:px-4" data-admin-only
                      data-page-title-key="maintenance.recovery.page_title"
                      data-page-subtitle-key="maintenance.recovery.subtitle">
+                    <!-- Chat names and folder names (#136). maintenance-names.js -->
+                    <section id="names-card" class="bg-tg-panel rounded-xl p-4 mb-3">
+                        <h2 class="text-tg-text text-base font-semibold" data-i18n="maintenance.names.title">Chat names</h2>
+                        <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="maintenance.names.help">Ask Telegram again for the name and photo of every chat with downloads or settings. Use it when a chat still shows as "Unknown chat". Chats that cannot be named are listed with the reason.</p>
+                        <label class="inline-flex items-center gap-1.5 text-xs text-tg-text cursor-pointer mt-3">
+                            <input id="names-renamed" type="checkbox" class="rounded border-tg-border bg-tg-bg accent-tg-blue">
+                            <span data-i18n="maintenance.names.renamed">Also take the new names of chats renamed on Telegram</span>
+                        </label>
+                        <div class="mt-3">
+                            <button id="names-refresh-btn" type="button" class="tg-btn-secondary text-xs px-3 py-1.5 inline-flex items-center gap-1.5">
+                                <i class="ri-refresh-line"></i><span data-i18n="maintenance.names.refresh">Refresh chat names</span>
+                            </button>
+                        </div>
+                        <div id="names-progress" class="hidden mt-3 h-2 bg-tg-bg/60 rounded overflow-hidden">
+                            <div id="names-progress-bar" class="h-full bg-tg-blue transition-all" style="width:0%"></div>
+                        </div>
+                        <div id="names-progress-text" class="hidden text-[11px] text-tg-textSecondary mt-1"></div>
+                        <div id="names-result" class="hidden mt-3 text-xs space-y-1"></div>
+                    </section>
+                    <section id="folders-card" class="bg-tg-panel rounded-xl p-4 mb-3">
+                        <h2 class="text-tg-text text-base font-semibold" data-i18n="maintenance.folders.title">Folder names</h2>
+                        <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="maintenance.folders.help">Move each chat's downloaded files into a folder with the chat's current name, where its new downloads go. Folders inside it (media type, topics) stay the same. Files are never overwritten, a folder other chats also use is left alone, and downloads pause while files move. Mirror backups upload moved files again under the new folder.</p>
+                        <div class="mt-3 flex items-center gap-2 flex-wrap">
+                            <button id="folders-check-btn" type="button" class="tg-btn-secondary text-xs px-3 py-1.5 inline-flex items-center gap-1.5">
+                                <i class="ri-search-line"></i><span data-i18n="maintenance.folders.check">Check folders</span>
+                            </button>
+                            <label id="folders-select-all-wrap" class="hidden inline-flex items-center gap-1.5 text-xs text-tg-text cursor-pointer">
+                                <input id="folders-select-all" type="checkbox" class="rounded border-tg-border bg-tg-bg accent-tg-blue" checked>
+                                <span data-i18n="maintenance.recovery.select_all">Select all</span>
+                            </label>
+                            <div class="flex-1"></div>
+                            <button id="folders-apply-btn" type="button" class="hidden tg-btn text-xs px-3 py-1.5 inline-flex items-center gap-1.5">
+                                <i class="ri-folder-transfer-line"></i><span data-i18n="maintenance.folders.apply">Rename folders</span>
+                            </button>
+                        </div>
+                        <div id="folders-progress" class="hidden mt-3 h-2 bg-tg-bg/60 rounded overflow-hidden">
+                            <div id="folders-progress-bar" class="h-full bg-tg-blue transition-all" style="width:0%"></div>
+                        </div>
+                        <div id="folders-progress-text" class="hidden text-[11px] text-tg-textSecondary mt-1"></div>
+                        <div id="folders-result" class="hidden mt-3 text-xs space-y-1"></div>
+                        <div id="folders-list" class="mt-3 space-y-2"></div>
+                    </section>
                     <section class="bg-tg-panel rounded-xl p-4 mb-3">
                         <div class="flex items-start justify-between gap-3 flex-wrap">
                             <div class="min-w-0 flex-1">

@@ -301,3 +301,32 @@ func TestDialogsUnfollowablePageKeepsRowsForBrowserOnly(t *testing.T) {
 		t.Fatalf("recovery index accepted a partial list: %d %v", len(items), err)
 	}
 }
+
+// The last page of a folder may carry no usable top message at all (#136).
+// Once Telegram's own count of the folder is reached the list is whole; below
+// that count it still stops as incomplete.
+func TestDialogsCountEndsAPageWithoutCursor(t *testing.T) {
+	for _, tc := range []struct {
+		count    int
+		complete bool
+	}{{146, true}, {150, false}} {
+		calls := 0
+		api := dialogsFunc(func(_ context.Context, _ *tg.MessagesGetDialogsRequest) (tg.MessagesDialogsClass, error) {
+			calls++
+			var page *tg.MessagesDialogsSlice
+			if calls == 1 {
+				page = dialogPage(1, 100)
+			} else {
+				page = dialogPage(101, 146)
+				page.Messages = nil
+			}
+			page.Count = tc.count
+			return page, nil
+		})
+		items, err := fetchDialogPages(context.Background(), api, -1, 1, nil)
+		var incomplete *IncompleteDialogsError
+		if len(items) != 146 || calls != 2 || tc.complete != (err == nil) || !tc.complete && !errors.As(err, &incomplete) {
+			t.Fatalf("count=%d: items=%d calls=%d err=%v", tc.count, len(items), calls, err)
+		}
+	}
+}

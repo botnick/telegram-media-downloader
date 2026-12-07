@@ -25,6 +25,7 @@ type metadataUpdate struct {
 	account, name string
 	photo         []byte
 	hasPhoto      bool
+	keepPhoto     bool // the photo could not be read: leave the cached one
 	result        map[string]any
 }
 
@@ -122,6 +123,14 @@ func (b *photoBuffer) Write(p []byte) (int, error) {
 }
 
 func (a *App) refreshTelegramGroups(ctx context.Context, photos bool, epoch uint64, progress func(map[string]any)) (map[string]any, error) {
+	return a.refreshTelegramGroupsWith(ctx, photos, false, epoch, progress)
+}
+
+// refreshTelegramGroupsWith refreshes names (or photos) of every chat with
+// downloads or settings. A chat that cannot be refreshed is listed in
+// "failed" and the others still are (#136). renamed also replaces names that
+// are not placeholders with the chat's current Telegram name.
+func (a *App) refreshTelegramGroupsWith(ctx context.Context, photos, renamed bool, epoch uint64, progress func(map[string]any)) (map[string]any, error) {
 	targets, err := a.metadataTargets(ctx, photos)
 	if err != nil {
 		return nil, err
@@ -142,10 +151,18 @@ func (a *App) refreshTelegramGroups(ctx context.Context, photos bool, epoch uint
 	}
 	defer index.Close()
 	ctx = index.Context()
-	if err = index.Load(); err != nil {
+	warnings, err := index.LoadAvailable()
+	if err != nil {
 		return nil, err
 	}
+	for _, w := range warnings {
+		a.logf("chat refresh: %s", w)
+	}
 	candidates := metadataCandidates(index)
+	failed := []any{}
+	fail := func(target metadataTarget, e error) {
+		failed = append(failed, map[string]any{"id": target.raw, "error": e.Error()})
+	}
 	updates := []any{}
 	results := []any{}
 	updated := 0
@@ -166,7 +183,7 @@ func (a *App) refreshTelegramGroups(ctx context.Context, photos bool, epoch uint
 		if len(pending) == 0 {
 			return nil
 		}
-		accepted, e := a.applyMetadataBatch(ctx, pending, photos, epoch)
+		accepted, e := a.applyMetadataBatch(ctx, pending, photos, renamed, epoch)
 		if e != nil {
 			return e
 		}
@@ -219,19 +236,44 @@ func (a *App) refreshTelegramGroups(ctx context.Context, photos bool, epoch uint
 			var e error
 			candidate, found, e = metadataCandidate(candidates[target.id], target.pin)
 			if e != nil {
-				return nil, e
+				fail(target, e)
+				report(n + 1)
+				continue
 			}
 			if !found && target.username != "" {
 				candidate, e = index.Lookup("@"+strings.TrimPrefix(target.username, "@"), target.pin)
+				if e == nil {
+					matches := candidate.Dialog.ID == target.id
+					if id, e := strconv.ParseInt(candidate.Dialog.ID, 10, 64); e == nil && id < -1000000000000 {
+						matches = matches || strconv.FormatInt(-1000000000000-id, 10) == target.id
+					}
+					if !matches {
+						e = errors.New("resolved username no longer matches configured group")
+					}
+				}
+				if err = index.Err(); err != nil {
+					return nil, err
+				}
 				if e != nil {
-					return nil, e
+					fail(target, e)
+					report(n + 1)
+					continue
 				}
-				matches := candidate.Dialog.ID == target.id
-				if id, e := strconv.ParseInt(candidate.Dialog.ID, 10, 64); e == nil && id < -1000000000000 {
-					matches = matches || strconv.FormatInt(-1000000000000-id, 10) == target.id
+				found = true
+			}
+			// Not in the lists Telegram returned (an archive folder that
+			// could not be paged to its end): ask for the chat by its ID.
+			// Positive IDs may be a user or a legacy unsigned channel ID,
+			// so only signed group and channel IDs are looked up.
+			if id, e := strconv.ParseInt(target.id, 10, 64); !found && e == nil && id < 0 {
+				candidate, e = index.LookupInfo(target.id, target.pin)
+				if err = index.Err(); err != nil {
+					return nil, err
 				}
-				if !matches {
-					return nil, errors.New("resolved username no longer matches configured group")
+				if e != nil {
+					fail(target, fmt.Errorf("not in the chat lists Telegram returned: %w", e))
+					report(n + 1)
+					continue
 				}
 				found = true
 			}
@@ -245,19 +287,32 @@ func (a *App) refreshTelegramGroups(ctx context.Context, photos bool, epoch uint
 		if found && !blocked {
 			buffer := new(photoBuffer)
 			hasPhoto, e := index.Photo(candidate, buffer)
-			if e != nil {
-				return nil, fmt.Errorf("refresh %s photo: %w", target.id, e)
+			if err = index.Err(); err != nil {
+				return nil, err
 			}
-			if hasPhoto {
-				cfg, e := jpeg.DecodeConfig(bytes.NewReader(buffer.Bytes()))
-				if e != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 4096 || cfg.Height > 4096 {
-					return nil, fmt.Errorf("invalid Telegram profile photo for %s", target.id)
+			if e == nil && hasPhoto {
+				cfg, de := jpeg.DecodeConfig(bytes.NewReader(buffer.Bytes()))
+				if de != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 4096 || cfg.Height > 4096 {
+					e = fmt.Errorf("invalid Telegram profile photo for %s", target.id)
+				} else if _, de = jpeg.Decode(bytes.NewReader(buffer.Bytes())); de != nil {
+					e = de
 				}
-				if _, e = jpeg.Decode(bytes.NewReader(buffer.Bytes())); e != nil {
-					return nil, e
+			} else if e == nil && buffer.Len() != 0 {
+				e = errors.New("photo transport returned bytes without a photo")
+			}
+			if e != nil {
+				if photos {
+					fail(target, fmt.Errorf("profile photo: %w", e))
+					photoResult["url"] = a.cachedMetadataPhoto(target.id)
+					results = append(results, photoResult)
+					report(n + 1)
+					continue
 				}
-			} else if buffer.Len() != 0 {
-				return nil, errors.New("photo transport returned bytes without a photo")
+				// A name refresh keeps the cached photo when only the photo fails.
+				a.logf("chat refresh %s: profile photo: %v", target.id, e)
+				buffer.Reset()
+				hasPhoto = false
+				photoResult = nil
 			}
 			name := candidate.Dialog.Name
 			if name == candidate.Dialog.ID {
@@ -268,10 +323,12 @@ func (a *App) refreshTelegramGroups(ctx context.Context, photos bool, epoch uint
 					return nil, err
 				}
 			}
-			pending = append(pending, metadataUpdate{target: target, account: candidate.AccountID, name: name, photo: buffer.Bytes(), hasPhoto: hasPhoto, result: photoResult})
+			pending = append(pending, metadataUpdate{target: target, account: candidate.AccountID, name: name, photo: buffer.Bytes(), hasPhoto: hasPhoto, keepPhoto: photoResult == nil, result: photoResult})
 			pendingBytes += buffer.Len()
 		} else if photos {
 			photoResult["url"] = a.cachedMetadataPhoto(target.id)
+		} else if !blocked {
+			fail(target, errors.New("not in the chat lists Telegram returned"))
 		}
 		if photos {
 			results = append(results, photoResult)
@@ -283,12 +340,12 @@ func (a *App) refreshTelegramGroups(ctx context.Context, photos bool, epoch uint
 	}
 	report(len(targets))
 	if photos {
-		return map[string]any{"results": results}, nil
+		return map[string]any{"results": results, "failed": failed, "warnings": warnings}, nil
 	}
 	if len(updates) > 0 {
 		a.hub.Broadcast(ws.Event{Type: "groups_refreshed", Flat: true, Payload: map[string]any{"updates": updates}})
 	}
-	return map[string]any{"scanned": len(targets), "updated": updated, "updates": updates}, nil
+	return map[string]any{"scanned": len(targets), "updated": updated, "updates": updates, "failed": failed, "warnings": warnings}, nil
 }
 
 func (a *App) cachedMetadataPhoto(id string) any {
@@ -308,7 +365,7 @@ func (a *App) cachedMetadataPhoto(id string) any {
 
 // A bounded batch amortizes config decoding and commits names together. RPCs
 // run outside these locks; user edits are reread and merged at each commit.
-func (a *App) applyMetadataBatch(ctx context.Context, items []metadataUpdate, photosOnly bool, epoch uint64) ([]bool, error) {
+func (a *App) applyMetadataBatch(ctx context.Context, items []metadataUpdate, photosOnly, renamed bool, epoch uint64) ([]bool, error) {
 	a.mediaMu.RLock()
 	defer a.mediaMu.RUnlock()
 	if err := a.mediaWritable(ctx); err != nil {
@@ -356,7 +413,7 @@ func (a *App) applyMetadataBatch(ctx context.Context, items []metadataUpdate, ph
 			return nil, err
 		}
 		defer tx.Rollback()
-		stmt, err := tx.PrepareContext(ctx, `UPDATE downloads SET group_name=? WHERE group_id=? AND (group_name IS NULL OR group_name='' OR group_name='Unknown' OR group_name=?)`)
+		stmt, err := tx.PrepareContext(ctx, `UPDATE downloads SET group_name=? WHERE group_id=? AND (group_name IS NULL OR group_name='' OR group_name='Unknown' OR group_name=? OR ?)`)
 		if err != nil {
 			return nil, err
 		}
@@ -366,12 +423,12 @@ func (a *App) applyMetadataBatch(ctx context.Context, items []metadataUpdate, ph
 			if !accepted[n] || item.name == "" {
 				continue
 			}
-			if _, err = stmt.ExecContext(ctx, item.name, item.target.id, item.target.id); err != nil {
+			if _, err = stmt.ExecContext(ctx, item.name, item.target.id, item.target.id, renamed); err != nil {
 				return nil, err
 			}
 			group := groups[item.target.id]
 			old := toString(group["name"])
-			if group != nil && (old == "" || old == "Unknown" || old == item.target.id || strings.HasPrefix(old, "Group ")) {
+			if group != nil && (old == "" || old == "Unknown" || old == item.target.id || strings.HasPrefix(old, "Group ") || renamed && old != item.name) {
 				group["name"] = item.name
 				mutated = true
 			}
@@ -393,7 +450,7 @@ func (a *App) applyMetadataBatch(ctx context.Context, items []metadataUpdate, ph
 		}
 	}
 	for n, item := range items {
-		if !accepted[n] {
+		if !accepted[n] || item.keepPhoto {
 			continue
 		}
 		if err = a.publishMetadataPhoto(ctx, item.target.id, item.photo, item.hasPhoto); err != nil {

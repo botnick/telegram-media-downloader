@@ -387,17 +387,23 @@ func TestRestartStoppedMonitorDoesNotInterruptManualURL(t *testing.T) {
 	waitCompleted(t, a)
 }
 
-func TestResyncRejectsPartialIndexAndRetainsFailureCounters(t *testing.T) {
-	var fail atomic.Bool
-	fail.Store(true)
+// A folder Telegram cannot list no longer stops the refresh: the chats that
+// were listed are named and the failure is reported (#136). Only when no
+// list at all could be read does the refresh fail.
+func TestResyncUsesTheListsThatLoadedAndRetainsFailureCounters(t *testing.T) {
+	var failMain, failArchive atomic.Bool
+	failArchive.Store(true)
 	var photos atomic.Int64
 	factory := func(c engine.AccountConfig, _ *telegram.UpdateState, h func(context.Context, tg.UpdatesClass) error, _ func(int64)) (engine.Account, error) {
 		return &metadataAccount{recoveryTestAccount: recoveryTestAccount{id: c.ID, fixtureAccount: fixtureAccount{handle: h}}, list: func(_ context.Context, archived bool) ([]telegram.Dialog, error) {
 			if archived {
-				if fail.Load() {
+				if failArchive.Load() {
 					return nil, errors.New("archive RPC failed")
 				}
-				return nil, nil
+				return []telegram.Dialog{{ID: "-1000000000043", Name: "Archived chat"}}, &telegram.IncompleteDialogsError{Reason: "Telegram dialogs page is missing its last message"}
+			}
+			if failMain.Load() {
+				return nil, errors.New("main RPC failed")
 			}
 			return []telegram.Dialog{{ID: "-1000000000042", Name: "Fresh"}}, nil
 		}, photo: func(context.Context, telegram.Dialog, io.Writer) (bool, error) { photos.Add(1); return false, nil }}, nil
@@ -408,15 +414,36 @@ func TestResyncRejectsPartialIndexAndRetainsFailureCounters(t *testing.T) {
 	}
 	defer a.Close()
 	configureDisabledHistory(t, a)
+	if _, err = a.db.Writer.Exec(`INSERT INTO downloads(group_id,message_id,group_name) VALUES('-1000000000043',1,'')`); err != nil {
+		t.Fatal(err)
+	}
 	historyHTTP(t, a, "POST", "/api/maintenance/resync-dialogs", `{}`)
 	s := maintenanceDone(t, a, "resyncDialogs")
-	if s["stage"] != "error" || photos.Load() != 0 || jobCount(s["failures"]) != 1 {
+	result, _ := s["result"].(map[string]any)
+	warnings, _ := result["warnings"].([]string)
+	failed, _ := result["failed"].([]any)
+	if s["stage"] != "done" || jobCount(result["updated"]) != 1 || len(warnings) != 1 || !strings.Contains(warnings[0], "archive RPC failed") || len(failed) != 1 || photos.Load() != 1 {
 		t.Fatal(s)
 	}
-	fail.Store(false)
+	// The archive folder stops early but keeps the chats it read.
+	failArchive.Store(false)
 	historyHTTP(t, a, "POST", "/api/maintenance/resync-dialogs", `{}`)
 	s = maintenanceDone(t, a, "resyncDialogs")
-	if s["stage"] != "done" || jobCount(s["attempts"]) != 2 || jobCount(s["failures"]) != 1 || jobCount(s["successes"]) != 1 {
+	result, _ = s["result"].(map[string]any)
+	warnings, _ = result["warnings"].([]string)
+	failed, _ = result["failed"].([]any)
+	if s["stage"] != "done" || jobCount(result["updated"]) != 2 || len(warnings) != 1 || !strings.Contains(warnings[0], "stopped after 1 chats") || len(failed) != 0 {
+		t.Fatal(s)
+	}
+	var name string
+	if err = a.db.Reader.QueryRow(`SELECT group_name FROM downloads WHERE group_id='-1000000000043'`).Scan(&name); err != nil || name != "Archived chat" {
+		t.Fatalf("name=%q err=%v", name, err)
+	}
+	failMain.Store(true)
+	failArchive.Store(true)
+	historyHTTP(t, a, "POST", "/api/maintenance/resync-dialogs", `{}`)
+	s = maintenanceDone(t, a, "resyncDialogs")
+	if s["stage"] != "error" || jobCount(s["attempts"]) != 3 || jobCount(s["failures"]) != 1 || jobCount(s["successes"]) != 2 {
 		t.Fatal(s)
 	}
 }
@@ -611,4 +638,86 @@ func BenchmarkResync1000Groups(b *testing.B) {
 		}
 	}
 	b.StopTimer()
+}
+
+type lookupAccount struct {
+	metadataAccount
+	info func(context.Context, telegram.Dialog) (telegram.Dialog, error)
+}
+
+func (a *lookupAccount) ResolveDialog(_ context.Context, query string) (telegram.Dialog, error) {
+	return telegram.Dialog{ID: query, Name: query}, nil
+}
+func (a *lookupAccount) DialogInfo(ctx context.Context, d telegram.Dialog) (telegram.Dialog, error) {
+	return a.info(ctx, d)
+}
+
+// A chat missing from every list is asked for by its ID (#136); "renamed"
+// replaces names that are not placeholders with the current Telegram name.
+func TestResyncLooksUpMissingChatsAndTakesRenames(t *testing.T) {
+	var lookups atomic.Int64
+	factory := func(c engine.AccountConfig, _ *telegram.UpdateState, h func(context.Context, tg.UpdatesClass) error, _ func(int64)) (engine.Account, error) {
+		return &lookupAccount{
+			metadataAccount: metadataAccount{recoveryTestAccount: recoveryTestAccount{id: c.ID, dialogs: []telegram.Dialog{{ID: "-1000000000042", Name: "New title"}}, fixtureAccount: fixtureAccount{handle: h}},
+				photo: func(context.Context, telegram.Dialog, io.Writer) (bool, error) {
+					return false, errors.New("FILE_REFERENCE_EXPIRED")
+				}},
+			info: func(_ context.Context, d telegram.Dialog) (telegram.Dialog, error) {
+				lookups.Add(1)
+				if d.ID == "-1000000000045" {
+					return telegram.Dialog{}, errors.New("CHANNEL_INVALID")
+				}
+				return telegram.Dialog{ID: d.ID, Name: "Found by ID"}, nil
+			},
+		}, nil
+	}
+	a, err := newConfiguredTestApp(context.Background(), Config{DataDir: t.TempDir(), AccountFactory: factory})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	configureDisabledHistory(t, a)
+	cfg, _ := a.config.Load(context.Background())
+	configuredGroupList(cfg)[0]["name"] = "Old title"
+	if err = a.config.Save(context.Background(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.db.Writer.Exec(`INSERT INTO downloads(group_id,message_id,group_name) VALUES('-1000000000042',1,'Old title'),('-1000000000044',1,''),('-1000000000045',1,''),('777',1,'')`); err != nil {
+		t.Fatal(err)
+	}
+	historyHTTP(t, a, "POST", "/api/maintenance/resync-dialogs", `{}`)
+	s := maintenanceDone(t, a, "resyncDialogs")
+	result := s["result"].(map[string]any)
+	failed, _ := result["failed"].([]any)
+	if s["stage"] != "done" || jobCount(result["updated"]) != 2 || len(failed) != 2 || lookups.Load() != 2 {
+		t.Fatal(s)
+	}
+	names := func() map[string]string {
+		out := map[string]string{}
+		rows, err := a.db.Reader.Query(`SELECT group_id,group_name FROM downloads`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, name string
+			if err := rows.Scan(&id, &name); err != nil {
+				t.Fatal(err)
+			}
+			out[id] = name
+		}
+		return out
+	}
+	if got := names(); got["-1000000000042"] != "Old title" || got["-1000000000044"] != "Found by ID" || got["-1000000000045"] != "" || got["777"] != "" {
+		t.Fatal(got)
+	}
+	historyHTTP(t, a, "POST", "/api/maintenance/resync-dialogs", `{"renamed":true}`)
+	s = maintenanceDone(t, a, "resyncDialogs")
+	if s["stage"] != "done" {
+		t.Fatal(s)
+	}
+	cfg, _ = a.config.Load(context.Background())
+	if got := names(); got["-1000000000042"] != "New title" || configuredGroupList(cfg)[0]["name"] != "New title" {
+		t.Fatal(got, configuredGroupList(cfg)[0])
+	}
 }

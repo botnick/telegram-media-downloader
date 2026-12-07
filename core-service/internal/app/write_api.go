@@ -94,6 +94,10 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if value, present := raw["preventSleep"]; present && !validPreventSleep(value) {
+			writeJSONError(w, http.StatusBadRequest, "download.preventSleep must be off, jobs or always")
+			return
+		}
 		if value, present := raw["skipDuplicates"]; present {
 			if _, ok := value.(bool); !ok {
 				writeJSONError(w, http.StatusBadRequest, "download.skipDuplicates must be true or false")
@@ -178,6 +182,7 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 	}
 	a.hub.Broadcast(ws.Event{Type: "config_updated"})
 	a.broadcastStatsUpdate(r.Context())
+	a.wakePowerKeeper()
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }
 

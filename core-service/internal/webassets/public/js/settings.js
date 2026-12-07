@@ -177,6 +177,8 @@ export async function loadSettings() {
         }
 
         bind('setting-folder-layout', ['chat_type', 'chat_topic_type', 'chat_type_topic'].includes(dl.folderLayout) ? dl.folderLayout : 'chat_type');
+        bind('setting-prevent-sleep', ['off', 'jobs', 'always'].includes(dl.preventSleep) ? dl.preventSleep : 'off');
+        loadPowerStatus();
         bind('setting-path', dl.path || './data/downloads');
 
         // Max Download Speed — dual-input (numeric value + unit picker)
@@ -1716,6 +1718,7 @@ function _gatherSettingsPayload() {
                 document.getElementById('setting-skip-duplicates')?.classList.contains('active') ===
                 true,
             folderLayout: get('setting-folder-layout') || 'chat_type',
+            preventSleep: get('setting-prevent-sleep') || 'off',
         },
         diskManagement: {
             maxTotalSize: combineDiskCap(
@@ -1841,6 +1844,7 @@ export async function saveSettings() {
                 document.getElementById('setting-skip-duplicates')?.classList.contains('active') ===
                 true,
             folderLayout: get('setting-folder-layout') || 'chat_type',
+            preventSleep: get('setting-prevent-sleep') || 'off',
         },
         diskManagement: {
             maxTotalSize: combineDiskCap(
@@ -3647,3 +3651,35 @@ async function setupCspEditor(config) {
         }
     };
 }
+
+// Keep the computer awake (#135): the server reports whether it is holding
+// sleep right now; the line under the setting shows it.
+export function renderPowerStatus(st) {
+    if (!st) return;
+    const el = document.getElementById('setting-prevent-sleep-status');
+    if (!el) return;
+    el.classList.remove('hidden', 'text-tg-green', 'text-red-400', 'text-tg-textSecondary');
+    if (st.error) {
+        el.classList.add('text-red-400');
+        el.textContent = i18nTf('settings.download.prevent_sleep.error', { msg: st.error }, `Could not keep the computer awake: ${st.error}`);
+    } else if (st.active) {
+        el.classList.add('text-tg-green');
+        const reason = i18nT(`power.reason.${st.reasonCode}`, st.reason || '');
+        el.textContent = i18nTf('settings.download.prevent_sleep.active', { reason }, `Keeping the computer awake now (${reason}).`);
+    } else if (st.mode && st.mode !== 'off') {
+        el.classList.add('text-tg-textSecondary');
+        el.textContent = i18nT('settings.download.prevent_sleep.idle', 'Nothing is running, so the computer may sleep.');
+    } else {
+        el.classList.add('hidden');
+    }
+}
+
+async function loadPowerStatus() {
+    try {
+        renderPowerStatus(await api.get('/api/power/status'));
+    } catch {
+        /* status is informational only */
+    }
+}
+
+ws.on('power_status', (m) => renderPowerStatus(m));

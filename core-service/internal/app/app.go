@@ -138,6 +138,8 @@ type App struct {
 	purges               map[string]purgeRecord
 	maintenanceJobMu     sync.Mutex
 	maintenanceJobWG     sync.WaitGroup
+	maintenanceActive    atomic.Int64 // background jobs running now (keeps the computer awake, #135)
+	power                powerKeeper
 	maintenanceClosed    bool
 	dedupLastScan        map[string]any
 	dedupScanStatus      map[string]any

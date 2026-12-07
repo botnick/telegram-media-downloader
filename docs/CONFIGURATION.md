@@ -17,7 +17,7 @@ port to listen on and how to sit behind a proxy.
 |---|---|
 | **Settings → Telegram API** | `apiId` and `apiHash` from [my.telegram.org](https://my.telegram.org) |
 | **Settings → Accounts** | Telegram accounts (phone and login code, or a QR code scanned from the Telegram app; optional 2FA) |
-| **Settings → Downloads** | Concurrent downloads (1–50, the starting point of the [adaptive concurrency](#advanced-settings)), attempts per file (1–20, counting the first), bandwidth limit (0 = unlimited), skip duplicates, [folders for forum topics](#folders-for-forum-topics) (`download.folderLayout`) |
+| **Settings → Downloads** | Concurrent downloads (1–50, the starting point of the [adaptive concurrency](#advanced-settings)), attempts per file (1–20, counting the first), bandwidth limit (0 = unlimited), skip duplicates, [folders for forum topics](#folders-for-forum-topics) (`download.folderLayout`), [keep the computer awake](#keep-the-computer-awake) (`download.preventSleep`) |
 | **Settings → Downloads** (disk) | Library size cap (`maxTotalSize`) and **Auto-rotate when full**, see [disk rotation](#advanced-settings) |
 | **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, HTTP, MTProxy), dashboard and guest passwords, share links, CSP and HTTPS policy, rescue mode, appearance |
 | **Settings → Forward protection** | Protect forwarded copies by default (`forwarding.protect`); a chat can override it |
@@ -33,6 +33,26 @@ kept as they are but have no effect.
 
 Files are saved as `<chat>/<type>/<file>` by default (`images`, `videos`,
 `documents`, `audio`, `stickers`, `gifs`). For forum groups,
+### Keep the computer awake
+
+*Since 3.14.0.* **Settings → Download → Keep the computer awake**
+(`download.preventSleep`) stops the computer from going to sleep. The
+server does it by itself, so the dashboard can be closed; the screen can
+still turn off.
+
+| Value | Effect |
+|---|---|
+| `off` (default) | The operating system's own sleep settings apply. |
+| `jobs` | No sleep while downloads are queued or running, a history backfill, import, archive move, backup upload or another background job runs, and for two minutes after. |
+| `always` | No sleep while the server runs. |
+
+It uses `SetThreadExecutionState` on Windows, `caffeinate` on macOS and
+`systemd-inhibit` (a logind *sleep* lock) on Linux. The hold ends when the
+server stops, even if it is killed. A Docker container cannot keep its host
+awake: set this on the host instead. A green cup in the dashboard header
+shows while the computer is kept awake; `GET /api/power/status` reports
+the mode, whether it is held, why, and any error.
+
 **Settings → Download → Folders for forum topics** (`download.folderLayout`)
 can add the topic to the path:
 

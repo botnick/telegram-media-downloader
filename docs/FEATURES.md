@@ -193,6 +193,20 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
 - Database integrity check, VACUUM and on-demand database snapshot.
 - File verification, thumbnail rebuild, reindex, log viewer and download,
   and a recovery page for downloads that lost their chat or account.
+- **Chat names** (Tools → Recovery): ask Telegram again for the name and
+  photo of every chat, with progress and the chats that could not be named.
+  A chat list Telegram cannot page to its end no longer stops it: chats
+  missing from the lists are asked for one by one. Optionally takes the new
+  names of chats renamed on Telegram.
+- **Folder names** (Tools → Recovery): move a chat's files from folders
+  named after its ID or an old name into the folder named after the chat,
+  where new downloads go. A preview lists what moves; media-type and topic
+  folders stay, files are never overwritten, folders other chats use are
+  left alone, archived files move on their drive, and downloads pause while
+  files move.
+- **Keep the computer awake** (Settings → Download): no system sleep while
+  jobs run, or while the server runs. See
+  [Configuration](CONFIGURATION.md#keep-the-computer-awake).
 - **Disk rotation**: with **Settings → Auto-rotate when full** on
   (`diskManagement.enabled`), every `diskManagement.sweepIntervalMin` minutes
   (default 10) the server compares the library size with `maxTotalSize` and,

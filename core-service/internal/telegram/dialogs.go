@@ -115,6 +115,9 @@ func fetchDialogPages(ctx context.Context, api dialogsAPI, limit, folder int, ob
 	out := make([]Dialog, 0, 100)
 	seen := make(map[string]bool)
 	cursors := make(map[string]bool)
+	// Every dialog row Telegram has sent, mapped or not: a slice whose count
+	// is reached is the whole folder even if its last page lacks a cursor.
+	rows := make(map[string]bool)
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -134,12 +137,14 @@ func fetchDialogPages(ctx context.Context, api dialogsAPI, limit, folder int, ob
 		var users []tg.UserClass
 		var messages []tg.MessageClass
 		complete := false
+		total := 0
 		switch result := result.(type) {
 		case *tg.MessagesDialogs:
 			rawDialogs, chats, users, messages = result.Dialogs, result.Chats, result.Users, result.Messages
 			complete = true
 		case *tg.MessagesDialogsSlice:
 			rawDialogs, chats, users, messages = result.Dialogs, result.Chats, result.Users, result.Messages
+			total = result.Count
 		default:
 			return nil, fmt.Errorf("unexpected Telegram dialogs response %T", result)
 		}
@@ -159,6 +164,14 @@ func fetchDialogPages(ctx context.Context, api dialogsAPI, limit, folder int, ob
 					break
 				}
 			}
+		}
+		for _, raw := range rawDialogs {
+			if dialog, ok := raw.(*tg.Dialog); ok && dialog.Peer != nil {
+				rows[fmt.Sprintf("%T:%v", dialog.Peer, dialog.Peer)] = true
+			}
+		}
+		if total > 0 && len(rows) >= total {
+			complete = true
 		}
 		if complete || len(rawDialogs) == 0 || limit > 0 && len(out) >= limit {
 			sort.SliceStable(out, func(i, j int) bool { return out[i].ID < out[j].ID })

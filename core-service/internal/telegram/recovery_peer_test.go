@@ -3,6 +3,7 @@ package telegram
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/store"
@@ -74,6 +75,7 @@ func TestRecoveryDialogIndexExceedsUICap(t *testing.T) {
 		}
 		end := min(next+99, 1050)
 		page := dialogPage(next, end)
+		page.Count = 1050
 		next = end + 1
 		for _, raw := range page.Messages {
 			raw.(*tg.Message).Date += 10000
@@ -86,5 +88,57 @@ func TestRecoveryDialogIndexExceedsUICap(t *testing.T) {
 	items, err := fetchDialogPages(context.Background(), api, -1, 0, nil)
 	if err != nil || len(items) != 1050 || calls != 11 {
 		t.Fatalf("index=%d calls=%d err=%v", len(items), calls, err)
+	}
+}
+
+type peerInfoFixture struct{ calls *[]string }
+
+func (f peerInfoFixture) ChannelsGetChannels(_ context.Context, ids []tg.InputChannelClass) (tg.MessagesChatsClass, error) {
+	*f.calls = append(*f.calls, "channels")
+	in := ids[0].(*tg.InputChannel)
+	if in.AccessHash != 77 {
+		return nil, errors.New("CHANNEL_INVALID")
+	}
+	return &tg.MessagesChats{Chats: []tg.ChatClass{&tg.Channel{ID: in.ChannelID, AccessHash: 77, Title: "Renamed channel", Megagroup: true}}}, nil
+}
+
+func (f peerInfoFixture) MessagesGetChats(_ context.Context, ids []int64) (tg.MessagesChatsClass, error) {
+	*f.calls = append(*f.calls, "chats")
+	return &tg.MessagesChats{Chats: []tg.ChatClass{&tg.Chat{ID: ids[0], Title: "Small group"}}}, nil
+}
+
+func (f peerInfoFixture) UsersGetUsers(_ context.Context, ids []tg.InputUserClass) ([]tg.UserClass, error) {
+	*f.calls = append(*f.calls, "users")
+	in := ids[0].(*tg.InputUser)
+	return []tg.UserClass{&tg.User{ID: in.UserID, AccessHash: in.AccessHash, FirstName: "Ann", LastName: "Lee"}}, nil
+}
+
+// A chat the dialog list missed is named straight from Telegram (#136).
+func TestDialogInfoNamesChatsOutsideTheDialogList(t *testing.T) {
+	var calls []string
+	api := peerInfoFixture{calls: &calls}
+	ctx := context.Background()
+	for _, tc := range []struct {
+		dialog Dialog
+		name   string
+		kind   string
+	}{
+		{Dialog{ID: "-1000000000042", peer: &tg.InputPeerChannel{ChannelID: 42, AccessHash: 77}}, "Renamed channel", "supergroup"},
+		{Dialog{ID: "-9", peer: &tg.InputPeerChat{ChatID: 9}}, "Small group", "group"},
+		{Dialog{ID: "5", peer: &tg.InputPeerUser{UserID: 5, AccessHash: 3}}, "Ann Lee", "user"},
+	} {
+		got, err := dialogInfo(ctx, api, tc.dialog)
+		if err != nil || got.Name != tc.name || got.Type != tc.kind || got.ID != tc.dialog.ID || got.peer == nil || got.Access.State != "ok" {
+			t.Fatalf("%s: %+v %v", tc.dialog.ID, got, err)
+		}
+	}
+	if _, err := dialogInfo(ctx, api, Dialog{ID: "-1000000000042", peer: &tg.InputPeerChannel{ChannelID: 42, AccessHash: 1}}); err == nil {
+		t.Fatal("RPC error swallowed")
+	}
+	if _, err := dialogInfo(ctx, api, Dialog{ID: "-1000000000042"}); err == nil {
+		t.Fatal("guessed a peer without access hash")
+	}
+	if strings.Join(calls, ",") != "channels,chats,users,channels" {
+		t.Fatalf("calls=%v", calls)
 	}
 }

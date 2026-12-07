@@ -1,5 +1,7 @@
 package app
 
+import "sync"
+
 // Register before launching so shutdown cannot close SQLite beneath a queued
 // maintenance worker, including one waiting for the purge's media lock.
 func (a *App) launchMaintenance(fn func()) bool {
@@ -18,5 +20,12 @@ func (a *App) beginMaintenance() (func(), bool) {
 		return nil, false
 	}
 	a.maintenanceJobWG.Add(1)
-	return a.maintenanceJobWG.Done, true
+	a.maintenanceActive.Add(1)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			a.maintenanceActive.Add(-1)
+			a.maintenanceJobWG.Done()
+		})
+	}, true
 }

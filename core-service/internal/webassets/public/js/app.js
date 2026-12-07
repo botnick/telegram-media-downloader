@@ -732,6 +732,22 @@ async function init() {
     // Wake-lock visibility refresh — browser auto-releases on tab hide,
     // re-acquire when the tab comes back if jobs are still in flight.
     WakeLock.attachVisibilityRefresh(() => state.activeJobsCount || 0);
+    // The server keeps the computer awake by itself (#135); the header cup
+    // shows while it does.
+    const showAwake = (st) => {
+        const pill = document.getElementById('power-awake-pill');
+        if (!pill || !st) return;
+        pill.classList.toggle('hidden', !st.active);
+        pill.classList.toggle('flex', !!st.active);
+        if (st.active) {
+            const reason = i18nT(`power.reason.${st.reasonCode}`, st.reason || '');
+            const label = i18nTf('header.awake_reason', { reason }, `Keeping the computer awake: ${reason}`);
+            pill.title = label;
+            pill.setAttribute('aria-label', label);
+        }
+    };
+    ws.on('power_status', showAwake);
+    if (state.role === 'admin') api.get('/api/power/status').then(showAwake).catch(() => {});
 
     // Groups feed the sidebar and the per-group route titles, so the first
     // route waits for them. Stats (footer counters; may scan the disk on a
@@ -1315,6 +1331,9 @@ function renderPage(page, params = {}) {
         import('./maintenance-recovery.js')
             .then((m) => m.init())
             .catch((e) => console.error('maintenance-recovery', e));
+        import('./maintenance-names.js')
+            .then((m) => m.init())
+            .catch((e) => console.error('maintenance-names', e));
     } else if (page === 'maintenance-updates') {
         _setPageText('title', 'update.history.title', 'Update history');
         _setPageText(

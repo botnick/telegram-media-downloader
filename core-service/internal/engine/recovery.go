@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -119,6 +120,100 @@ func (i *RecoveryIndex) Load() error {
 	}
 	i.Dialogs = dialogs
 	return nil
+}
+
+// LoadAvailable reads what each account can list, for name and photo
+// refreshes (#136). A folder Telegram cannot page to its end keeps the chats
+// read so far, and an account or folder that fails is reported in the
+// returned notes instead of failing everything. Such an index proves nothing
+// about absent chats, so recovery keeps the all-or-nothing Load.
+func (i *RecoveryIndex) LoadAvailable() ([]string, error) {
+	if err := i.Err(); err != nil {
+		return nil, err
+	}
+	dialogs := []RecoveryDialog{}
+	notes := []string{}
+	var failures []error
+	listed := 0
+	for _, id := range i.ids {
+		seen := map[string]bool{}
+		for _, archived := range []bool{false, true} {
+			items, err := i.accounts[id].RecoveryDialogs(i.ctx, archived)
+			var incomplete *telegram.IncompleteDialogsError
+			switch {
+			case err == nil:
+				listed++
+			case errors.As(err, &incomplete):
+				listed++
+				notes = append(notes, fmt.Sprintf("account %s: the %s list stopped after %d chats: %v", id, folderName(archived), len(items), err))
+			case i.Err() != nil:
+				return nil, i.Err()
+			default:
+				failures = append(failures, fmt.Errorf("account %s %s list: %w", id, folderName(archived), err))
+				notes = append(notes, fmt.Sprintf("account %s: the %s list could not be read: %v", id, folderName(archived), err))
+				continue
+			}
+			for _, item := range items {
+				if !seen[item.ID] {
+					dialogs = append(dialogs, RecoveryDialog{Dialog: item, AccountID: id})
+					seen[item.ID] = true
+				}
+			}
+		}
+	}
+	if err := i.Err(); err != nil {
+		return nil, err
+	}
+	if listed == 0 && len(failures) > 0 {
+		return nil, errors.Join(failures...)
+	}
+	i.Dialogs = dialogs
+	return notes, nil
+}
+
+func folderName(archived bool) string {
+	if archived {
+		return "archived chats"
+	}
+	return "chat"
+}
+
+// LookupInfo finds a chat missing from the loaded lists by its ID through
+// the access hash an account remembers, and asks Telegram for its current
+// name and photo. A pin is authoritative; otherwise accounts are tried in
+// stable order and the last error is returned when none knows the chat.
+func (i *RecoveryIndex) LookupInfo(id, pin string) (RecoveryDialog, error) {
+	if err := i.Err(); err != nil {
+		return RecoveryDialog{}, err
+	}
+	ids := i.ids
+	if pin != "" {
+		ids = []string{pin}
+	}
+	err := fmt.Errorf("no connected account knows chat %s", id)
+	for _, accountID := range ids {
+		source, ok := i.accounts[accountID].(interface {
+			DialogInfo(context.Context, telegram.Dialog) (telegram.Dialog, error)
+		})
+		if !ok {
+			err = fmt.Errorf("account %s is not connected", accountID)
+			continue
+		}
+		ctx, cancel := context.WithTimeout(i.ctx, 30*time.Second)
+		dialog, e := i.accounts[accountID].ResolveDialog(ctx, id)
+		if e == nil {
+			dialog, e = source.DialogInfo(ctx, dialog)
+		}
+		cancel()
+		if e == nil {
+			return RecoveryDialog{Dialog: dialog, AccountID: accountID}, nil
+		}
+		if ierr := i.Err(); ierr != nil {
+			return RecoveryDialog{}, ierr
+		}
+		err = e
+	}
+	return RecoveryDialog{}, err
 }
 
 func (i *RecoveryIndex) Photo(candidate RecoveryDialog, w io.Writer) (bool, error) {

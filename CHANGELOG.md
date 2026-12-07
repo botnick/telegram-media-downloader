@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.14.0] — 2026-12-07
+Requested by **[@sampotter123](https://github.com/sampotter123)** in #135 and #136. Thank you!
+### Added
+- **Keep the computer awake** (#135). Settings → Download → *Keep the computer awake*: *Off*, *While downloads and other jobs run* (queued or running downloads, history backfill, imports, archive moves, backup uploads and other background jobs, plus two minutes after) or *While the server runs*. The server holds sleep itself (Windows `SetThreadExecutionState`, macOS `caffeinate`, Linux `systemd-inhibit`), so the dashboard can be closed; the screen may still turn off and the hold ends with the server. A green cup in the header shows while it is held; `GET /api/power/status`.
+- **Refresh chat names** (#136). Tools → Recovery → *Chat names* asks Telegram again for every chat's name and photo, with a progress bar, the chat lists Telegram could not read in full and each chat that could not be named with the reason. *Also take the new names of chats renamed on Telegram* replaces names that are not placeholders.
+- **Folder names** (#136). Tools → Recovery → *Folder names* moves a chat's files from folders named after its ID or an old name into the folder named after the chat, where its new downloads go. *Check folders* lists what would move; media-type and topic folders stay, files are never overwritten (a taken name is reported and the file stays), folders other chats also use are left alone, archived files move on a connected archive drive, the catalog follows each file, and downloads pause while files move.
+### Fixed
+- **Unknown chat names stayed after a refresh** (#136). One chat list Telegram could not page to its end (often *Archived chats*: "Telegram dialogs page is missing its last message") failed the whole name refresh. The refresh now uses the lists that did load, asks for missing groups and channels by ID, and a chat that fails (a photo, an ambiguous ID) no longer stops the others. A list whose last page lacks a cursor is now complete once Telegram's own chat count is reached.
+### Changed
+- Config: `download.preventSleep` (`off`, `jobs`, `always`). `POST /api/maintenance/resync-dialogs` takes `{"renamed": true}` and its result lists `failed` and `warnings`. New `GET`/`POST /api/maintenance/folder-names`. See docs/CONFIGURATION.md.
+- Service worker cache version `v314000`.
+
 ## [3.13.0] — 2026-12-07
 Requested by **[@M2MTek](https://github.com/M2MTek)** in #134. Thank you!
 ### Added

@@ -91,3 +91,56 @@ func resolveDialog(ctx context.Context, api peerRecoveryAPI, state *UpdateState,
 	}
 	return dialogs[0], nil
 }
+
+type peerInfoAPI interface {
+	ChannelsGetChannels(context.Context, []tg.InputChannelClass) (tg.MessagesChatsClass, error)
+	MessagesGetChats(context.Context, []int64) (tg.MessagesChatsClass, error)
+	UsersGetUsers(context.Context, []tg.InputUserClass) ([]tg.UserClass, error)
+}
+
+// DialogInfo asks Telegram for the current name, photo and state of a chat
+// resolved by ResolveDialog, for chats the dialog list did not return
+// (an archive folder Telegram could not page through, #136).
+func (a *Account) DialogInfo(ctx context.Context, dialog Dialog) (Dialog, error) {
+	return dialogInfo(ctx, a.API(), dialog)
+}
+
+func dialogInfo(ctx context.Context, api peerInfoAPI, dialog Dialog) (Dialog, error) {
+	var (
+		peer  tg.PeerClass
+		chats []tg.ChatClass
+		users []tg.UserClass
+		err   error
+	)
+	switch input := dialog.peer.(type) {
+	case *tg.InputPeerChannel:
+		peer = &tg.PeerChannel{ChannelID: input.ChannelID}
+		var result tg.MessagesChatsClass
+		if result, err = api.ChannelsGetChannels(ctx, []tg.InputChannelClass{&tg.InputChannel{ChannelID: input.ChannelID, AccessHash: input.AccessHash}}); err == nil {
+			chats = result.GetChats()
+		}
+	case *tg.InputPeerChat:
+		peer = &tg.PeerChat{ChatID: input.ChatID}
+		var result tg.MessagesChatsClass
+		if result, err = api.MessagesGetChats(ctx, []int64{input.ChatID}); err == nil {
+			chats = result.GetChats()
+		}
+	case *tg.InputPeerUser:
+		peer = &tg.PeerUser{UserID: input.UserID}
+		users, err = api.UsersGetUsers(ctx, []tg.InputUserClass{&tg.InputUser{UserID: input.UserID, AccessHash: input.AccessHash}})
+	default:
+		return Dialog{}, errors.New("dialog has no reusable access hash")
+	}
+	if err != nil {
+		return Dialog{}, err
+	}
+	items := mapDialogPage([]tg.DialogClass{&tg.Dialog{Peer: peer}}, chats, users)
+	if len(items) != 1 || items[0].ID != dialog.ID {
+		return Dialog{}, errors.New("Telegram returned no matching chat")
+	}
+	item := items[0]
+	if item.peer == nil {
+		item.peer = dialog.peer
+	}
+	return item, nil
+}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -14,7 +15,10 @@ import (
 func registerMonitorMaintenance(mux *http.ServeMux, a *App) {
 	mux.Handle("POST /api/maintenance/resync-dialogs", a.requireAdmin(http.HandlerFunc(a.handleResyncDialogs)))
 	mux.Handle("POST /api/maintenance/restart-monitor", a.requireAdmin(http.HandlerFunc(a.handleRestartMaintenance)))
-	for path, kind := range map[string]string{"resync-dialogs": "resyncDialogs", "restart-monitor": "restartMonitor"} {
+	mux.Handle("GET /api/power/status", a.requireSession(http.HandlerFunc(a.handlePowerStatus)))
+	mux.Handle("GET /api/maintenance/folder-names", a.requireAdmin(http.HandlerFunc(a.handleFolderNamesPlan)))
+	mux.Handle("POST /api/maintenance/folder-names", a.requireAdmin(http.HandlerFunc(a.handleFolderNamesApply)))
+	for path, kind := range map[string]string{"resync-dialogs": "resyncDialogs", "restart-monitor": "restartMonitor", "folder-names": "folderNames"} {
 		mux.Handle("GET /api/maintenance/"+path+"/status", a.requireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.telegramMaintenanceStatus(kind)) })))
 	}
 }
@@ -124,18 +128,28 @@ func (a *App) handleResyncDialogs(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// {"renamed": true} also takes the new names of chats renamed on Telegram.
+	var body struct {
+		Renamed bool `json:"renamed"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+			writeJSONError(w, 400, "invalid JSON body")
+			return
+		}
+	}
 	epoch, err := a.urlPurgeCheckpoint()
 	if err != nil {
 		writeJSONError(w, 409, err.Error())
 		return
 	}
 	a.startTelegramMaintenance(w, "resyncDialogs", "resync_dialogs", "Resync already in progress", func(progress func(map[string]any)) (map[string]any, error) {
-		result, err := a.refreshTelegramGroups(a.ctx, false, epoch, progress)
+		result, err := a.refreshTelegramGroupsWith(a.ctx, false, body.Renamed, epoch, progress)
 		if err != nil {
 			return nil, err
 		}
 		a.hub.Broadcast(ws.Event{Type: "config_updated", Flat: true})
-		return map[string]any{"scanned": result["scanned"], "updated": result["updated"]}, nil
+		return map[string]any{"scanned": result["scanned"], "updated": result["updated"], "failed": result["failed"], "warnings": result["warnings"]}, nil
 	})
 }
 
