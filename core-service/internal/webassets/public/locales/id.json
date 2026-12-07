@@ -558,6 +558,8 @@
     "group.fwd.all_topics": "Semua topik",
     "group.fwd.all_processed_topics": "Semua topik yang diproses",
     "group.fwd.all_topics_route_note": "Rute ini mencakup semua topik sumber.",
+    "group.fwd.mirror_topics": "Salin topik",
+    "group.fwd.mirror_topics_help": "Setiap topik sumber dikirim ke topik tujuan dengan nama yang sama. Topik yang belum ada dibuat saat pesan pertama, dan setiap pasangan diingat.",
     "group.fwd.routes": "Rute",
     "group.fwd.routes_help": "Pilih tujuan untuk setiap route. Grup bertopik dapat mengatur route per topik.",
     "group.fwd.routes_empty": "Belum ada rute. Tambahkan rute untuk memilih tujuan.",

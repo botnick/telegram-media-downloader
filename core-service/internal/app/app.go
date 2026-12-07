@@ -63,6 +63,8 @@ type App struct {
 	archiveJobs          archiveJobState
 	topicNames           topicNameCache
 	topicListerOverride  topicLister
+	topicCreatorOverride topicCreator
+	topicMirrorMu        sync.Mutex
 	httpOptions          HTTPOptions
 	proxyPolicy          proxyPolicy
 	webPolicy            webPolicyCache

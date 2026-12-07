@@ -558,6 +558,8 @@
     "group.fwd.all_topics": "All topics",
     "group.fwd.all_processed_topics": "All processed topics",
     "group.fwd.all_topics_route_note": "This route includes all source topics.",
+    "group.fwd.mirror_topics": "Copy topics",
+    "group.fwd.mirror_topics_help": "Each source topic goes to the destination topic with the same name. Missing topics are created on the first message, and each pair is remembered.",
     "group.fwd.routes": "Routes",
     "group.fwd.routes_help": "Choose a destination for every route. Topic groups can route each topic.",
     "group.fwd.routes_empty": "No routes yet. Add a route to choose a destination.",

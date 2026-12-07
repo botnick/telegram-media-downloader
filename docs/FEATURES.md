@@ -68,6 +68,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
     is retried after the wait instead of failing.
   - **Forum topics and several destinations**: routes from a source topic
     (or all topics) to a destination chat and topic, up to 100 per chat.
+  - **Copy topics**: an all-topics route can copy the source's forum topics
+    into the destination group, creating each topic by name on its first
+    message and keeping every source topic paired with its copy.
   - **Direct forward**: Telegram's native forward is tried first, with an
     upload as fallback. The **direct scan route** forwards new and backfilled
     messages without downloading them, or forwards and downloads both.

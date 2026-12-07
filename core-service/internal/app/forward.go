@@ -274,7 +274,7 @@ func (a *App) deferForwardFlood(ctx context.Context, job *forwardJob, err error)
 func mustJSON(value any) string { raw, _ := json.Marshal(value); return string(raw) }
 
 func (a *App) directForwardNow(ctx context.Context, job *forwardJob) error {
-	for i, route := range matchingForwardRoutes(job.settings, job.topicID) {
+	for i := range matchingForwardRoutes(job.settings, job.topicID) {
 		settings := job.destinations[i].Settings
 		destination := toString(settings["destinationGroupId"])
 		if destination == "" {
@@ -283,7 +283,11 @@ func (a *App) directForwardNow(ctx context.Context, job *forwardJob) error {
 		if job.directForward == nil {
 			return errors.New("native Telegram forwarding is unavailable")
 		}
-		request := telegram.ForwardMessageRequest{Source: job.groupID, Destination: destination, MessageID: job.messageID, TopicID: int(number(route["destinationTopicId"], 0))}
+		topicID, err := a.routeTopicID(ctx, job, job.accountID, settings, destination)
+		if err != nil {
+			return err
+		}
+		request := telegram.ForwardMessageRequest{Source: job.groupID, Destination: destination, MessageID: job.messageID, TopicID: topicID}
 		var destinationMessageID int
 		request.ResultMessageID = &destinationMessageID
 		if toString(settings["captionMode"]) == "custom" {
@@ -301,6 +305,7 @@ func (a *App) directForwardNow(ctx context.Context, job *forwardJob) error {
 		forwardErr := job.directForward(ctx, request)
 		job.destinations[i].DestinationMessageID = destinationMessageID
 		if forwardErr != nil {
+			a.forgetDeletedMirrorTopic(ctx, job, settings, destination, forwardErr)
 			if a.deferForwardFlood(ctx, job, forwardErr) {
 				job.destinations[i].DirectFailed = false
 				job.destinations[i].Reason = "Telegram requested a FloodWait; retry deferred"
@@ -1246,7 +1251,7 @@ func forwardRoutingSignature(settings map[string]any) string {
 			if !ok {
 				continue
 			}
-			routes = append(routes, fmt.Sprintf("%d\x00%s\x00%d", int(number(route["sourceTopicId"], 0)), toString(route["destinationGroupId"]), int(number(route["destinationTopicId"], 0))))
+			routes = append(routes, fmt.Sprintf("%d\x00%s\x00%d\x00%t", int(number(route["sourceTopicId"], 0)), toString(route["destinationGroupId"]), int(number(route["destinationTopicId"], 0)), mirrorsTopics(route)))
 		}
 		sort.Strings(routes)
 	}
@@ -1385,6 +1390,19 @@ func normalizedAutoForward(existing, value any) (map[string]any, error) {
 				return nil, errors.New("autoForward topic IDs must be non-negative integers")
 			}
 			route[key] = n
+		}
+		if value, present := route["mirrorTopics"]; present {
+			mirror, ok := value.(bool)
+			if !ok {
+				return nil, errors.New("autoForward mirrorTopics must be true or false")
+			}
+			if !mirror {
+				delete(route, "mirrorTopics")
+			} else if number(route["sourceTopicId"], 0) != 0 || number(route["destinationTopicId"], 0) != 0 {
+				return nil, errors.New("copying topics needs the source topic set to all topics and no fixed destination topic")
+			} else if destinationKey(destination) == "" {
+				return nil, errors.New("copying topics needs a Telegram group as the destination")
+			}
 		}
 		routes = append(routes, route)
 	}
@@ -1912,6 +1930,14 @@ func (a *App) forwardToRoute(ctx context.Context, job *forwardJob, accountID str
 		}
 		destWasBlocked = blocked
 	}
+	topicID, err := a.routeTopicID(ctx, job, accountID, settings, destination)
+	if err != nil {
+		if a.deferForwardFlood(ctx, job, err) {
+			return false
+		}
+		a.forwardFailed(*job, destination, err)
+		return false
+	}
 	directCaption := customCaption(settings) && (job.settings["scanRoute"] == "direct" || job.settings["scanRoute"] == "both" || job.settings["directForward"] == true && settings["protect"] != true || job.stage == "caption_edit_failed")
 	if (job.path == "" || job.stage == "native_forward" || job.stage == "caption_edit_failed") && (!customCaption(settings) || directCaption) && settings["protect"] != true && job.messageID > 0 {
 		sender, ok := a.forwarder.(nativeForwardSender)
@@ -1919,7 +1945,7 @@ func (a *App) forwardToRoute(ctx context.Context, job *forwardJob, accountID str
 		var destinationMessageID int
 		var sentID int
 		requestIssued := false
-		request := telegram.ForwardMessageRequest{Source: job.groupID, Destination: destination, MessageID: job.messageID, TopicID: int(number(settings["destinationTopicId"], 0)), Protect: false}
+		request := telegram.ForwardMessageRequest{Source: job.groupID, Destination: destination, MessageID: job.messageID, TopicID: topicID, Protect: false}
 		if !ok {
 			directErr = errors.New("native Telegram forwarding is unavailable")
 		} else {
@@ -1943,6 +1969,7 @@ func (a *App) forwardToRoute(ctx context.Context, job *forwardJob, accountID str
 			} else {
 				requestIssued = true
 				_, sentID, directErr = sender.ForwardMessage(ctx, accountID, request)
+				a.forgetDeletedMirrorTopic(ctx, job, settings, destination, directErr)
 			}
 			if destinationMessageID == 0 {
 				destinationMessageID = sentID
@@ -2090,7 +2117,7 @@ func (a *App) forwardToRoute(ctx context.Context, job *forwardJob, accountID str
 		a.forwardFailed(*job, destination, err)
 		return false
 	}
-	req := telegram.SendFileRequest{Destination: destination, TopicID: int(number(settings["destinationTopicId"], 0)), Name: path.Base(job.path), Size: info.Size(), Facts: job.facts, Caption: caption, Entities: entities, Protect: settings["protect"] == true}
+	req := telegram.SendFileRequest{Destination: destination, TopicID: topicID, Name: path.Base(job.path), Size: info.Size(), Facts: job.facts, Caption: caption, Entities: entities, Protect: settings["protect"] == true}
 	var used string
 	var sent int
 	floodWaitAttempts := a.forwarderConfig(ctx).floodWaitAttempts
@@ -2116,6 +2143,7 @@ func (a *App) forwardToRoute(ctx context.Context, job *forwardJob, accountID str
 		attemptCtx, cancel := context.WithTimeout(ctx, forwardTimeout(info.Size()))
 		used, sent, err = a.forwarder.SendFile(attemptCtx, accountID, req)
 		cancel()
+		a.forgetDeletedMirrorTopic(ctx, job, settings, destination, err)
 		if used != "" {
 			accountID, job.accountID = used, used
 		}

@@ -267,6 +267,7 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 		INSERT INTO tgdl_forward_queue_state(id,paused) VALUES(1,0) ON CONFLICT(id) DO NOTHING;
 		CREATE TABLE IF NOT EXISTS tgdl_forward_queue_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL, action TEXT NOT NULL, created_at INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '');
 		CREATE TABLE IF NOT EXISTS tgdl_forward_account_limits (account_id TEXT PRIMARY KEY NOT NULL, blocked_until INTEGER NOT NULL DEFAULT 0);
+		CREATE TABLE IF NOT EXISTS tgdl_topic_mirror (source_group TEXT NOT NULL, source_topic INTEGER NOT NULL, dest_group TEXT NOT NULL, dest_topic INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, PRIMARY KEY(source_group,source_topic,dest_group));
 		CREATE UNIQUE INDEX IF NOT EXISTS idx_tgdl_forward_scan_once ON tgdl_forward_queue(group_id,message_id) WHERE source_kind='scan_direct';
 		CREATE INDEX IF NOT EXISTS idx_tgdl_forward_queue_message ON tgdl_forward_queue(group_id,message_id);
 		CREATE INDEX IF NOT EXISTS idx_tgdl_forward_queue_history ON tgdl_forward_queue(history_id) WHERE history_id<>0;`); err != nil {

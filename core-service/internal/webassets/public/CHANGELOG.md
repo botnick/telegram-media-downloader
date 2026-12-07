@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.13.0] — 2026-12-07
+Requested by **[@M2MTek](https://github.com/M2MTek)** in #134. Thank you!
+### Added
+- **Copy forum topics when forwarding** (#134). A forward route with source topic *All topics* and a group destination has a new *Copy topics* option. Each message then goes to the destination topic with the same name as its source topic; a topic the destination does not have yet is created on its first message. Every pair is remembered, so renamed topics, restarts and later backfills keep using the same destination topic, and two source topics with the same name get two destination topics. Messages from General go to General. It works for live messages and history backfills, with native forwards and uploads. The destination must be a group with Topics turned on, and the forwarding account must be allowed to create topics there. If a copied topic is deleted in the destination, the next retry creates it again.
+### Changed
+- Config: `autoForward.routes[].mirrorTopics`. See docs/CONFIGURATION.md.
+- Service worker cache version `v313000`.
 ## [3.12.0] — 2026-12-06
 Contributed by **[@chengnas](https://github.com/chengnas)** in #133. Thank you!
 ### Added

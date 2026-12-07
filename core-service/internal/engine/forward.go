@@ -149,3 +149,33 @@ func (c *Controller) ForumTopics(ctx context.Context, accountID, groupID string)
 	}
 	return lister.ForumTopics(ctx, groupID)
 }
+
+// CreateForumTopic creates a topic in a forum through the requested account,
+// or the first loaded account. Used to copy a source forum's topics into a
+// destination forum (#134).
+func (c *Controller) CreateForumTopic(ctx context.Context, accountID, groupID, title string) (telegram.ForumTopic, error) {
+	run, err := c.queueRun()
+	if err != nil {
+		return telegram.ForumTopic{}, err
+	}
+	if run.accounts[accountID] == nil {
+		if len(run.ids) == 0 {
+			return telegram.ForumTopic{}, ErrEngineNotRunning
+		}
+		accountID = run.ids[0]
+	}
+	creator, ok := run.accounts[accountID].(interface {
+		CreateForumTopic(context.Context, string, string) (telegram.ForumTopic, error)
+	})
+	if !ok {
+		return telegram.ForumTopic{}, errors.New("account cannot create forum topics")
+	}
+	run.jobUsers.Add(1)
+	defer run.jobUsers.Add(-1)
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if run.ctx != nil {
+		defer context.AfterFunc(run.ctx, cancel)()
+	}
+	return creator.CreateForumTopic(ctx, groupID, title)
+}

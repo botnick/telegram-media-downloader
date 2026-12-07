@@ -475,6 +475,8 @@ function forwardRouteHtml(route = {}, index = 0, groups) {
             <option value="0">${escapeHtml(i18nT('group.fwd.no_topic', 'No topic'))}</option>
         </select></div></div>
         <p class="cd-help cd-route-full" data-route-topics-status role="status"></p><p class="cd-help cd-route-full hidden" data-route-wildcard-note>${escapeHtml(i18nT('group.fwd.all_topics_route_note', 'This route includes all source topics.'))}</p>
+        <div class="cd-route-full hidden" data-route-mirror-wrap><label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-route-mirror ${route.mirrorTopics ? 'checked' : ''}><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name">${escapeHtml(i18nT('group.fwd.mirror_topics', 'Copy topics'))}</span></label>
+        <p class="cd-help">${escapeHtml(i18nT('group.fwd.mirror_topics_help', 'Each source topic goes to the destination topic with the same name. Missing topics are created on the first message, and each pair is remembered.'))}</p></div>
     </fieldset>`;
 }
 
@@ -693,6 +695,24 @@ function updateRouteWildcardState() {
         if (remove) remove.disabled = routes.length <= 1;
         const sourceAll = source && !source.closest('[data-route-source-topic-wrap]')?.classList.contains('hidden') && sourceID === 0;
         card.querySelector('[data-route-wildcard-note]')?.classList.toggle('hidden', !sourceAll);
+        // Copy topics: all source topics into a group (it needs Topics turned on;
+        // the forward says so when it has none).
+        const targetTopic = card.querySelector('[data-route-destination-topic]');
+        const destinationGroup = Boolean(destinationID) && !['storage', 'me'].includes(destinationID);
+        card.querySelector('[data-route-mirror-wrap]')?.classList.toggle('hidden', !(sourceAll && destinationGroup));
+        const mirror = sourceAll && destinationGroup && Boolean(card.querySelector('[data-route-mirror]')?.checked);
+        const topicWrap = targetTopic?.closest('[data-route-destination-topic-wrap]');
+        if (targetTopic && mirror) {
+            targetTopic.value = '0';
+            targetTopic.dataset.selected = '0';
+            if (topicWrap && !topicWrap.classList.contains('hidden')) {
+                topicWrap.classList.add('hidden');
+                topicWrap.dataset.mirrorHidden = '1';
+            }
+        } else if (topicWrap?.dataset.mirrorHidden === '1') {
+            topicWrap.classList.remove('hidden');
+            delete topicWrap.dataset.mirrorHidden;
+        }
 
         const sourceCache = new Map((source?._searchOptions || []).map((item) => [item.value, item]));
         const destinationCache = new Map((destination?._searchOptions || []).map((item) => [item.value, item]));
@@ -779,14 +799,20 @@ export function preloadGroupTopics(groupId) {
 
 function collectForwardRoutes() {
     return [...document.querySelectorAll('[data-forward-route]')]
-        .map((card) => ({
-            sourceTopicId: Number(card.querySelector('[data-route-source-topic]')?.dataset.selected ?? card.querySelector('[data-route-source-topic]')?.value) || 0,
+        .map((card) => {
+            const sourceTopicId = Number(card.querySelector('[data-route-source-topic]')?.dataset.selected ?? card.querySelector('[data-route-source-topic]')?.value) || 0;
+            const mirrorTopics = sourceTopicId === 0 && !card.querySelector('[data-route-mirror-wrap]')?.classList.contains('hidden')
+                && Boolean(card.querySelector('[data-route-mirror]')?.checked);
+            return {
+            sourceTopicId,
             destinationGroupId: card.querySelector('[data-route-destination]')?.value || '',
-            destinationTopicId: Number(card.querySelector('[data-route-destination-topic]')?.dataset.selected ?? card.querySelector('[data-route-destination-topic]')?.value) || 0,
+            destinationTopicId: mirrorTopics ? 0 : Number(card.querySelector('[data-route-destination-topic]')?.dataset.selected ?? card.querySelector('[data-route-destination-topic]')?.value) || 0,
+            ...(mirrorTopics ? { mirrorTopics: true } : {}),
             captionMode: 'inherit',
             captionModeOverride: false,
             ...JSON.parse(card.dataset.captionSettings || '{}'),
-        }))
+            };
+        })
         .filter((route) => route.destinationGroupId);
 }
 
@@ -1933,6 +1959,8 @@ async function onChange(e) {
         if (e.target.matches('[data-route-source-topic], [data-route-destination-topic]')) {
             e.target.dataset.selected = e.target.value;
             filterSearchOptions(e.target);
+            updateRouteWildcardState();
+        } else if (e.target.matches('[data-route-mirror]')) {
             updateRouteWildcardState();
         }
         const routes = collectForwardRoutes();

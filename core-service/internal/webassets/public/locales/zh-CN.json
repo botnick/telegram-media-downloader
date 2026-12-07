@@ -798,6 +798,8 @@
   "group.fwd.all_topics": "所有话题",
   "group.fwd.all_processed_topics": "所有已处理的话题",
   "group.fwd.all_topics_route_note": "此路由包含所有来源话题。",
+  "group.fwd.mirror_topics": "复制话题",
+  "group.fwd.mirror_topics_help": "每个来源话题的消息会发到目标中同名的话题。缺少的话题会在第一条消息时创建，并记住每一对话题。",
   "group.fwd.routes": "路由",
   "group.fwd.routes_help": "为每条路由选择目标。话题群组可以为每个话题设置路由。",
   "group.fwd.routes_empty": "暂无路由。添加路由以选择目标。",

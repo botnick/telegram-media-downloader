@@ -205,6 +205,7 @@ Each entry of `routes` has:
 | `sourceTopicId` | Forum topic of the source chat, or `0` for all topics. A route for the message's own topic wins; an all-topics route still applies to destinations that topic route does not cover. One destination per source topic. |
 | `destinationGroupId` | `me` (Saved Messages), `storage` (the "Telegram Downloader Storage" channel), a chat ID, `@username` or `t.me` link. A route without it is dropped. |
 | `destinationTopicId` | Forum topic to post into, `0` for none. |
+| `mirrorTopics` | `true` copies the source's topics: each message goes to the destination topic with the same name as its source topic, created on the first message when the destination has none. Each pair is remembered, so renames and restarts keep using it. Messages from General go to General. Needs `sourceTopicId` `0`, `destinationTopicId` `0` and a destination group with Topics turned on. Since 3.13.0. |
 | `captionMode` | `inherit` (use the chat's caption settings) or one of the modes above, with the same `captionBase`, `caption`, `regexPattern` and `regexReplacement` keys. |
 
 Any caption other than `source` normally needs an upload. With

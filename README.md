@@ -384,6 +384,9 @@ failure fixed in 3.7.1, and for archive locations (3.8.0), forum-topic
 folders (3.9.0), the message archive (3.10.0) and importing an
 existing collection (3.11.0).
 
+Thanks to **[@M2MTek](https://github.com/M2MTek)** for asking for copied
+forum topics when forwarding (3.13.0).
+
 Thanks to **[@chengnas](https://github.com/chengnas)** for the Simplified
 Chinese translation of the dashboard in 3.7.1, and for reporting that the
 maximum video size was not enforced (fixed in 3.11.1) and that the
