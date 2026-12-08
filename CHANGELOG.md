@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.14.2] — 2026-12-08
+Contributed by **[@vibe-coder-swaroop](https://github.com/vibe-coder-swaroop)** in #138. Thank you!
+### Fixed
+- **Google Drive backups deleted every file they had just uploaded** (#138). When a resumable upload finishes, Drive answers with only the file's id, name and type unless the request asks for more. The server then saw no size or checksum, decided the upload was corrupt, deleted the new file and reported "unexpected size or checksum". The upload now asks Drive for the size and checksums. If an answer still arrives without them, the server reads the file's details back once before it decides.
+### Changed
+- Service worker cache version `v314200`.
+
 ## [3.14.1] — 2026-12-08
 Reported by **[@sampotter123](https://github.com/sampotter123)** in #137, with a detailed WebSocket diagnostic. Thank you!
 ### Fixed

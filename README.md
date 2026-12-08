@@ -395,6 +395,9 @@ maximum video size was not enforced (fixed in 3.11.1) and that the
 queue's cancel dialog had two identical buttons (fixed in 3.11.2), and for
 contributing per-chat exceptions to the size limits (3.12.0).
 
+Thanks to **[@vibe-coder-swaroop](https://github.com/vibe-coder-swaroop)** for
+fixing Google Drive backups that deleted good uploads (3.14.2).
+
 ## License
 
 [MIT](LICENSE). Not affiliated with Telegram. Uses the MTProto user API via
