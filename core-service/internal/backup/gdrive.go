@@ -402,6 +402,14 @@ func (p *gdriveProvider) Upload(ctx context.Context, name string, src io.ReadSee
 		}
 		break
 	}
+	// Drive answers a finished upload with only kind/id/name/mimeType unless
+	// fields were requested; if the verification metadata is still missing,
+	// read it back instead of treating a good upload as corrupt.
+	if size > 0 && file.Size == 0 && file.MD5 == "" && file.SHA256 == "" && gdriveIDPattern.MatchString(file.ID) {
+		if file, err = p.stat(ctx, file.ID); err != nil {
+			return UploadResult{}, err
+		}
+	}
 	ok := file.Size == size
 	if file.SHA256 != "" {
 		ok = ok && strings.EqualFold(file.SHA256, want)
@@ -417,6 +425,19 @@ func (p *gdriveProvider) Upload(ctx context.Context, name string, src io.ReadSee
 		return UploadResult{}, errors.New("Google Drive uploaded file has an unexpected size or checksum")
 	}
 	return UploadResult{Bytes: size, ETag: file.MD5}, nil
+}
+
+// stat reads one file's verification metadata back from Drive.
+func (p *gdriveProvider) stat(ctx context.Context, id string) (driveFile, error) {
+	var f driveFile
+	status, err := p.get(ctx, "files.get", p.ep.api+"/files/"+url.PathEscape(id), url.Values{"fields": {gdriveFileFields}}, &f)
+	if err != nil {
+		return driveFile{}, err
+	}
+	if status == http.StatusNotFound {
+		return driveFile{}, errors.New("Google Drive uploaded file was not found for verification")
+	}
+	return f, nil
 }
 
 var errDriveSessionGone = errors.New("Google Drive upload session expired")
@@ -438,7 +459,7 @@ func (p *gdriveProvider) session(ctx context.Context, target, parent, name strin
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
-	res, err := p.api.do(ctx, cloudRequest{op: "start upload", method: method, url: endpoint + "?uploadType=resumable&supportsAllDrives=true", body: body,
+	res, err := p.api.do(ctx, cloudRequest{op: "start upload", method: method, url: endpoint + "?uploadType=resumable&supportsAllDrives=true&fields=" + url.QueryEscape(gdriveFileFields), body: body,
 		header: http.Header{"Content-Type": {"application/json; charset=UTF-8"}, "X-Upload-Content-Type": {contentType}, "X-Upload-Content-Length": {strconv.FormatInt(size, 10)}}})
 	if err != nil {
 		return "", err

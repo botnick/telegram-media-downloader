@@ -32,6 +32,7 @@ type fixtureDriveSession struct {
 	name, parent string
 	size         int64
 	data         []byte
+	fields       string // the fields= value from the session start, as real Drive honours it
 }
 
 // fixtureDrive models the Drive v3 REST surface the provider uses: files.list
@@ -285,7 +286,7 @@ func (f *fixtureDrive) startSession(w http.ResponseWriter, r *http.Request) {
 		driveFail(w, 400, "badRequest")
 		return
 	}
-	s := &fixtureDriveSession{size: size}
+	s := &fixtureDriveSession{size: size, fields: r.URL.Query().Get("fields")}
 	if r.Method == http.MethodPatch {
 		s.target = strings.TrimPrefix(r.URL.Path, "/upload/drive/v3/files/")
 		if f.files[s.target] == nil {
@@ -373,6 +374,11 @@ func (f *fixtureDrive) complete(w http.ResponseWriter, id string, s *fixtureDriv
 	}
 	if f.finalize != nil {
 		f.finalize(file)
+	}
+	if s.fields == "" {
+		// Real Drive returns only this minimal resource when no fields were requested.
+		driveJSON(w, 200, map[string]any{"kind": "drive#file", "id": file.id, "name": file.name, "mimeType": file.mime})
+		return
 	}
 	driveJSON(w, 200, f.resource(file))
 }
