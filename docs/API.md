@@ -508,11 +508,13 @@ Connect to `ws://<host>:3000/ws` (or `wss://` behind TLS). An upgrade on `/` is 
 
 - The socket is **server-push only**. Anything the client sends is read and ignored.
 - The server pings every 30 seconds and drops the connection after 90 seconds without a pong. The socket closes when its session expires or is revoked (logout, password change, *Revoke all sessions*). Socket traffic does not extend the session.
+- Events are not replayed. A client that reconnects, or wants to be sure it missed nothing, reads `GET /api/queue/snapshot` again; the dashboard does this after every reconnect and every 30 seconds while the Queue page is open.
 - Each message is one JSON object with a `type`. Most events carry their data in `payload`, as in `{"type": "...", "payload": {...}}`. Some, mainly progress events, put their fields directly beside `type`.
 
 | Area | Event types |
 |---|---|
 | Downloads & queue | `download_complete`, `queue_changed`, `stats_update`, `stats_push`, `file_deleted`, `bulk_delete`, `download_pinned`, `downloads_pinned` |
+| Download jobs (`payload` uses the row shape of `GET /api/queue/snapshot`) | `download_start` (a worker picked the job up), `download_progress` (`{key, received, total, progress, bps, eta}` for every running job, once a second), `download_requeued` (`{key}`: back in the queue after a retry, flood wait or cancelled attempt), `download_finished` (`{key}`: the attempt ended successfully; `download_complete` carries the file when there is one), `download_skipped` (`{key}`: filtered out), `download_error` (`{job, error}`: failed for good) |
 | Monitor | `monitor_state`, `monitor_status_push`, `resync_dialogs_progress`/`_done`, `restart_monitor_progress`/`_done` |
 | Chats | `groups_refreshed`, `groups_refresh_info_progress`/`_done`, `groups_refresh_photos_progress`/`_done`, `chat_access_changed`, `chat_access_recheck_progress`/`_done`, `chat_leave_batch_progress`/`_done`, `group_files_deleted`, `group_purged`, `group_purge_progress`/`_done` |
 | History backfill | `history_progress`, `history_done`, `history_error`, `history_cancelled`, `history_cancelling`, `history_deleted`, `history_cleared` |

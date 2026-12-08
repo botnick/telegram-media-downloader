@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.14.1] — 2026-12-08
+Reported by **[@sampotter123](https://github.com/sampotter123)** in #137, with a detailed WebSocket diagnostic. Thank you!
+### Fixed
+- **The Queue page froze while downloads kept running** (#137). Since the move to the Go server, the server never sent the dashboard a download's start, progress, retry or failure. Only finished files arrived, so progress bars and speeds stood still until the page was reloaded. The server now sends `download_start`, `download_progress` (every running job once a second, in one frame so a busy tab cannot lose a single job's updates), `download_requeued`, `download_finished`, `download_skipped` and `download_error`.
+- **The Queue page catches up by itself.** It re-reads the server's queue after every WebSocket reconnect, when the tab becomes visible again, every 30 seconds while it is open, and soon after an event names a job it does not have. When nothing but the numbers changed, only the numbers are updated, so scrolling and selection stay where they were.
+- A progress sample that arrives after a download finished no longer reopens the row, and a paused job's row stays paused while its last bytes are counted.
+- Percentages are shown as whole numbers (`45%` rather than `45.6789%`), and the second label of the mobile row layout is updated too.
+### Changed
+- WebSocket events `download_start`, `download_progress`, `download_requeued`, `download_finished`, `download_skipped` and `download_error`; see docs/API.md.
+- Service worker cache version `v314100`.
+
 ## [3.14.0] — 2026-12-07
 Requested by **[@sampotter123](https://github.com/sampotter123)** in #135 and #136. Thank you!
 ### Added

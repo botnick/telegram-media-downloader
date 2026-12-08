@@ -296,6 +296,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.monitor.SetLiveRoute(a.routeLiveScan)
 	a.monitor.SetUpdateObserver(a.observeRescueUpdate)
 	a.monitor.SetMessageArchiver(a.archiveLiveMessage)
+	a.monitor.SetJobObserver(a.relayJobEvent)
 	a.forwarder, a.forwards = a.monitor, make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {

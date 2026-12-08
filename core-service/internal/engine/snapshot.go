@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io"
-	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -15,6 +14,8 @@ import (
 type transferStats struct {
 	started  time.Time
 	received atomic.Int64
+	key      string // queue row key; empty in tests that only count bytes
+	size     int64
 }
 type trackedTransport struct {
 	telegram.MediaDownloader
@@ -98,7 +99,7 @@ func (c *Controller) Snapshot(ctx context.Context) (map[string]any, error) {
 		if err = rows.Scan(&id, &group, &name, &msg, &media, &file, &size, &account, &state, &paused, &added, &updated, &detail, &origin, &forwardStatus, &deleteStatus, &locallyDeleted, &filePath); err != nil {
 			return nil, err
 		}
-		item := map[string]any{"key": group + "_" + strconv.FormatInt(msg, 10), "groupId": group, "groupName": name, "mediaType": media, "messageId": msg, "fileName": file, "fileSize": size, "accountId": account, "accountName": nil, "addedAt": added, "origin": origin, "progress": 0, "received": 0, "total": size, "bps": 0, "eta": nil}
+		item := map[string]any{"key": queueKey(group, msg), "groupId": group, "groupName": name, "mediaType": media, "messageId": msg, "fileName": file, "fileSize": size, "accountId": account, "accountName": nil, "addedAt": added, "origin": origin, "progress": 0, "received": 0, "total": size, "bps": 0, "eta": nil}
 		if forwardStatus.Valid {
 			item["forwardStatus"] = forwardStatus.String
 		} else if origin == "live" {
@@ -124,17 +125,7 @@ func (c *Controller) Snapshot(ctx context.Context) (map[string]any, error) {
 				stats := run.progress[id]
 				run.mu.Unlock()
 				if stats != nil {
-					received := stats.received.Load()
-					elapsed := time.Since(stats.started).Seconds()
-					bps := int64(float64(received) / max(elapsed, 0.001))
-					item["received"] = received
-					item["bps"] = bps
-					if size > 0 {
-						item["progress"] = min(100, float64(received)*100/float64(size))
-					}
-					if bps > 0 {
-						item["eta"] = max(size-received, 0) / bps
-					}
+					stats.fillTransfer(item, size)
 				}
 			}
 			active = append(active, item)

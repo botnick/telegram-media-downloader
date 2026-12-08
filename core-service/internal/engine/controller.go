@@ -102,6 +102,7 @@ type Controller struct {
 	received       atomic.Int64 // media bytes received by all workers
 	scaling        Scaling
 	archiver       MessageArchiver
+	jobObserver    JobObserver
 }
 
 // LiveRoute runs after filtering and before download enqueue. It must persist
@@ -1073,7 +1074,7 @@ func (c *Controller) worker(run *running, index int) {
 		}
 		ctx, cancel := context.WithCancel(run.ctx)
 		ctx = WithOrigin(ctx, work.Origin)
-		progress := &transferStats{started: time.Now()}
+		progress := &transferStats{started: time.Now(), key: queueKey(work.GroupID, work.MessageID), size: work.FileSize}
 		run.mu.Lock()
 		run.active[work.ID] = cancel
 		run.activeOrigin[work.ID] = work.Origin
@@ -1082,6 +1083,7 @@ func (c *Controller) worker(run *running, index int) {
 		}
 		run.progress[work.ID] = progress
 		run.mu.Unlock()
+		c.emitJob("download_start", workPayload(work))
 		current, err := c.work.IsCurrent(ctx, work)
 		if err == nil && !current {
 			cancel()
@@ -1171,6 +1173,7 @@ func (c *Controller) worker(run *running, index int) {
 			run.cancel(fmt.Errorf("finish work: %w", finishErr))
 			return
 		}
+		c.emitFinished(work, err, wasCancelled || flooded || !retry.IsZero())
 	}
 }
 

@@ -492,7 +492,7 @@ function patchProgress(payload) {
         total,
         bps,
         eta,
-        status: 'active',
+        status: prev?.status === 'paused' ? 'paused' : 'active',
         addedAt: prev?.addedAt || Date.now(),
         accountId: payload.accountId ?? prev?.accountId ?? null,
         accountName: payload.accountName ?? prev?.accountName ?? null,
@@ -517,23 +517,7 @@ function loadSnapshot() {
 
 async function fetchAndApplySnapshot() {
     try {
-        const snap = await api.get('/api/queue/snapshot');
-        // Wipe local state and rebuild from the authoritative server snapshot.
-        store.clear();
-        statusCounts.clear();
-        _finishedCount = 0;
-        _storeVersion++;
-        globalPaused = !!snap.globalPaused;
-        engineRunning = !!snap.engineRunning;
-        maxSpeedConfig = snap.maxSpeed ?? null;
-        forwardIntervalConfig = Number(snap.forwardQueue?.intervalSec ?? 1);
-        for (const j of snap.active || []) upsert({ ...j });
-        for (const j of snap.queued || []) upsert({ ...j });
-        for (const j of snap.recent || []) upsert({ ...j });
-        renderForwardQueue(snap.forwardQueue || {});
-        renderChips();
-        view.booted = true;
-        scheduleStructuralRender();
+        applySnapshot(await api.get('/api/queue/snapshot'));
     } catch (e) {
         if (e.status !== 401) {
             forwardQueueData = { error: true };
@@ -548,6 +532,76 @@ async function fetchAndApplySnapshot() {
             renderForwardQueue(forwardQueueData);
         }
     }
+}
+
+// Wipe local state and rebuild from the authoritative server snapshot.
+function applySnapshot(snap) {
+    _lastReconcile = Date.now();
+    store.clear();
+    statusCounts.clear();
+    _finishedCount = 0;
+    _storeVersion++;
+    globalPaused = !!snap.globalPaused;
+    engineRunning = !!snap.engineRunning;
+    maxSpeedConfig = snap.maxSpeed ?? null;
+    forwardIntervalConfig = Number(snap.forwardQueue?.intervalSec ?? 1);
+    for (const j of snap.active || []) upsert({ ...j });
+    for (const j of snap.queued || []) upsert({ ...j });
+    for (const j of snap.recent || []) upsert({ ...j });
+    renderForwardQueue(snap.forwardQueue || {});
+    renderChips();
+    view.booted = true;
+    scheduleStructuralRender();
+}
+
+// ============ Reconcile ============
+// Live events can be missed: the socket reconnects, a busy browser tab
+// drops frames, or a job ends on a path that sends no event. So the page
+// re-reads the server snapshot after every reconnect, every RECONCILE_MS
+// while it is on screen, and soon after an event names a row it doesn't
+// have. When the rows and statuses still match, only progress numbers are
+// patched (no list rebuild, so scroll and selection stay put).
+const RECONCILE_MS = 30000;
+const RESYNC_MIN_GAP_MS = 5000;
+let _lastReconcile = 0;
+let _resyncTimer = null;
+function _isLive(status) {
+    return status === 'active' || status === 'queued' || status === 'paused';
+}
+function reconcileMatches(snap) {
+    const keys = new Set();
+    for (const j of [...(snap.active || []), ...(snap.queued || [])]) {
+        const cur = store.get(j.key);
+        if (!cur || cur.status !== j.status) return false;
+        keys.add(j.key);
+    }
+    for (const [k, v] of store) if (_isLive(v.status) && !keys.has(k)) return false;
+    return !!snap.globalPaused === globalPaused && !!snap.engineRunning === engineRunning;
+}
+async function reconcileSnapshot() {
+    if (_snapshotInFlight) return _snapshotInFlight;
+    _lastReconcile = Date.now();
+    let snap;
+    try {
+        snap = await api.get('/api/queue/snapshot');
+    } catch {
+        return; // The next tick retries; a background check never toasts.
+    }
+    if (!reconcileMatches(snap)) {
+        applySnapshot(snap);
+        return;
+    }
+    for (const j of snap.active || []) patchProgress(j);
+    renderForwardQueue(snap.forwardQueue || {});
+    scheduleRender();
+}
+function requestResync() {
+    if (_resyncTimer) return;
+    const wait = Math.max(0, _lastReconcile + RESYNC_MIN_GAP_MS - Date.now());
+    _resyncTimer = setTimeout(() => {
+        _resyncTimer = null;
+        void reconcileSnapshot();
+    }, wait);
 }
 
 function renderForwardQueue(data) {
@@ -768,6 +822,12 @@ document.addEventListener('click', async (event) => {
 //   - structural change (add/remove a row, mass status flip)  → scheduleStructuralRender()
 //   - per-row update (progress, speed, single status change)   → scheduleRender() (in-place patch)
 function handleWs(msg) {
+    if (msg.type === '__ws_open') {
+        // Every reconnect: what happened while the socket was down is only
+        // in the server snapshot.
+        if (view.booted) requestResync();
+        return;
+    }
     if (msg.type === 'forward_queue_changed') {
         loadSnapshot();
         return;
@@ -887,8 +947,53 @@ function handleWs(msg) {
         return;
     }
     if (msg.type === 'download_progress' && msg.payload?.key) {
+        const cur = store.get(msg.payload.key);
+        // A row we never saw (it started while the socket was down):
+        // fetch it with its name and size rather than invent a blank row.
+        if (!cur) {
+            requestResync();
+            return;
+        }
+        // A late sample must not reopen a row that already finished.
+        if (!_isLive(cur.status)) return;
         patchProgress(msg.payload);
         scheduleRender();
+        return;
+    }
+    if (msg.type === 'download_requeued' && msg.payload?.key) {
+        // A retry, a flood wait or a cancelled attempt: back to the queue.
+        const cur = store.get(msg.payload.key);
+        if (cur?.status === 'active') {
+            upsert({ ...cur, status: 'queued', progress: 0, received: 0, bps: 0, eta: null });
+            scheduleRender();
+        }
+        return;
+    }
+    if (msg.type === 'download_finished' && msg.payload?.key) {
+        // download_complete has usually marked the row done already; this
+        // covers jobs that end without a file (forward-only, duplicates).
+        const cur = store.get(msg.payload.key);
+        if (cur && _isLive(cur.status)) {
+            const total = cur.total || cur.fileSize || 0;
+            upsert({
+                ...cur,
+                status: 'done',
+                progress: 100,
+                received: total,
+                bps: 0,
+                eta: 0,
+                finishedAt: Date.now(),
+            });
+            scheduleRender();
+        }
+        return;
+    }
+    if (msg.type === 'download_skipped' && msg.payload?.key) {
+        const cur = store.get(msg.payload.key);
+        if (cur && _isLive(cur.status)) {
+            upsert({ ...cur, status: 'cancelled', bps: 0, eta: null, finishedAt: Date.now() });
+            scheduleRender();
+        }
         return;
     }
     if (msg.type === 'download_complete' && msg.payload?.key) {
@@ -1556,8 +1661,10 @@ function _patchRowNode(rowEl, job) {
     const bar = rowEl.querySelector('[data-row-bar]');
     if (bar) bar.style.width = pct + '%';
     // Numeric progress label
-    const pctLbl = rowEl.querySelector('[data-row-pct]');
-    if (pctLbl) pctLbl.textContent = pct + '%';
+    // Two labels per row (mobile card + desktop column); whole percent only.
+    for (const pctLbl of rowEl.querySelectorAll('[data-row-pct]'))
+        pctLbl.textContent =
+            job.status === 'queued' || job.status === 'done' ? '' : `${Math.floor(pct)}%`;
     // Transferred bytes / total / speed line
     const meta = rowEl.querySelector('[data-row-meta]');
     if (meta) {
@@ -1735,7 +1842,7 @@ function renderRow(j) {
     // Hide the % under a finished bar (label is redundant against the
     // pill) and show "100%" only while in-flight so the progress feedback
     // stays meaningful.
-    const pctLabel = isDone ? '' : j.status === 'queued' ? '' : `${pct}%`;
+    const pctLabel = isDone ? '' : j.status === 'queued' ? '' : `${Math.floor(pct)}%`;
 
     // Per-row selection checkbox — `data-row-select` lets the click
     // delegate toggle the checked state without re-rendering the whole
@@ -2092,6 +2199,14 @@ export function initQueue() {
     if (_wired) return;
     _wired = true;
     ws.on('*', handleWs);
+    setInterval(() => {
+        if (!view.visible || !view.booted || document.hidden || forwardOnly) return;
+        if (Date.now() - _lastReconcile < RECONCILE_MS) return;
+        void reconcileSnapshot();
+    }, 5000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && view.visible && view.booted) requestResync();
+    });
     subscribeMonitorStatus((status) => {
         if (!status) return;
         monitorCounts = {

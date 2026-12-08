@@ -275,13 +275,16 @@ func TestPinMutationRunsThroughWriterAndBroadcasts(t *testing.T) {
 	if pinned != 1 {
 		t.Fatalf("pinned value = %d", pinned)
 	}
-	select {
-	case event := <-wsClient.Events():
-		if event.Type != "download_pinned" {
-			t.Fatalf("event type = %q", event.Type)
+	// Ambient pushes (power_status at startup, progress) may come first.
+	for {
+		select {
+		case event := <-wsClient.Events():
+			if event.Type == "download_pinned" {
+				return
+			}
+		default:
+			t.Fatal("pin event was not broadcast")
 		}
-	default:
-		t.Fatal("pin event was not broadcast")
 	}
 }
 
