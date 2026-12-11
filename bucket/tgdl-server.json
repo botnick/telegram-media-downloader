@@ -1,5 +1,5 @@
 {
-    "version": "3.15.0",
+    "version": "3.16.0",
     "description": "Telegram Media Downloader: download, organize and back up media from Telegram chats, with a web dashboard.",
     "homepage": "https://github.com/botnick/telegram-media-downloader",
     "license": "MIT",
@@ -8,22 +8,31 @@
         "Then open http://localhost:3000 and set the dashboard password.",
         "Data (settings, database, Telegram sessions, downloads) is kept in:",
         "  $persist_dir\\data",
-        "It survives updates and uninstall (unless --purge)."
+        "It survives updates and uninstall (unless --purge).",
+        "Run it in the background with the notification-area icon: Start menu > tgdl-server (tray).",
+        "Keep other startup settings with: tgdl-server config set KEY=VALUE"
     ],
     "suggest": {
         "FFmpeg (thumbnails and video previews)": "ffmpeg"
     },
     "architecture": {
         "64bit": {
-            "url": "https://github.com/botnick/telegram-media-downloader/releases/download/v3.15.0/tgdl-server-v3.15.0-windows-amd64.tar.gz",
-            "hash": "14773abc360eb40fb7f42798b474de640b17bc12a87e757340f844a2ad5c2b04"
+            "url": "https://github.com/botnick/telegram-media-downloader/releases/download/v3.16.0/tgdl-server-v3.16.0-windows-amd64.tar.gz",
+            "hash": "9eee0258c91c3c5fad63d1bb578db746fafaea8e432d08f91faa0f5b1309e672"
         },
         "arm64": {
-            "url": "https://github.com/botnick/telegram-media-downloader/releases/download/v3.15.0/tgdl-server-v3.15.0-windows-arm64.tar.gz",
-            "hash": "88aa34fbd7e52b7fb2c83327208ed0429c7a35de898a30f63320cbb36b11f152"
+            "url": "https://github.com/botnick/telegram-media-downloader/releases/download/v3.16.0/tgdl-server-v3.16.0-windows-arm64.tar.gz",
+            "hash": "936ae68a115d2806e201f6278598ec9ded33a725521d84cfd19dd2ccd254aab7"
         }
     },
     "bin": "tgdl-server.exe",
+    "shortcuts": [
+        [
+            "tgdl-server.exe",
+            "tgdl-server (tray)",
+            "--tray"
+        ]
+    ],
     "env_set": {
         "TGDL_DATA_DIR": "$persist_dir\\data"
     },
