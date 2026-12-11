@@ -1227,6 +1227,26 @@
                                 <p class="text-xs text-tg-textSecondary mt-1" data-i18n="settings.download.prevent_sleep_help">The server stops the computer from going to sleep by itself, so the dashboard can be closed. The screen can still turn off. Works on Windows, macOS and Linux with systemd; in Docker, set this on the host.</p>
                                 <p id="setting-prevent-sleep-status" class="text-xs mt-1 hidden"></p>
                             </div>
+                            <div>
+                                <label for="setting-schedule-policy" class="block text-tg-text text-sm mb-1" data-i18n="settings.download.schedule">Download order</label>
+                                <select id="setting-schedule-policy" class="tg-input w-full text-sm">
+                                    <option value="order" data-i18n="settings.download.schedule.order">Queue order (default)</option>
+                                    <option value="smallest" data-i18n="settings.download.schedule.smallest">Smallest files first</option>
+                                    <option value="largest" data-i18n="settings.download.schedule.largest">Largest files first</option>
+                                    <option value="threshold" data-i18n="settings.download.schedule.threshold">Files below a size first</option>
+                                </select>
+                                <div class="flex flex-wrap gap-3 mt-2">
+                                    <label id="setting-schedule-threshold-wrap" class="text-xs text-tg-textSecondary">
+                                        <span data-i18n="settings.download.schedule.threshold_mb">Size limit (MB)</span>
+                                        <input id="setting-schedule-threshold" type="number" min="1" max="1048576" step="any" class="tg-input w-28 text-sm mt-1 block">
+                                    </label>
+                                    <label id="setting-schedule-maxwait-wrap" class="text-xs text-tg-textSecondary">
+                                        <span data-i18n="settings.download.schedule.max_wait">Never wait longer than (minutes)</span>
+                                        <input id="setting-schedule-maxwait" type="number" min="0" max="10080" step="1" class="tg-input w-28 text-sm mt-1 block">
+                                    </label>
+                                </div>
+                                <p class="text-xs text-tg-textSecondary mt-1" data-i18n="settings.download.schedule_help">Which queued file starts next. Self-destructing media always goes first, then files marked high priority on the Queue page, then live messages, then history backfills, then files marked low priority. The size orders apply inside each of these groups. A file that has waited longer than the limit goes first, so small files cannot hold a large one back for ever (0 = no limit). Changes apply to files already queued; running downloads continue.</p>
+                            </div>
                             <!-- Download folder field retired in v2.9: it
                                  was read-only and changing it required CLI
                                  anyway, so it leaked information without
@@ -1785,14 +1805,35 @@
                                     data-i18n-aria-label="queue.search_placeholder" aria-label="Search filename or group…">
                             </div>
                             <div id="queue-sort-inline" class="shrink-0">
+                            <div id="queue-sort-group" class="flex items-center gap-1">
                             <select id="queue-sort" class="tg-input text-sm w-auto queue-sort-select"
                                 data-i18n-aria-label="queue.sort.label" aria-label="Sort by">
+                                <option value="queue" data-i18n="queue.sort.queue">Download order</option>
                                 <option value="addedAt" data-i18n="queue.sort.added">Added time</option>
                                 <option value="size" data-i18n="queue.sort.size">Size</option>
+                                <option value="remaining" data-i18n="queue.sort.remaining">Remaining size</option>
                                 <option value="progress" data-i18n="queue.sort.progress">Progress</option>
+                                <option value="speed" data-i18n="queue.sort.speed">Speed</option>
+                                <option value="eta" data-i18n="queue.sort.eta">Time left</option>
+                                <option value="priority" data-i18n="queue.sort.priority">Priority</option>
                                 <option value="group" data-i18n="queue.sort.group">Group</option>
                                 <option value="filename" data-i18n="queue.sort.filename">Filename</option>
                             </select>
+                            <button id="queue-sort-dir" type="button" data-dir="desc"
+                                class="tg-input text-sm w-9 h-9 p-0 inline-flex items-center justify-center align-middle"
+                                data-i18n-title="queue.sort.descending" title="Descending"
+                                data-i18n-aria-label="queue.sort.descending" aria-label="Descending">
+                                <i class="ri-sort-desc"></i>
+                            </button>
+                            </div>
+                            </div>
+                            <div class="shrink-0">
+                            <button id="queue-filter-toggle" type="button" aria-expanded="false" aria-controls="queue-filter-panel"
+                                class="tg-input text-sm h-9 px-2.5 inline-flex items-center gap-1 align-middle"
+                                data-i18n-title="queue.filters.title" title="Filters">
+                                <i class="ri-filter-3-line"></i><span class="hidden sm:inline" data-i18n="queue.filters.title">Filters</span>
+                                <span id="queue-filter-count" class="hidden text-[10px] px-1.5 rounded-full bg-tg-blue/20 text-tg-blue tabular-nums"></span>
+                            </button>
                             </div>
                             <div id="queue-actions-inline" class="shrink-0">
                                 <div id="queue-bucket-actions" class="queue-bucket-actions">
@@ -1906,6 +1947,31 @@
                                 </div>
                             </div>
                         </div>
+                        <!-- Queue filters (#140): combined with the status chips and search. -->
+                        <div id="queue-filter-panel" class="hidden mt-3 border-t border-tg-border/50 pt-3 space-y-3" role="group" aria-labelledby="queue-filter-toggle">
+                            <div>
+                                <div class="text-xs text-tg-textSecondary mb-1.5" data-i18n="queue.filters.kind">Media type</div>
+                                <div id="queue-filter-kinds" class="flex flex-wrap gap-1.5"></div>
+                            </div>
+                            <div>
+                                <div class="text-xs text-tg-textSecondary mb-1.5" data-i18n="queue.filters.chat">Chat</div>
+                                <div id="queue-filter-chats" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto"></div>
+                            </div>
+                            <div class="flex flex-wrap items-end gap-3">
+                                <label class="text-xs text-tg-textSecondary">
+                                    <span data-i18n="queue.filters.size_min">Min size (MB)</span>
+                                    <input id="queue-filter-size-min" type="number" min="0" step="any" inputmode="decimal" class="tg-input w-28 text-sm mt-1 block">
+                                </label>
+                                <label class="text-xs text-tg-textSecondary">
+                                    <span data-i18n="queue.filters.size_max">Max size (MB)</span>
+                                    <input id="queue-filter-size-max" type="number" min="0" step="any" inputmode="decimal" class="tg-input w-28 text-sm mt-1 block">
+                                </label>
+                                <button id="queue-filter-clear" type="button"
+                                    class="px-3 py-1.5 text-xs rounded-lg bg-tg-bg/60 hover:bg-tg-hover text-tg-text flex items-center gap-1.5">
+                                    <i class="ri-filter-off-line" aria-hidden="true"></i><span data-i18n="queue.filters.clear">Clear filters</span>
+                                </button>
+                            </div>
+                        </div>
                     </section>
 
                     <!-- Floating selection bar — appears at the bottom of the
@@ -1938,6 +2004,23 @@
                             data-i18n-title="queue.action.dismiss" title="Dismiss">
                             <i class="ri-delete-bin-line"></i><span class="hidden sm:inline" data-i18n="queue.action.dismiss">Dismiss</span>
                         </button>
+                        <span class="w-px h-5 bg-tg-border"></span>
+                        <button data-batch-action="priority" data-priority="high" type="button"
+                            class="px-2.5 py-1 text-xs rounded-lg bg-tg-bg/60 hover:bg-tg-hover text-tg-text flex items-center gap-1.5"
+                            data-i18n-title="queue.priority.set_high" title="High priority">
+                            <i class="ri-arrow-up-double-line"></i><span class="hidden sm:inline" data-i18n="queue.priority.set_high">High priority</span>
+                        </button>
+                        <button data-batch-action="priority" data-priority="normal" type="button"
+                            class="px-2.5 py-1 text-xs rounded-lg bg-tg-bg/60 hover:bg-tg-hover text-tg-text flex items-center gap-1.5"
+                            data-i18n-title="queue.priority.set_normal" title="Normal priority">
+                            <i class="ri-subtract-line"></i><span class="hidden sm:inline" data-i18n="queue.priority.set_normal">Normal</span>
+                        </button>
+                        <button data-batch-action="priority" data-priority="low" type="button"
+                            class="px-2.5 py-1 text-xs rounded-lg bg-tg-bg/60 hover:bg-tg-hover text-tg-text flex items-center gap-1.5"
+                            data-i18n-title="queue.priority.set_low" title="Low priority">
+                            <i class="ri-arrow-down-double-line"></i><span class="hidden sm:inline" data-i18n="queue.priority.set_low">Low priority</span>
+                        </button>
+                        <span class="w-px h-5 bg-tg-border"></span>
                         <button data-batch-action="cancel" type="button"
                             class="px-2.5 py-1 text-xs rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400 flex items-center gap-1.5"
                             data-i18n-title="queue.action.cancel" title="Cancel">

@@ -190,12 +190,13 @@ Saved text of chats with `archiveMessages` on (see
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/queue/snapshot` | Guest | Current download queue. For an admin session it also carries `forwardQueue`, the first page of the [forward queue](#forward-queue). |
+| `GET` | `/api/queue/snapshot` | Guest | Current download queue. `queued` lists the next 1000 jobs in the order the engine will start them; each carries `queuePos` (1 = next) and `priority` (`1` high, `0` normal, `-1` low). For an admin session it also carries `forwardQueue`, the first page of the [forward queue](#forward-queue). |
 | `POST` | `/api/queue/{key}/pause` | Admin | Pause one item. |
 | `POST` | `/api/queue/{key}/resume` | Admin | Resume one item. |
 | `POST` | `/api/queue/{key}/cancel` | Admin | Cancel one item. |
 | `POST` | `/api/queue/{key}/retry` | Admin | Retry one failed item. |
-| `POST` | `/api/queue/batch` | Admin | Apply one action to several items. |
+| `POST` | `/api/queue/{key}/priority` | Admin | `{"priority":"high"\|"normal"\|"low"}`. Changes when a queued item starts; a running download continues. Works while the engine is stopped. |
+| `POST` | `/api/queue/batch` | Admin | Apply one action to several items: `{"keys":[…],"action":"pause"\|"resume"\|"cancel"\|"retry"\|"dismiss"\|"priority"}`, with `"priority":"high"\|"normal"\|"low"` for `priority`. |
 | `POST` | `/api/queue/download/pause` | Admin | Pause the download queue only. |
 | `POST` | `/api/queue/download/resume` | Admin | Resume the download queue. |
 | `POST` | `/api/queue/pause-all` | Admin | Pause everything, the forward queue included. |
@@ -206,6 +207,23 @@ Saved text of chats with `archiveMessages` on (see
 | `GET` | `/api/jobs` | Admin | Background jobs on the durable work queue. |
 | `GET` | `/api/jobs/{id}` | Admin | One job. |
 | `POST` | `/api/jobs/{id}/cancel` | Admin | Cancel a job. |
+
+### Download order
+
+The engine starts queued jobs in this order of groups: self-destructing
+media, jobs set to high priority, live and explicit requests, history
+backfill, jobs set to low priority. Inside each group,
+`download.schedule` in `POST /api/config` decides:
+
+| Field | Values | Default |
+|---|---|---|
+| `policy` | `order` (queue order), `smallest`, `largest`, `threshold` (files below `thresholdMB` first) | `order` |
+| `thresholdMB` | number above 0 | `50` |
+| `maxWaitMin` | 0–10080. With a size policy, a job that has waited longer starts first, oldest first. `0` turns this off. | `120` |
+
+A change applies to jobs already queued; running downloads continue. Priority
+and schedule changes send `queue_changed` with `op` `priority`, `schedule` or
+`batch` (`action: "priority"`); reload the snapshot for the new order.
 
 ## Forward queue
 

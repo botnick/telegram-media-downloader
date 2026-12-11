@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io"
+	"sort"
 	"sync/atomic"
 	"time"
 
@@ -77,29 +78,49 @@ func (c *Controller) Snapshot(ctx context.Context) (map[string]any, error) {
 	run := c.run
 	c.mu.Unlock()
 	active, queued, recent := []map[string]any{}, []map[string]any{}, []map[string]any{}
+	// The queued view lists the next 1000 jobs in the order the engine will
+	// start them; queuePos carries that order to the dashboard.
+	order, orderArgs := c.work.claimOrder(time.Now())
+	nextSQL := `SELECT id FROM tgdl_work WHERE status='pending' ORDER BY paused,` + order + ` LIMIT 1000`
+	positions := map[int64]int{}
+	posRows, err := c.reader.QueryContext(ctx, nextSQL, orderArgs...)
+	if err != nil {
+		return nil, err
+	}
+	for posRows.Next() {
+		var id int64
+		if err = posRows.Scan(&id); err != nil {
+			posRows.Close()
+			return nil, err
+		}
+		positions[id] = len(positions) + 1
+	}
+	if err = posRows.Close(); err != nil {
+		return nil, err
+	}
 	// Active workers <=64; pending and history views are independently bounded.
-	rows, err := c.reader.QueryContext(ctx, `SELECT id,group_id,group_name,message_id,media_type,file_name,file_size,account_id,status,paused,created_at,updated_at,error,origin,
+	rows, err := c.reader.QueryContext(ctx, `SELECT id,group_id,group_name,message_id,media_type,file_name,file_size,account_id,status,paused,created_at,updated_at,error,origin,priority,
  (SELECT forward_status FROM tgdl_processing_attempts WHERE group_id=tgdl_work.group_id AND message_id=tgdl_work.message_id ORDER BY id DESC LIMIT 1),
  (SELECT local_delete_status FROM tgdl_processing_attempts WHERE group_id=tgdl_work.group_id AND message_id=tgdl_work.message_id ORDER BY id DESC LIMIT 1),
  (SELECT local_deleted FROM tgdl_processing_attempts WHERE group_id=tgdl_work.group_id AND message_id=tgdl_work.message_id ORDER BY id DESC LIMIT 1),
  (SELECT file_path FROM downloads WHERE group_id=tgdl_work.group_id AND message_id=tgdl_work.message_id LIMIT 1)
- FROM tgdl_work WHERE status='processing' OR id IN (SELECT id FROM tgdl_work WHERE status='pending' ORDER BY id LIMIT 1000)
+ FROM tgdl_work WHERE status='processing' OR id IN (`+nextSQL+`)
  OR id IN (SELECT id FROM tgdl_work WHERE status IN ('completed','failed','skipped') ORDER BY updated_at DESC LIMIT 100)
- ORDER BY CASE WHEN status='pending' THEN id ELSE -updated_at END,id DESC`)
+ ORDER BY CASE WHEN status='pending' THEN id ELSE -updated_at END,id DESC`, orderArgs...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, msg, size, added, updated int64
+		var id, msg, size, added, updated, priority int64
 		var group, name, media, file, account, state, origin string
 		var paused bool
 		var detail, forwardStatus, deleteStatus, filePath sql.NullString
 		var locallyDeleted sql.NullInt64
-		if err = rows.Scan(&id, &group, &name, &msg, &media, &file, &size, &account, &state, &paused, &added, &updated, &detail, &origin, &forwardStatus, &deleteStatus, &locallyDeleted, &filePath); err != nil {
+		if err = rows.Scan(&id, &group, &name, &msg, &media, &file, &size, &account, &state, &paused, &added, &updated, &detail, &origin, &priority, &forwardStatus, &deleteStatus, &locallyDeleted, &filePath); err != nil {
 			return nil, err
 		}
-		item := map[string]any{"key": queueKey(group, msg), "groupId": group, "groupName": name, "mediaType": media, "messageId": msg, "fileName": file, "fileSize": size, "accountId": account, "accountName": nil, "addedAt": added, "origin": origin, "progress": 0, "received": 0, "total": size, "bps": 0, "eta": nil}
+		item := map[string]any{"key": queueKey(group, msg), "groupId": group, "groupName": name, "mediaType": media, "messageId": msg, "fileName": file, "fileSize": size, "accountId": account, "accountName": nil, "addedAt": added, "origin": origin, "progress": 0, "received": 0, "total": size, "bps": 0, "eta": nil, "priority": priority}
 		if forwardStatus.Valid {
 			item["forwardStatus"] = forwardStatus.String
 		} else if origin == "live" {
@@ -134,6 +155,9 @@ func (c *Controller) Snapshot(ctx context.Context) (map[string]any, error) {
 			if paused {
 				item["status"] = "paused"
 			}
+			if pos, ok := positions[id]; ok {
+				item["queuePos"] = pos
+			}
 			queued = append(queued, item)
 		default:
 			item["status"] = "failed"
@@ -155,6 +179,11 @@ func (c *Controller) Snapshot(ctx context.Context) (map[string]any, error) {
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
+	sort.SliceStable(queued, func(i, j int) bool {
+		pi, _ := queued[i]["queuePos"].(int)
+		pj, _ := queued[j]["queuePos"].(int)
+		return pi < pj
+	})
 	globalPaused, err := c.work.QueuePaused(ctx)
 	if err != nil {
 		return nil, err

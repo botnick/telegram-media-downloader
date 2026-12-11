@@ -40,7 +40,7 @@ func (a *App) startTelegramEngine(ctx context.Context, observe bool) error {
 	a.configMu.Lock()
 	cfg, err := a.config.Load(ctx)
 	if err == nil {
-		a.applyDownloadSpeed(cfg)
+		a.applyDownloadSettings(cfg)
 	}
 	a.configMu.Unlock()
 	if err != nil {
@@ -97,7 +97,7 @@ func (a *App) startTelegramEngine(ctx context.Context, observe bool) error {
 	return a.monitor.Start(ctx, a.ctx, specs, int(number(download["concurrent"], 10)), int(number(download["retries"], 5)))
 }
 
-func (a *App) applyDownloadSpeed(cfg map[string]any) {
+func (a *App) applyDownloadSettings(cfg map[string]any) {
 	download, _ := cfg["download"].(map[string]any)
 	// Old configurations may contain null/string values. Keep their unlimited
 	// meaning, and bound conversion before handing an integer to the engine.
@@ -106,6 +106,27 @@ func (a *App) applyDownloadSpeed(cfg map[string]any) {
 		n = 0
 	}
 	a.monitor.SetMaxSpeed(int64(n))
+	a.monitor.SetSchedule(scheduleFromConfig(download))
+}
+
+// scheduleFromConfig reads download.schedule (#140). Missing or invalid
+// values keep the queue order.
+func scheduleFromConfig(download map[string]any) engine.Schedule {
+	raw, _ := download["schedule"].(map[string]any)
+	policy, _ := raw["policy"].(string)
+	thresholdMB := number(raw["thresholdMB"], 50)
+	maxWait := number(raw["maxWaitMin"], 120)
+	if thresholdMB < 0 || thresholdMB > 1<<20 {
+		thresholdMB = 50
+	}
+	if maxWait < 0 || maxWait > 7*24*60 {
+		maxWait = 120
+	}
+	return engine.Schedule{
+		Policy:         policy,
+		ThresholdBytes: int64(thresholdMB * 1024 * 1024),
+		MaxWait:        time.Duration(maxWait * float64(time.Minute)),
+	}
 }
 func (a *App) setAutoStart(ctx context.Context, value bool) error {
 	a.configMu.Lock()

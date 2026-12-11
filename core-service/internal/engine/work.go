@@ -15,7 +15,10 @@ import (
 	"github.com/gotd/td/tg"
 )
 
-type WorkStore struct{ writer, reader *sql.DB }
+type WorkStore struct {
+	writer, reader *sql.DB
+	schedule       scheduleHolder
+}
 
 var errFiltered = errors.New("queued message no longer matches download filters")
 var ErrFiltered = errFiltered
@@ -128,31 +131,55 @@ func enqueueWork(ctx context.Context, db queueWriter, accountID string, target T
 	return id, err == nil, err
 }
 
-// claimPriority orders the queue as 2.x's lanes did: self-destructing media
-// first (it may vanish before its turn), then live and explicit requests,
-// then history backfill. It matches idx_tgdl_work_priority exactly.
-const claimPriority = `CASE WHEN ttl_seconds>0 THEN 0 WHEN origin='history' THEN 2 ELSE 1 END`
-
 // Claim changes pending -> processing in one SQLite statement. Only accounts
 // whose authenticated Run callback is active can claim their own work.
 func (s *WorkStore) Claim(ctx context.Context, accounts []string, now time.Time, manualOnly ...bool) (*Work, error) {
 	if len(accounts) == 0 {
 		return nil, nil
 	}
-	args := []any{now.UnixMilli()}
 	marks := make([]string, len(accounts))
+	filterArgs := make([]any, 0, len(accounts)+1)
 	for i, id := range accounts {
 		marks[i] = "?"
-		args = append(args, id)
+		filterArgs = append(filterArgs, id)
 	}
-	args = append(args, now.UnixMilli())
-	originClause := ""
+	filterArgs = append(filterArgs, now.UnixMilli())
+	filter := `status='pending' AND paused=0 AND (SELECT paused FROM tgdl_queue_state WHERE id=1)=0 AND account_id IN (` + strings.Join(marks, ",") + `) AND retry_at<=?`
 	if len(manualOnly) > 0 && manualOnly[0] {
-		originClause = " AND origin<>'live'"
+		filter += " AND origin<>'live'"
 	}
-	row := s.writer.QueryRowContext(ctx, `UPDATE tgdl_work SET status='processing',claim_generation=generation,attempts=attempts+1,updated_at=?
-	 WHERE id=(SELECT id FROM tgdl_work WHERE status='pending' AND paused=0 AND (SELECT paused FROM tgdl_queue_state WHERE id=1)=0 AND account_id IN (`+strings.Join(marks, ",")+`) AND retry_at<=?`+originClause+` ORDER BY `+claimPriority+`,id LIMIT 1)
- RETURNING id,account_id,group_id,group_name,message_id,generation,media_type,file_name,file_size,body,attempts,created_at,refresh_required,origin`, args...)
+	const claim = `UPDATE tgdl_work SET status='processing',claim_generation=generation,attempts=attempts+1,updated_at=? WHERE `
+	const returning = ` RETURNING id,account_id,group_id,group_name,message_id,generation,media_type,file_name,file_size,body,attempts,created_at,refresh_required,origin`
+	order, orderArgs := s.claimOrder(now)
+	single := func() (*Work, error) {
+		args := append(append([]any{now.UnixMilli()}, filterArgs...), orderArgs...)
+		return scanClaim(s.writer.QueryRowContext(ctx, claim+`id=(SELECT id FROM tgdl_work WHERE `+filter+` ORDER BY `+order+` LIMIT 1)`+returning, args...))
+	}
+	if s.schedule.get().Policy == ScheduleOrder {
+		// The queue order comes straight from idx_tgdl_work_priority.
+		return single()
+	}
+	// A size order sorts the pending rows. Choose on a reader so a long
+	// queue never holds the single writer, then claim that row only if it
+	// is still claimable; a worker that lost the race picks again.
+	for range 4 {
+		var id int64
+		err := s.reader.QueryRowContext(ctx, `SELECT id FROM tgdl_work WHERE `+filter+` ORDER BY `+order+` LIMIT 1`, append(append([]any{}, filterArgs...), orderArgs...)...).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		w, err := scanClaim(s.writer.QueryRowContext(ctx, claim+`id=? AND `+filter+returning, append([]any{now.UnixMilli(), id}, filterArgs...)...))
+		if err != nil || w != nil {
+			return w, err
+		}
+	}
+	return single()
+}
+
+func scanClaim(row *sql.Row) (*Work, error) {
 	w := new(Work)
 	if err := row.Scan(&w.ID, &w.AccountID, &w.GroupID, &w.GroupName, &w.MessageID, &w.Generation, &w.MediaType, &w.FileName, &w.FileSize, &w.body, &w.Attempts, &w.CreatedAt, &w.ForceRefresh, &w.Origin); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.15.0] — 2026-12-11
+Requested by **[@sampotter123](https://github.com/sampotter123)** in #140. Thank you!
+### Added
+- **Download order** (Settings → Download): queue order (the default, unchanged), smallest files first, largest files first, or files below a size first (50 MB by default). With a size order, a file that has waited longer than a set time (120 minutes by default, 0 = no limit) starts first, so a steady stream of small files cannot hold a large one back for ever. A change applies to files already queued without a new backfill; running downloads continue.
+- **Download priority per file.** Select rows on the Queue page and set High, Normal or Low priority. High-priority files start before everything except self-destructing media; low-priority files wait until the rest of the queue is done. Priorities can be set while the engine is stopped. Rows show their priority.
+- **Queue filters**: media type (photos, videos, documents, audio, voice, GIFs, stickers), chat, and a size range in MB. Several types or chats can be chosen at once, and the filters combine with the status chips and search.
+- **More sorting**: download order (the order the engine will start files), remaining size, speed and time left, and priority, next to the existing ones. A button switches between ascending and descending. The Queue page remembers its sort and filters.
+- `POST /api/queue/{key}/priority`, the `priority` batch action, and `queuePos` / `priority` on queued rows of `/api/queue/snapshot`; see docs/API.md.
+### Fixed
+- The Queue page's toasts and selection count showed `{2}` instead of the number (for example "{2} updated"), in every language.
+### Changed
+- The pending part of `/api/queue/snapshot` now lists the next 1000 jobs in download order instead of the oldest 1000.
+- Service worker cache version `v315000`.
+
 ## [3.14.2] — 2026-12-08
 Contributed by **[@vibe-coder-swaroop](https://github.com/vibe-coder-swaroop)** in #138. Thank you!
 ### Fixed

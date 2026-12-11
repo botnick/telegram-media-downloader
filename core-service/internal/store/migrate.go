@@ -343,16 +343,26 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, err
 		}
 	}
+	// Dashboard job priorities (#140) add two lanes to the claim order.
+	var priorityColumn int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('tgdl_work') WHERE name='priority'`).Scan(&priorityColumn); err != nil {
+		return 0, err
+	}
+	if priorityColumn == 0 {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE tgdl_work ADD COLUMN priority INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return 0, err
+		}
+	}
 	var prioritySQL sql.NullString
 	if err := db.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_tgdl_work_priority'`).Scan(&prioritySQL); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
-	if prioritySQL.Valid && !strings.Contains(prioritySQL.String, "ttl_seconds") {
+	if prioritySQL.Valid && (!strings.Contains(prioritySQL.String, "ttl_seconds") || !strings.Contains(prioritySQL.String, "priority>0")) {
 		if _, err := db.ExecContext(ctx, `DROP INDEX idx_tgdl_work_priority`); err != nil {
 			return 0, err
 		}
 	}
-	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_tgdl_work_priority ON tgdl_work(status,paused,CASE WHEN ttl_seconds>0 THEN 0 WHEN origin='history' THEN 2 ELSE 1 END,id)`); err != nil {
+	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_tgdl_work_priority ON tgdl_work(status,paused,CASE WHEN ttl_seconds>0 THEN 0 WHEN priority>0 THEN 1 WHEN priority<0 THEN 4 WHEN origin='history' THEN 3 ELSE 2 END,id)`); err != nil {
 		return 0, err
 	}
 	var refreshColumn int

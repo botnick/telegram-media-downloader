@@ -8673,8 +8673,15 @@ html.theme-light #queue-actions-menu-slot .queue-global-actions button:hover {
     margin-bottom: 4px;
 }
 .queue-menu-sort .queue-sort-select {
-    width: 100%;
+    flex: 1 1 auto;
+    width: auto;
     max-width: none;
+    min-width: 0;
+}
+#queue-sort-dir {
+    flex: 0 0 auto;
+    width: 44px;
+    min-height: 44px;
 }
 
 /* ── Settings search (js/settings-search.js) ─────────────────────── */
@@ -10073,4 +10080,7 @@ html.theme-light .cv-name {
     flex: 1 1 260px;
     font-size: 13.5px;
     color: var(--tg-textSecondary);
+}
+#queue-filter-toggle {
+    min-height: 44px;
 }

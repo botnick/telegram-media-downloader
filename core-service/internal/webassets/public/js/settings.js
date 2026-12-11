@@ -178,6 +178,7 @@ export async function loadSettings() {
 
         bind('setting-folder-layout', ['chat_type', 'chat_topic_type', 'chat_type_topic'].includes(dl.folderLayout) ? dl.folderLayout : 'chat_type');
         bind('setting-prevent-sleep', ['off', 'jobs', 'always'].includes(dl.preventSleep) ? dl.preventSleep : 'off');
+        bindSchedule(dl.schedule);
         loadPowerStatus();
         bind('setting-path', dl.path || './data/downloads');
 
@@ -1719,6 +1720,7 @@ function _gatherSettingsPayload() {
                 true,
             folderLayout: get('setting-folder-layout') || 'chat_type',
             preventSleep: get('setting-prevent-sleep') || 'off',
+            schedule: readSchedule(),
         },
         diskManagement: {
             maxTotalSize: combineDiskCap(
@@ -1845,6 +1847,7 @@ export async function saveSettings() {
                 true,
             folderLayout: get('setting-folder-layout') || 'chat_type',
             preventSleep: get('setting-prevent-sleep') || 'off',
+            schedule: readSchedule(),
         },
         diskManagement: {
             maxTotalSize: combineDiskCap(
@@ -3683,3 +3686,42 @@ async function loadPowerStatus() {
 }
 
 ws.on('power_status', (m) => renderPowerStatus(m));
+
+// Download order (#140): download.schedule = {policy, thresholdMB, maxWaitMin}.
+const SCHEDULE_POLICIES = ['order', 'smallest', 'largest', 'threshold'];
+
+function syncScheduleFields() {
+    const policy = document.getElementById('setting-schedule-policy')?.value || 'order';
+    document.getElementById('setting-schedule-threshold-wrap')?.classList.toggle('hidden', policy !== 'threshold');
+    document.getElementById('setting-schedule-maxwait-wrap')?.classList.toggle('hidden', policy === 'order');
+}
+
+function bindSchedule(raw) {
+    const sch = raw && typeof raw === 'object' ? raw : {};
+    const policy = document.getElementById('setting-schedule-policy');
+    const threshold = document.getElementById('setting-schedule-threshold');
+    const maxWait = document.getElementById('setting-schedule-maxwait');
+    if (policy) {
+        policy.value = SCHEDULE_POLICIES.includes(sch.policy) ? sch.policy : 'order';
+        if (!policy.dataset.wired) {
+            policy.dataset.wired = '1';
+            policy.addEventListener('change', syncScheduleFields);
+        }
+    }
+    const t = Number(sch.thresholdMB);
+    if (threshold) threshold.value = Number.isFinite(t) && t > 0 ? String(t) : '50';
+    const w = Number(sch.maxWaitMin);
+    if (maxWait) maxWait.value = Number.isInteger(w) && w >= 0 ? String(w) : '120';
+    syncScheduleFields();
+}
+
+function readSchedule() {
+    const policy = document.getElementById('setting-schedule-policy')?.value;
+    const t = Number(document.getElementById('setting-schedule-threshold')?.value);
+    const w = Number(document.getElementById('setting-schedule-maxwait')?.value);
+    return {
+        policy: SCHEDULE_POLICIES.includes(policy) ? policy : 'order',
+        thresholdMB: Number.isFinite(t) && t > 0 ? Math.min(t, 1048576) : 50,
+        maxWaitMin: Number.isFinite(w) && w >= 0 ? Math.min(Math.round(w), 10080) : 120,
+    };
+}

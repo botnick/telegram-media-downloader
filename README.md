@@ -383,8 +383,8 @@ for QR-code sign-in (3.6.0), for the careful diagnosis of the chat-list
 failure fixed in 3.7.1, and for archive locations (3.8.0), forum-topic
 folders (3.9.0), the message archive (3.10.0), importing an
 existing collection (3.11.0), chat names, folder names and keeping the
-computer awake (3.14.0), and the diagnosis of the frozen Queue page fixed in
-3.14.1.
+computer awake (3.14.0), the diagnosis of the frozen Queue page fixed in
+3.14.1, and download order, priorities and queue filters (3.15.0).
 
 Thanks to **[@M2MTek](https://github.com/M2MTek)** for asking for copied
 forum topics when forwarding (3.13.0).

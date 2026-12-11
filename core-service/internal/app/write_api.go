@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/download"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/engine"
 	"io"
 	"math"
 	"net/http"
@@ -94,6 +95,12 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if value, present := raw["schedule"]; present && value != nil {
+			if msg := validateSchedule(value); msg != "" {
+				writeJSONError(w, http.StatusBadRequest, msg)
+				return
+			}
+		}
 		if value, present := raw["preventSleep"]; present && !validPreventSleep(value) {
 			writeJSONError(w, http.StatusBadRequest, "download.preventSleep must be off, jobs or always")
 			return
@@ -155,7 +162,10 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "config write failed")
 		return
 	}
-	a.applyDownloadSpeed(config)
+	a.applyDownloadSettings(config)
+	if dl, ok := patch["download"].(map[string]any); ok && dl["schedule"] != nil {
+		queueChanged(a, map[string]any{"op": "schedule"})
+	}
 	if _, changed := patch["rescue"]; changed && a.rescueWake != nil {
 		select {
 		case a.rescueWake <- struct{}{}:
@@ -651,4 +661,29 @@ func (a *App) handleAPIFileDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	a.hub.Broadcast(ws.Event{Type: "file_deleted", Flat: true, Payload: payload})
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
+}
+
+func validateSchedule(value any) string {
+	schedule, ok := value.(map[string]any)
+	if !ok {
+		return "download.schedule must be an object"
+	}
+	if raw, present := schedule["policy"]; present {
+		if v, ok := raw.(string); !ok || !engine.ValidSchedulePolicy(v) {
+			return "download.schedule.policy must be order, smallest, largest or threshold"
+		}
+	}
+	if raw, present := schedule["thresholdMB"]; present {
+		n := number(raw, -1)
+		if n <= 0 || n > 1<<20 {
+			return "download.schedule.thresholdMB must be a number above 0 and at most 1048576"
+		}
+	}
+	if raw, present := schedule["maxWaitMin"]; present {
+		n := number(raw, -1)
+		if n < 0 || n > 7*24*60 || n != math.Trunc(n) {
+			return "download.schedule.maxWaitMin must be an integer from 0 to 10080"
+		}
+	}
+	return ""
 }

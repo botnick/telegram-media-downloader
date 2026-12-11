@@ -377,7 +377,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		a.Close()
 		return nil, fmt.Errorf("recover history jobs: %w", err)
 	}
-	a.applyDownloadSpeed(stored)
+	a.applyDownloadSettings(stored)
 	a.backups, err = backup.NewManager(a.ctx, backup.Options{
 		Writer: db.Writer, Reader: db.Reader, DataDir: a.dataDir, DownloadsDir: a.downloadsDir, Secret: a.shareSecret,
 		Publish: func(kind string, payload map[string]any) {

@@ -19,6 +19,7 @@ func registerQueueRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("POST /api/queue/{key}/pause", a.requireAdmin(http.HandlerFunc(a.handleQueuePause)))
 	mux.Handle("POST /api/queue/{key}/resume", a.requireAdmin(http.HandlerFunc(a.handleQueueResume)))
 	mux.Handle("POST /api/queue/{key}/cancel", a.requireAdmin(http.HandlerFunc(a.handleQueueCancel)))
+	mux.Handle("POST /api/queue/{key}/priority", a.requireAdmin(http.HandlerFunc(a.handleQueuePriority)))
 	mux.Handle("POST /api/queue/{key}/retry", a.requireAdmin(http.HandlerFunc(a.handleQueueRetry)))
 	mux.Handle("POST /api/queue/batch", a.requireAdmin(http.HandlerFunc(a.handleQueueBatch)))
 	mux.Handle("POST /api/queue/retry-all", a.requireAdmin(http.HandlerFunc(a.handleQueueRetryAll)))
@@ -131,6 +132,28 @@ func (a *App) handleQueueCancel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"success": ok})
 }
 
+// handleQueuePriority sets one job's priority: {"priority":"high"|"normal"|"low"}.
+func (a *App) handleQueuePriority(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Priority any `json:"priority"`
+	}
+	if err := decodeBody(w, r, &body); err != nil {
+		return
+	}
+	priority, valid := engine.ParsePriority(toString(body.Priority))
+	if !valid {
+		writeJSONError(w, http.StatusBadRequest, "priority must be high, normal or low")
+		return
+	}
+	ok, err := a.monitor.SetPriority(r.Context(), queueKey(r), priority)
+	if err != nil {
+		writeQueueError(w, err)
+		return
+	}
+	queueChanged(a, map[string]any{"op": "priority", "key": queueKey(r), "priority": priority})
+	writeJSON(w, http.StatusOK, map[string]any{"success": ok})
+}
+
 func (a *App) handleQueueRetry(w http.ResponseWriter, r *http.Request) {
 	ok, err := a.monitor.RetryJob(r.Context(), queueKey(r))
 	if err != nil {
@@ -156,16 +179,21 @@ func (a *App) handleQueueRetryAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleQueueBatch(w http.ResponseWriter, r *http.Request) {
-	if err := a.monitor.RequireRunning(); err != nil {
-		writeQueueError(w, err)
-		return
-	}
 	var body struct {
-		Keys   []any  `json:"keys"`
-		Action string `json:"action"`
+		Keys     []any  `json:"keys"`
+		Action   string `json:"action"`
+		Priority any    `json:"priority"`
 	}
 	if err := decodeBody(w, r, &body); err != nil {
 		return
+	}
+	// Priorities only reorder the stored queue; every other action needs
+	// the running engine.
+	if body.Action != "priority" {
+		if err := a.monitor.RequireRunning(); err != nil {
+			writeQueueError(w, err)
+			return
+		}
 	}
 	if len(body.Keys) == 0 {
 		writeJSONError(w, http.StatusBadRequest, "keys must be a non-empty array")
@@ -175,10 +203,18 @@ func (a *App) handleQueueBatch(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "too many queue keys")
 		return
 	}
+	priority := 0
 	switch body.Action {
 	case "pause", "resume", "cancel", "retry", "dismiss":
+	case "priority":
+		p, ok := engine.ParsePriority(toString(body.Priority))
+		if !ok {
+			writeJSONError(w, http.StatusBadRequest, "priority must be high, normal or low")
+			return
+		}
+		priority = p
 	default:
-		writeJSONError(w, http.StatusBadRequest, "action must be one of: pause, resume, cancel, retry, dismiss")
+		writeJSONError(w, http.StatusBadRequest, "action must be one of: pause, resume, cancel, retry, dismiss, priority")
 		return
 	}
 	okCount := 0
@@ -202,6 +238,8 @@ func (a *App) handleQueueBatch(w http.ResponseWriter, r *http.Request) {
 			ok, err = a.monitor.RetryJob(r.Context(), key)
 		case "dismiss":
 			ok, err = a.monitor.DismissJob(r.Context(), key)
+		case "priority":
+			ok, err = a.monitor.SetPriority(r.Context(), key, priority)
 		}
 		if err != nil {
 			writeQueueError(w, err)
@@ -213,6 +251,10 @@ func (a *App) handleQueueBatch(w http.ResponseWriter, r *http.Request) {
 			failed = append(failed, map[string]any{"key": key, "reason": "not applicable"})
 		}
 	}
-	queueChanged(a, map[string]any{"op": "batch", "action": body.Action, "ok": okCount, "failed": len(failed)})
+	event := map[string]any{"op": "batch", "action": body.Action, "ok": okCount, "failed": len(failed)}
+	if body.Action == "priority" {
+		event["priority"] = priority
+	}
+	queueChanged(a, event)
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "ok": okCount, "failed": failed})
 }
