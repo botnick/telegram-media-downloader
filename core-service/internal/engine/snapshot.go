@@ -210,3 +210,6 @@ func (c *Controller) Snapshot(ctx context.Context) (map[string]any, error) {
 	}
 	return map[string]any{"active": active, "queued": queued, "recent": recent, "globalPaused": globalPaused, "pausedCount": pausedCount, "workers": status["workers"], "pending": status["queue"], "engineRunning": status["state"] == "running", "maxSpeed": maxSpeed}, nil
 }
+
+// QueuePaused reports whether the download queue is paused.
+func (c *Controller) QueuePaused(ctx context.Context) (bool, error) { return c.work.QueuePaused(ctx) }

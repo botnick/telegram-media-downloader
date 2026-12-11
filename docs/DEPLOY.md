@@ -111,7 +111,7 @@ arm64, arm, 386), Windows (amd64, arm64) and macOS (amd64, arm64), plus a
 `SHA256SUMS` file.
 
 ```sh
-VERSION=3.15.0
+VERSION=3.16.0
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/tgdl-server-v$VERSION-linux-amd64.tar.gz
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
@@ -148,9 +148,16 @@ Open a new terminal after the first install so it sees `TGDL_DATA_DIR`.
   first start.
 - **Other settings:** `PORT`, `TGDL_BIND_HOST` and the other variables in
   [Configuration](CONFIGURATION.md#environment-variables) work as usual.
-- **Service:** the server runs in the console. To keep it running in the
-  background, use the Task Scheduler ("At log on", start `tgdl-server`) or a
-  service wrapper such as NSSM.
+  To keep them without a launcher script, use the
+  [startup settings file](CONFIGURATION.md#startup-settings-file):
+  `tgdl-server config set PORT=3100`. It is kept in `%APPDATA%`, so it
+  survives updates.
+- **In the background:** start **tgdl-server (tray)** from the Start menu,
+  or `tgdl-server --tray`. The console window is hidden and an icon next to
+  the clock shows the status and opens the dashboard, folders and log; tick
+  **Start with Windows** in its menu to start it at sign-in
+  ([details](CONFIGURATION.md#windows-notification-area-icon)). A service
+  wrapper such as NSSM still works for running without anyone signed in.
 - **Manifest:** `bucket/tgdl-server.json` is updated after each release
   (`scripts/update-scoop.py <version>`). Scoop may take a few minutes to see
   a new version.

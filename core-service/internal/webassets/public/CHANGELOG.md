@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.16.0] — 2026-12-11
+Requested by **[@sampotter123](https://github.com/sampotter123)** in #139. Thank you!
+### Added
+- **Windows notification-area icon** (`tgdl-server --tray`, or `TGDL_TRAY=1`). The icon's colour shows the state: downloading, background work, idle, paused, engine stopped or engine error. Hover over it for the counts. The menu shows active and queued downloads, speed, history backfills, forwards, backups, maintenance and keep-awake. It opens the dashboard, the Queue and backfill pages, the downloads folder and the log, and has Pause / Resume downloads, Restart engine, Restart server and Quit (a clean shutdown).
+  - When the server opened its own console window, the window is hidden and the log goes to `<data>/logs/tgdl-server.log`. Started from an open terminal, it keeps printing there.
+- **Start with Windows**, a tick box in the icon's menu (or `tgdl-server autostart on|off`). It starts `tgdl-server --tray` when you sign in.
+- **Startup settings file** (`tgdl-server.env`) on every platform, so the server starts by double-click or from a shortcut without a launcher script. It is found through `TGDL_CONFIG`, next to the executable (portable folders), or in the user config folder (`%APPDATA%\tgdl-server` on Windows).
+  - Use `tgdl-server config set KEY=VALUE`, `config unset`, `config` (show) and `config path`.
+  - Environment variables always win, so Docker, systemd, Scoop and existing scripts are unchanged. Unknown keys stop the start instead of being ignored.
+- `TGDL_LOG_FILE` also writes the server log to a file, keeping one previous file past 10 MB.
+- Scoop adds a **tgdl-server (tray)** Start menu shortcut.
+### Changed
+- Service worker cache version `v316000`.
+
 ## [3.15.0] — 2026-12-11
 Requested by **[@sampotter123](https://github.com/sampotter123)** in #140. Thank you!
 ### Added

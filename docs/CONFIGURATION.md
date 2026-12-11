@@ -247,6 +247,9 @@ ignored.
 | `TGDL_DOWNLOADS_DIR` | `<data>/downloads` | Put media on another disk. The database and thumbnails stay in the data folder. In Docker, also mount that path into the container. |
 | `PORT` | `3000` | HTTP and WebSocket port. |
 | `TGDL_BIND_HOST` | all interfaces | Literal IPv4/IPv6 address to listen on, e.g. `127.0.0.1` behind a reverse proxy on the same host. |
+| `TGDL_CONFIG` | see [Startup settings file](#startup-settings-file) | Path of the startup settings file. Only read from the environment. |
+| `TGDL_LOG_FILE` | unset (`<data>/logs/tgdl-server.log` with the tray icon) | Also append the server log to this file. Past 10 MB it is moved to `<file>.1` at the next start. |
+| `TGDL_TRAY` | `0` | `1` shows the notification-area icon on Windows (same as starting with `--tray`). Ignored elsewhere, with a warning. |
 | `TGDL_SESSION_TTL_DAYS` | `7` | Lifetime of a new dashboard sign-in, 1–3650 days. |
 | `TGDL_SECURE_COOKIES` | `0` | Set to `1` when the dashboard is served over HTTPS. |
 | `TGDL_RESTART_ON_EXIT` | detected | `1` when a supervisor starts the server again after it exits with code 75 (needed for *Restart now and restore* after a whole-app restore); `0` turns the button off. Docker/Podman, systemd and PM2 are detected. |
@@ -334,6 +337,57 @@ the `telegram-downloader` service.
 `TGDL_UID`, `TGDL_GID`, `SEEKBAR_SIDECAR_URL` and
 `BACKUP_WORKERS_PER_DEST` have no effect on the 3.x server. Leaving them in
 `.env` is harmless.
+
+## Startup settings file
+
+The server variables above can also be kept in a file, so `tgdl-server`
+starts by double-click, from a shortcut or at sign-in without a launcher
+script. Variables already set in the environment always win, so Docker,
+systemd, Scoop's `TGDL_DATA_DIR` and existing scripts behave as before.
+
+The first file found is used:
+
+1. the path in `TGDL_CONFIG`;
+2. `tgdl-server.env` next to the executable (portable folders);
+3. `tgdl-server/tgdl-server.env` in the user config folder:
+   `%APPDATA%` on Windows, `~/.config` on Linux,
+   `~/Library/Application Support` on macOS.
+
+Each line is `KEY=VALUE`; `#` starts a comment and values may be quoted.
+Only `TGDL_…` keys and `PORT` are accepted, so a typo stops the start
+instead of being ignored. Relative paths in `TGDL_DATA_DIR`,
+`TGDL_DOWNLOADS_DIR` and `TGDL_LOG_FILE` are relative to the file.
+
+```text
+tgdl-server config                      # show the file and its values
+tgdl-server config set TGDL_DATA_DIR=D:\tgdl\data PORT=3000 TGDL_TRAY=1
+tgdl-server config unset TGDL_TRAY
+tgdl-server config path
+```
+
+`config set` writes to the file in use, or creates the one in the user
+config folder. Restart the server to apply a change.
+
+## Windows notification-area icon
+
+With `TGDL_TRAY=1` (or `tgdl-server --tray`) the server shows an icon next
+to the clock. Its colour shows the state: green downloading, blue
+background work (backfills, forwards, backups, maintenance or a waiting
+queue), grey idle, orange paused, dark grey engine stopped, red engine
+error. Hover for the counts; the menu shows active and queued downloads,
+speed, backfills, forwards, backups, maintenance and keep-awake, and has:
+
+- Open dashboard, Download queue, History backfills, Downloads folder, Logs;
+- Pause / Resume downloads, Restart engine, Restart server;
+- **Start with Windows**: starts `tgdl-server --tray` when you sign in
+  (registry `HKCU\…\Run`; also `tgdl-server autostart on|off`);
+- Quit, which shuts the server down cleanly.
+
+When the server opened its own console window (double-click, shortcut,
+sign-in), the window is hidden and the log goes to
+`<data>/logs/tgdl-server.log` unless `TGDL_LOG_FILE` says otherwise. A
+server started from an open terminal keeps printing there. Without
+`TGDL_TRAY` nothing changes.
 
 ## Data folder
 

@@ -50,10 +50,13 @@ def main() -> int:
             "Data (settings, database, Telegram sessions, downloads) is kept in:",
             "  $persist_dir\\data",
             "It survives updates and uninstall (unless --purge).",
+            "Run it in the background with the notification-area icon: Start menu > tgdl-server (tray).",
+            "Keep other startup settings with: tgdl-server config set KEY=VALUE",
         ],
         "suggest": {"FFmpeg (thumbnails and video previews)": "ffmpeg"},
         "architecture": architecture,
         "bin": "tgdl-server.exe",
+        "shortcuts": [["tgdl-server.exe", "tgdl-server (tray)", "--tray"]],
         "env_set": {"TGDL_DATA_DIR": "$persist_dir\\data"},
         "checkver": {"github": f"https://github.com/{REPO}"},
         "autoupdate": {

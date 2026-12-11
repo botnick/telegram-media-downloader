@@ -10,7 +10,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -31,6 +33,16 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		switch strings.ToLower(args[0]) {
+		case "config":
+			return configCommand(args[1:], systemStartupEnv(), stdout, stderr)
+		case "autostart":
+			return autostartCommandLine(args[1:], stdout, stderr)
+		case "--tray":
+			// Start with Windows runs `tgdl-server --tray`.
+			if _, set := os.LookupEnv("TGDL_TRAY"); !set {
+				_ = os.Setenv("TGDL_TRAY", "1")
+			}
+			args = args[1:]
 		case "setup":
 			return setupDashboard(args[1:], os.Stdin, stdout, stderr)
 		case "backup-restore":
@@ -43,14 +55,41 @@ func run(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintf(stdout, "tgdl-server %s %s/%s %s\n", version.AppVersion, runtime.GOOS, runtime.GOARCH, runtime.Version())
 			return 0
 		case "help", "--help", "-h":
-			_, _ = io.WriteString(stdout, "usage: tgdl-server [version | setup --help | backup-decrypt --help | backup-restore --help | backup-oauth gdrive|dropbox]\nTGDL_DATA_DIR is required for the server.\n")
+			_, _ = io.WriteString(stdout, "usage: tgdl-server [--tray | version | config --help | autostart on|off | setup --help | backup-decrypt --help | backup-restore --help | backup-oauth gdrive|dropbox]\nTGDL_DATA_DIR is required for the server (environment or tgdl-server config set TGDL_DATA_DIR=…).\n")
 			return 0
 		}
+	}
+	settingsFile, applied, err := systemStartupEnv().loadStartupFile(os.Setenv)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		return 2
 	}
 	cfg, err := config.FromFullEnv(os.Getenv)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
+		if strings.Contains(err.Error(), "TGDL_DATA_DIR") {
+			_, _ = fmt.Fprintln(stderr, "Set it in the environment, or once with: tgdl-server config set TGDL_DATA_DIR=<folder>")
+		}
 		return 2
+	}
+	tray := envTrue(os.Getenv("TGDL_TRAY"))
+	logPath := strings.TrimSpace(os.Getenv("TGDL_LOG_FILE"))
+	if logPath == "" && tray && trayAvailable {
+		// A hidden console shows nothing; keep the log where the tray opens it.
+		logPath = filepath.Join(cfg.DataDir, "logs", "tgdl-server.log")
+	}
+	if logPath != "" {
+		file, err := openLogFile(logPath)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "TGDL_LOG_FILE: %v\n", err)
+			return 2
+		}
+		defer file.Close()
+		stdout, stderr = io.MultiWriter(stdout, file), io.MultiWriter(stderr, file)
+		log.SetOutput(stderr)
+	}
+	if settingsFile != "" {
+		log.Printf("startup settings: %s (%d applied; environment variables win)", settingsFile, len(applied))
 	}
 	static, err := fs.Sub(webassets.FS, "public")
 	if err != nil {
@@ -67,7 +106,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// A dashboard restore finishes at the next start. Exiting non-zero lets
 	// Docker (restart: unless-stopped), systemd (Restart=on-failure) or PM2
 	// start the server again.
-	var restartRequested atomic.Bool
+	var restartRequested, restartSelf atomic.Bool
 	var restart func()
 	if supervisedRestart(os.Getenv, fileExists) {
 		restart = func() {
@@ -84,9 +123,29 @@ func run(args []string, stdout, stderr io.Writer) int {
 	address := net.JoinHostPort(cfg.BindHost, strconv.Itoa(cfg.Port))
 	log.Printf("tgdl-server listening on %s", address)
 	server := &http.Server{Addr: address, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 1 << 20}
+	if tray {
+		stopTray, err := startTray(ctx, trayControls{
+			app: a, bindHost: cfg.BindHost, port: cfg.Port, downloadsDir: downloadsFolder(cfg.DataDir, cfg.DownloadsDir), logFile: logPath,
+			quit:          stop,
+			restartServer: func() { restartSelf.Store(true); stop() },
+		})
+		if err != nil {
+			log.Printf("TGDL_TRAY: %v; running without the icon", err)
+		} else {
+			hideOwnConsole()
+			defer stopTray()
+		}
+	}
 	if err := serve(ctx, server); err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
+	}
+	if restartSelf.Load() {
+		if err := startAgain(); err != nil {
+			_, _ = fmt.Fprintf(stderr, "restart: %v\n", err)
+			return 1
+		}
+		return 0
 	}
 	if restartRequested.Load() {
 		_, _ = fmt.Fprintln(stdout, "Restarting to finish the restore")
@@ -121,4 +180,39 @@ func serve(ctx context.Context, server *http.Server) error {
 		}
 		return errors.Join(err, listenErr)
 	}
+}
+
+func envTrue(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// downloadsFolder mirrors the server's default: data/downloads.
+func downloadsFolder(dataDir, downloadsDir string) string {
+	if downloadsDir != "" {
+		return downloadsDir
+	}
+	abs, err := filepath.Abs(filepath.Join(dataDir, "downloads"))
+	if err != nil {
+		return filepath.Join(dataDir, "downloads")
+	}
+	return abs
+}
+
+// startAgain launches this program with the same arguments after a
+// shutdown, for the tray's Restart server.
+func startAgain() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(exe, os.Args[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }
