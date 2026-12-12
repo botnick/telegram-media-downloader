@@ -398,6 +398,40 @@ func (s *DialogSession) ForumTopics(ctx context.Context, groupID string) ([]tele
 	return nil, fmt.Errorf("no connected account can read topics for this group: %w", errors.Join(failures...))
 }
 
+// CommentsChat finds, and with join also joins, the discussion group
+// holding a channel's comments, using the first account that can read the
+// channel.
+func (s *DialogSession) CommentsChat(ctx context.Context, channelID string, join bool) (telegram.CommentsChat, error) {
+	if err := ctx.Err(); err != nil {
+		return telegram.CommentsChat{}, err
+	}
+	var failures []error
+	for index, id := range s.run.ids {
+		account, ok := s.run.accounts[id].(interface {
+			CommentsChat(context.Context, string) (telegram.CommentsChat, error)
+			JoinComments(context.Context, string) (telegram.CommentsChat, error)
+		})
+		if !ok {
+			continue
+		}
+		var chat telegram.CommentsChat
+		var err error
+		if join {
+			chat, err = account.JoinComments(ctx, channelID)
+		} else {
+			chat, err = account.CommentsChat(ctx, channelID)
+		}
+		if err == nil || errors.Is(err, telegram.ErrNoComments) {
+			return chat, err
+		}
+		failures = append(failures, fmt.Errorf("account position %d: %w", index+1, err))
+	}
+	if len(failures) == 0 {
+		return telegram.CommentsChat{}, errors.New("no connected account can read comments")
+	}
+	return telegram.CommentsChat{}, errors.Join(failures...)
+}
+
 func (s *DialogSession) ChatAccount(ctx context.Context, accountID string) (telegram.ChatOperator, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

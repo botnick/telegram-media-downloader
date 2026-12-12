@@ -81,6 +81,9 @@ func (a *App) monitorFilterConfig(ctx context.Context, cfg map[string]any, accou
 	if engine.Origin(ctx) == "url" || engine.Origin(ctx) == "stories" {
 		return engine.Target{ID: toString(group["id"]), Name: toString(group["name"])}, true, nil
 	}
+	if channel := commentsChannelID(toString(group["commentsOf"])); channel != 0 && isAutomaticForward(message, channel) {
+		return engine.Target{}, false, nil
+	}
 	filters, _ := group["filters"].(map[string]any)
 	key := media.FilterKey()
 	if filters[key] == false || (key == "stickers" && filters[key] != true) {
@@ -169,4 +172,29 @@ func oversized(cfg map[string]any, key string, media telegram.Attachment, groupI
 		limit = parseDiskSize(dm["maxImageSize"])
 	}
 	return limit > 0 && media.Identity.Size > limit
+}
+
+// commentsChannelID reads a marked channel id (-100…) or 0.
+func commentsChannelID(marked string) int64 {
+	id, err := strconv.ParseInt(marked, 10, 64)
+	if err != nil || id >= -1000000000000 {
+		return 0
+	}
+	return -1000000000000 - id
+}
+
+// isAutomaticForward reports the copy of a channel post that Telegram puts
+// in the channel's discussion group, so comments can be read under it. A
+// comments chat (#141) downloads the comments, not the posts again.
+func isAutomaticForward(message *tg.Message, channel int64) bool {
+	fwd, ok := message.GetFwdFrom()
+	if !ok || fwd.ChannelPost == 0 {
+		return false
+	}
+	from, ok := fwd.FromID.(*tg.PeerChannel)
+	if !ok || from.ChannelID != channel {
+		return false
+	}
+	saved, ok := fwd.SavedFromPeer.(*tg.PeerChannel)
+	return ok && saved.ChannelID == channel
 }

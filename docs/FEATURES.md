@@ -129,6 +129,11 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   message with senders, replies, forwards, topics and service messages,
   keeps messages deleted on Telegram, and shows them as a conversation you
   can read offline, search and export to HTML or JSON.
+- **Comments** of a channel: *Comments…* on the channel's page adds its
+  discussion group, where Telegram keeps every comment, as a chat (joining
+  it when needed). Live monitoring and backfills then download the files
+  posted in comments under every post, skipping the channel's own posts
+  that Telegram copies into the group.
 - **Import an existing collection**: match a folder of files downloaded
   earlier (by any app) to the chat's messages by message ID, name and size,
   review the uncertain ones, then copy, move, keep in place or register at

@@ -298,6 +298,17 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 					writeJSONError(w, http.StatusBadRequest, "folderLayout must be chat_type, chat_topic_type, chat_type_topic or empty")
 					return
 				}
+			case "commentsOf":
+				// The channel whose discussion group this is (#141): its
+				// posts copied into the group are skipped.
+				if text, ok := value.(string); ok && commentsChannelID(text) != 0 {
+					group[key] = text
+				} else if value == nil || value == "" {
+					delete(group, key)
+				} else {
+					writeJSONError(w, http.StatusBadRequest, "commentsOf must be a channel id")
+					return
+				}
 			case "rescueMode":
 				if mode, ok := value.(string); ok && (mode == "on" || mode == "off") {
 					group[key] = mode

@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -226,6 +229,67 @@ func TestQueuedWorkRechecksMaxMediaSize(t *testing.T) {
 		work := &engine.Work{ID: 1, MessageID: 12, AccountID: "one", GroupID: "-1000000000042", GroupName: "Sizes", Origin: origin}
 		if err := a.ingestWork(ctx, work, message, transport); !errors.Is(err, transferReached) {
 			t.Fatalf("%s: err=%v, want transfer to start", origin, err)
+		}
+	}
+}
+
+func TestCommentsChatSkipsTheChannelPostsCopiedIntoIt(t *testing.T) {
+	ctx := context.Background()
+	a, err := newConfiguredTestApp(ctx, Config{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	for _, put := range []struct {
+		body string
+		code int
+	}{
+		{`{"name":"News · Comments","enabled":true,"commentsOf":"-1000000000042","filters":{"photos":true,"files":true}}`, http.StatusOK},
+		{`{"commentsOf":"42"}`, http.StatusBadRequest},
+		{`{"commentsOf":7}`, http.StatusBadRequest},
+	} {
+		token, err := a.sessions.Create(ctx, "admin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPut, "/api/groups/-1000000000043", strings.NewReader(put.body))
+		r.Header.Set("Content-Type", "application/json")
+		r.AddCookie(&http.Cookie{Name: a.sessions.CookieName(), Value: token})
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, r)
+		if w.Code != put.code {
+			t.Fatalf("%s: %d %s", put.body, w.Code, w.Body.String())
+		}
+	}
+	file := func(id int, fwd *tg.MessageFwdHeader) *tg.Message {
+		m := &tg.Message{ID: id, PeerID: &tg.PeerChannel{ChannelID: 43}, Media: &tg.MessageMediaDocument{Document: &tg.Document{ID: int64(id), DCID: 2, Size: 1000, MimeType: "application/zip"}}}
+		if fwd != nil {
+			m.SetFwdFrom(*fwd)
+		}
+		return m
+	}
+	auto := &tg.MessageFwdHeader{FromID: &tg.PeerChannel{ChannelID: 42}, ChannelPost: 7, SavedFromPeer: &tg.PeerChannel{ChannelID: 42}, SavedFromMsgID: 7}
+	shared := &tg.MessageFwdHeader{FromID: &tg.PeerChannel{ChannelID: 42}, ChannelPost: 9}
+	otherAuto := &tg.MessageFwdHeader{FromID: &tg.PeerChannel{ChannelID: 50}, ChannelPost: 3, SavedFromPeer: &tg.PeerChannel{ChannelID: 50}}
+	for _, tc := range []struct {
+		name    string
+		message *tg.Message
+		origin  string
+		allowed bool
+	}{
+		{"comment with a file", file(1, nil), "", true},
+		{"copied channel post", file(2, auto), "", false},
+		{"copied channel post in a backfill", file(3, auto), "history", false},
+		{"channel post shared by a commenter", file(4, shared), "", true},
+		{"another channel's copied post", file(5, otherAuto), "", true},
+		{"explicit link to the copied post", file(6, auto), "url", true},
+	} {
+		c := ctx
+		if tc.origin != "" {
+			c = engine.WithOrigin(ctx, tc.origin)
+		}
+		if _, allowed, err := a.monitorFilter(c, "one", tc.message, &tg.Updates{}); err != nil || allowed != tc.allowed {
+			t.Errorf("%s: allowed=%t want %t (%v)", tc.name, allowed, tc.allowed, err)
 		}
 	}
 }

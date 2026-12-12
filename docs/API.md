@@ -105,6 +105,8 @@ curl -b jar http://localhost:3000/api/stats
 |---|---|---|---|
 | `GET` | `/api/dialogs` | Admin | Chats the accounts can see. Works without starting the monitor. If one account or folder fails, the chats that did load are returned with `incomplete: true`. |
 | `GET` | `/api/dialogs/{id}/topics` | Admin | Forum topics of a group, `{topics: [...]}`. |
+| `GET` | `/api/dialogs/{id}/comments` | Admin | The discussion group holding a channel's comments, `{comments: {id, name, username?, member}}`; `404 {error: "no_comments"}` when comments are off. |
+| `POST` | `/api/dialogs/{id}/comments/join` | Admin | Joins that discussion group with the first account that can read the channel; same reply. Add it with `PUT /api/groups/{commentsId}` and `commentsOf: "<channel id>"`, which skips the channel's posts copied into the group. |
 | `GET` | `/api/groups` | Guest | Configured chats with download counts and access state. |
 | `PUT` | `/api/groups/{id}` | Admin | Save one chat's settings. |
 | `GET` | `/api/groups/{id}/stats` | Guest | Per-chat statistics. |

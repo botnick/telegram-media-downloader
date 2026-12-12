@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.17.0] — 2026-12-12
+Requested by **[@Eternal998](https://github.com/Eternal998)** in #141. Thank you!
+### Added
+- **Download files from a channel's comments.** A channel's page has a new **Comments…** button. Telegram keeps every comment under every post in the channel's discussion group, and the button finds that group and adds it as a chat named "<channel> · Comments". It uses the channel's file types plus documents, and you can change them on the group's page. If the account is not a member yet, it joins the group after you confirm: new comments only reach members, and a private group can only be read by them.
+  - Live monitoring then downloads files from new comments, and **Backfill** on the comments chat fetches older ones, without opening each post.
+  - The channel's own posts, which Telegram copies into the group, are skipped (`commentsOf`), so the channel's files are not downloaded twice.
+- API: `GET /api/dialogs/{id}/comments`, `POST /api/dialogs/{id}/comments/join`.
+### Changed
+- Service worker cache version `v317000`.
+
 ## [3.16.0] — 2026-12-11
 Requested by **[@sampotter123](https://github.com/sampotter123)** in #139. Thank you!
 ### Added

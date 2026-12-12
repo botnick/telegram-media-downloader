@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -25,6 +26,25 @@ type dialogAppAccount struct {
 	topics           []telegram.ForumTopic
 	firstTopicError  error
 	topicCalls       atomic.Int64
+	comments         map[string]telegram.CommentsChat
+	joined           []string
+}
+
+func (a *dialogAppAccount) CommentsChat(_ context.Context, id string) (telegram.CommentsChat, error) {
+	chat, ok := a.comments[id]
+	if !ok {
+		return chat, telegram.ErrNoComments
+	}
+	return chat, nil
+}
+
+func (a *dialogAppAccount) JoinComments(ctx context.Context, id string) (telegram.CommentsChat, error) {
+	chat, err := a.CommentsChat(ctx, id)
+	if err == nil && !chat.Member {
+		a.joined = append(a.joined, id)
+		chat.Member = true
+	}
+	return chat, err
 }
 
 func (a *dialogAppAccount) Dialogs(_ context.Context, _ int, archived bool) ([]telegram.Dialog, error) {
@@ -399,5 +419,56 @@ func TestDialogsHTTPUsesCompleteEvidenceBeyond500Chats(t *testing.T) {
 	}
 	if w.Code != 200 || len(body.Dialogs) != 501 {
 		t.Fatalf("truncated evidence: code=%d dialogs=%d", w.Code, len(body.Dialogs))
+	}
+}
+
+func TestDialogCommentsFindsAndJoinsTheDiscussionGroup(t *testing.T) {
+	var account *dialogAppAccount
+	factory := func(_ engine.AccountConfig, _ *telegram.UpdateState, handler func(context.Context, tg.UpdatesClass) error, _ func(int64)) (engine.Account, error) {
+		account = &dialogAppAccount{
+			fixtureAccount: fixtureAccount{handle: handler},
+			comments:       map[string]telegram.CommentsChat{"-1000000000042": {ID: "-1000000000043", Name: "News chat"}},
+		}
+		return account, nil
+	}
+	a, err := newConfiguredTestApp(context.Background(), Config{DataDir: t.TempDir(), AccountFactory: factory})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	configureMonitor(t, a)
+	get := func(path, role string) *httptest.ResponseRecorder {
+		token, err := a.sessions.Create(context.Background(), role)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(&http.Cookie{Name: a.sessions.CookieName(), Value: token})
+		rec := httptest.NewRecorder()
+		a.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	rec := get("/api/dialogs/-1000000000042/comments", "admin")
+	var body struct {
+		Comments telegram.CommentsChat `json:"comments"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); rec.Code != http.StatusOK || err != nil || body.Comments.ID != "-1000000000043" || body.Comments.Member {
+		t.Fatalf("lookup=%d %s", rec.Code, rec.Body.String())
+	}
+	if len(account.joined) != 0 {
+		t.Fatal("a lookup joined the group")
+	}
+	if rec := get("/api/dialogs/-1000000000099/comments", "admin"); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "no_comments") {
+		t.Fatalf("no comments=%d %s", rec.Code, rec.Body.String())
+	}
+	if rec := get("/api/dialogs/-1000000000042/comments", "guest"); rec.Code != http.StatusForbidden {
+		t.Fatalf("guest lookup=%d", rec.Code)
+	}
+	rec = adminPost(t, a, "/api/dialogs/-1000000000042/comments/join", "{}")
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); rec.Code != http.StatusOK || err != nil || !body.Comments.Member {
+		t.Fatalf("join=%d %s", rec.Code, rec.Body.String())
+	}
+	if len(account.joined) != 1 {
+		t.Fatalf("joined %v", account.joined)
 	}
 }

@@ -19,6 +19,8 @@ import (
 func registerDialogRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("GET /api/dialogs", a.requireSession(http.HandlerFunc(a.handleDialogs)))
 	mux.Handle("GET /api/dialogs/{id}/topics", a.requireSession(http.HandlerFunc(a.handleDialogTopics)))
+	mux.Handle("GET /api/dialogs/{id}/comments", a.requireSession(http.HandlerFunc(a.handleDialogComments)))
+	mux.Handle("POST /api/dialogs/{id}/comments/join", a.requireAdmin(http.HandlerFunc(a.handleDialogComments)))
 }
 
 func (a *App) handleDialogTopics(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +61,55 @@ func (a *App) handleDialogTopics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"topics": topics})
+}
+
+// handleDialogComments finds the discussion group holding a channel's
+// comments (#141). POST …/comments/join also joins it.
+func (a *App) handleDialogComments(w http.ResponseWriter, r *http.Request) {
+	user, _ := auth.SessionFromContext(r.Context())
+	if user.Role != "admin" {
+		writeJSONError(w, http.StatusForbidden, "Only admins can look up comments")
+		return
+	}
+	join := r.Method == http.MethodPost
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	a.monitorOp.Lock()
+	err := a.startTelegramEngine(ctx, false)
+	var session *engine.DialogSession
+	if err == nil {
+		session, err = a.monitor.OpenDialogs(ctx)
+	}
+	a.monitorOp.Unlock()
+	if err != nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "Telegram account is not connected")
+		return
+	}
+	defer session.Close()
+	id := r.PathValue("id")
+	chat, err := session.CommentsChat(ctx, id, join)
+	if err != nil && !errors.Is(err, telegram.ErrNoComments) {
+		// A channel missing from the access-hash cache resolves after a
+		// full dialog read, as for forum topics.
+		if _, listErr := session.List(-1); listErr == nil {
+			chat, err = session.CommentsChat(ctx, id, join)
+		}
+	}
+	switch {
+	case errors.Is(err, telegram.ErrNoComments):
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no_comments", "message": "This chat has no comments."})
+	case err != nil:
+		if a.output != nil {
+			fmt.Fprintf(a.output, "Telegram comments unavailable: %v\n", err)
+		}
+		message := "Could not read the comments group. Check connected account access and server logs."
+		if join {
+			message = "Could not join the comments group. Check connected account access and server logs."
+		}
+		writeJSONError(w, http.StatusBadGateway, message)
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"comments": chat})
+	}
 }
 
 // setDialogsServerTiming reports the complete dialog acquisition duration,

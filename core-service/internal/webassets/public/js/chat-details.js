@@ -927,6 +927,7 @@ function render() {
                 <button type="button" id="group-backfill-btn" class="tg-btn cd-action" ${blocked ? `disabled title="${escapeHtml(i18nT('access.backfill_off', "This chat can't be reached"))}"` : ''}>
                     <i class="ri-history-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('chat.backfill', 'Backfill…'))}</span>
                 </button>
+                ${(d?.type || g?.type) === 'channel' ? commentsButtonHtml() : ''}
             </div>
         </section>
 
@@ -1311,6 +1312,10 @@ async function loadDialogMeta(token) {
     const meta = document.querySelector('#page-chat [data-cd-meta]');
     if (meta) meta.textContent = heroMeta();
     const d = findDialog(cur.id);
+    const actions = document.querySelector('#page-chat .cd-hero .cd-actions');
+    if (d?.type === 'channel' && actions && !actions.querySelector('[data-cd-comments]')) {
+        actions.insertAdjacentHTML('beforeend', commentsButtonHtml());
+    }
     // A chat that's only in the dialogs list (not configured, nothing
     // downloaded): its real name arrives with them.
     if (d?.name && (!cur.name || /^Unknown/.test(cur.name))) {
@@ -1570,6 +1575,69 @@ async function openBackfill() {
         .catch((e) => console.error('backfill sheet', e));
 }
 
+function commentsButtonHtml() {
+    return `<button type="button" class="tg-btn-secondary cd-action" data-cd-comments>
+                    <i class="ri-chat-3-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('chat.comments.button', 'Comments…'))}</span>
+                </button>`;
+}
+
+// Comments (#141): every comment under a channel's posts is a message in
+// the channel's discussion group. Adding that group as a chat lets the
+// monitor and backfills download the files posted in comments.
+async function openComments(btn) {
+    const id = cur.id;
+    const channelName = cur.name;
+    const fail = (err) => showToast(err?.message || i18nT('chat.comments.failed', 'Could not read the comments group.'), 'error');
+    btn.disabled = true;
+    let chat;
+    try {
+        chat = (await api.get(`/api/dialogs/${encodeURIComponent(id)}/comments`, { timeoutMs: 130_000 }))?.comments;
+    } catch (err) {
+        if (err?.status === 404) showToast(i18nT('chat.comments.none', 'This channel has comments turned off.'), 'info');
+        else fail(err);
+        return;
+    } finally {
+        btn.disabled = false;
+    }
+    if (!chat?.id) return;
+    if (findConfigGroup(chat.id)) {
+        navigate(`#/groups/${encodeURIComponent(chat.id)}`);
+        return;
+    }
+    const message = [
+        i18nTf('chat.comments.explain', { name: chat.name }, `Comments on this channel are kept in its discussion group “{name}”. Add that group as a chat to download the files posted in comments: this channel's file types plus documents, which you can change on its page.`),
+        chat.member
+            ? i18nT('chat.comments.member', 'Then use Backfill on it for older comments.')
+            : i18nT('chat.comments.join', 'Your account will join the group: new comments only reach members, and a private group can only be read by them. Then use Backfill on it for older comments.'),
+    ].join('\n\n');
+    const ok = await confirmSheet({
+        title: i18nT('chat.comments.title', 'Download comments'),
+        message,
+        confirmLabel: chat.member ? i18nT('chat.comments.add', 'Add comments group') : i18nT('chat.comments.join_add', 'Join and add'),
+    });
+    if (!ok || !cur || cur.id !== id) return;
+    btn.disabled = true;
+    try {
+        if (!chat.member) {
+            chat = (await api.post(`/api/dialogs/${encodeURIComponent(id)}/comments/join`, {}, { timeoutMs: 130_000 }))?.comments || chat;
+        }
+        await saveChatConfig(chat.id, {
+            name: i18nTf('chat.comments.name', { name: channelName }, '{name} · Comments'),
+            enabled: true,
+            // Skips the channel's own posts, which Telegram copies into the group.
+            commentsOf: id,
+            // Files posted in comments are often documents (#141).
+            filters: { ...filtersNow(), files: true },
+        });
+        showToast(i18nT('chat.comments.added', 'Comments group added.'), 'success');
+        navigate(`#/groups/${encodeURIComponent(chat.id)}`);
+    } catch (err) {
+        fail(err);
+    } finally {
+        btn.disabled = false;
+    }
+}
+
 async function deleteFiles() {
     const ok = await confirmSheet({
         title: i18nT('group.data.delete_files', 'Delete files only'),
@@ -1772,6 +1840,8 @@ function onClick(e) {
     if (t.closest('[data-cd-messages]')) return void navigate(`#/messages/${encodeURIComponent(cur.id)}`);
     if (t.closest('[data-cd-import]')) return void navigate(`#/import/${encodeURIComponent(cur.id)}`);
     if (t.closest('#group-backfill-btn')) return void openBackfill();
+    const commentsBtn = t.closest('[data-cd-comments]');
+    if (commentsBtn) return void openComments(commentsBtn);
     if (t.closest('[data-cd-save]')) {
         queueSave({ autoForward: { routes: collectForwardRoutes() } }, 0);
         return void flush();

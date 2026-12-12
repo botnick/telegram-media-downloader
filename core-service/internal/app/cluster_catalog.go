@@ -88,7 +88,7 @@ func (a *App) handlePeerSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := "groups"
-	fields := []string{"id", "name", "enabled", "type", "username", "monitorAccount", "forwardAccount", "ownerPeerId", "backupPeerId", "rescueMode", "rescueRetentionHours", "ttl", "tags", "filters", "autoForward", "trackUsers", "topics", "suspended"}
+	fields := []string{"id", "name", "enabled", "type", "username", "monitorAccount", "forwardAccount", "ownerPeerId", "backupPeerId", "rescueMode", "rescueRetentionHours", "ttl", "tags", "filters", "autoForward", "trackUsers", "topics", "suspended", "commentsOf"}
 	if strings.Contains(r.URL.Path, "/accounts/") {
 		key = "accounts"
 		fields = []string{"id", "label", "phone", "disabled"}
