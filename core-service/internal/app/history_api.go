@@ -20,6 +20,10 @@ import (
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
+// historyModeFirst walks a chat from its first message to its newest, so files
+// reach the queue (and a forward destination) in the order they were posted.
+const historyModeFirst = "from-first"
+
 type historyJob struct {
 	ID          string  `json:"id"`
 	State       string  `json:"state"`
@@ -197,11 +201,16 @@ func (a *App) handleHistoryStart(w http.ResponseWriter, r *http.Request) {
 		limit = max(1, min(50000, limit))
 	}
 	mode := body.Mode
-	if mode != "catch-up" && mode != "rescan" {
+	if mode != "catch-up" && mode != "rescan" && mode != historyModeFirst {
 		mode = "pull-older"
 	}
+	if mode == historyModeFirst && (offsetDate > 0 || minDate > 0) {
+		writeJSONError(w, 400, "starting from the first message cannot be combined with a date window")
+		return
+	}
+	// With from-first, offsetId means "start after this message".
 	offset := max(0, int(number(body.OffsetID, 0)))
-	if offset > 0 {
+	if offset > 0 && mode != historyModeFirst {
 		mode = "rescan"
 	}
 	buf := make([]byte, 6)

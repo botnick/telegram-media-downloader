@@ -147,6 +147,9 @@ export function openBackfillSheet(groupId, opts = {}) {
     // Optional date window (YYYY-MM-DD, local days, both inclusive).
     let fromDate = '';
     let toDate = '';
+    // 'newest' walks back from the latest message; 'oldest' starts at the
+    // chat's first message and moves forward (mode "from-first").
+    let order = 'newest';
     let jobId = null;
     let job = null; // { processed, downloaded, limit, state, error, startedAt }
     let timer = null;
@@ -173,10 +176,12 @@ export function openBackfillSheet(groupId, opts = {}) {
         return limit;
     };
 
-    const targetLabel = (lim) =>
+    const targetLabel = (lim, ord) =>
         lim === null || lim === 0
             ? i18nT('backfill.sheet.target_all', 'All history')
-            : i18nTf('backfill.preset.last_n', { n: formatLimit(lim) }, `Last ${formatLimit(lim)}`);
+            : ord === 'oldest'
+              ? i18nTf('backfill.preset.first_n', { n: formatLimit(lim) }, `First ${formatLimit(lim)}`)
+              : i18nTf('backfill.preset.last_n', { n: formatLimit(lim) }, `Last ${formatLimit(lim)}`);
 
     function renderForm(message) {
         const lim = effective();
@@ -188,13 +193,29 @@ export function openBackfillSheet(groupId, opts = {}) {
                     <div class="bf-help">${escapeHtml(i18nT('backfill.sheet.help', 'Download photos, videos and files from messages sent before monitoring started. They go through the download queue.'))}</div>
                 </div>
             </div>
+            <div class="bf-label" id="bf-order-label">${escapeHtml(i18nT('backfill.sheet.order', 'Start from'))}</div>
+            <div class="gf-seg" role="radiogroup" aria-labelledby="bf-order-label">
+                <button type="button" role="radio" class="gf-seg-btn bf-order" data-bf-order="newest"
+                    aria-checked="${order === 'newest' ? 'true' : 'false'}"><span>${escapeHtml(i18nT('backfill.order.newest', 'Latest message'))}</span></button>
+                <button type="button" role="radio" class="gf-seg-btn bf-order" data-bf-order="oldest"
+                    aria-checked="${order === 'oldest' ? 'true' : 'false'}"><span>${escapeHtml(i18nT('backfill.order.oldest', 'First message'))}</span></button>
+            </div>
+            ${
+                order === 'oldest'
+                    ? `<p class="bf-help">${escapeHtml(i18nT('backfill.order.oldest_help', 'Starts at the very first message of the chat and moves forward, so files are queued in the order they were posted.'))}</p>`
+                    : ''
+            }
             <div class="bf-label" id="bf-limit-label">${escapeHtml(i18nT('backfill.sheet.how_far', 'How far back?'))}</div>
             <div class="gf-seg" role="radiogroup" aria-labelledby="bf-limit-label">
                 ${SHEET_PRESETS.map(
                     (
                         p,
                     ) => `<button type="button" role="radio" class="gf-seg-btn bf-preset" data-bf-limit="${p.value}"
-                        aria-checked="${!custom.trim() && p.value === limit ? 'true' : 'false'}"><span>${escapeHtml(i18nT(p.key, p.fallback))}</span></button>`,
+                        aria-checked="${!custom.trim() && p.value === limit ? 'true' : 'false'}"><span>${escapeHtml(
+                            order === 'oldest' && p.value > 0
+                                ? i18nTf('backfill.preset.first_n', { n: formatLimit(p.value) }, `First ${formatLimit(p.value)}`)
+                                : i18nT(p.key, p.fallback),
+                        )}</span></button>`,
                 ).join('')}
             </div>
             <label class="bf-custom">
@@ -203,7 +224,10 @@ export function openBackfillSheet(groupId, opts = {}) {
                     data-bf-custom value="${escapeHtml(custom)}"
                     placeholder="${escapeHtml(i18nT('backfill.sheet.custom_placeholder', 'Or type a number of messages (1–50,000)'))}">
             </label>
-            <div class="bf-label" id="bf-dates-label">${escapeHtml(i18nT('backfill.sheet.dates', 'Sent between (optional)'))}</div>
+            ${
+                order === 'oldest'
+                    ? ''
+                    : `<div class="bf-label" id="bf-dates-label">${escapeHtml(i18nT('backfill.sheet.dates', 'Sent between (optional)'))}</div>
             <div class="grid grid-cols-2 gap-2" role="group" aria-labelledby="bf-dates-label">
                 <label>
                     <span class="bf-help">${escapeHtml(i18nT('backfill.sheet.date_from', 'From'))}</span>
@@ -213,7 +237,8 @@ export function openBackfillSheet(groupId, opts = {}) {
                     <span class="bf-help">${escapeHtml(i18nT('backfill.sheet.date_to', 'To'))}</span>
                     <input type="date" class="tg-input bf-custom-input w-full" data-bf-to value="${escapeHtml(toDate)}">
                 </label>
-            </div>
+            </div>`
+            }
             <p class="bf-warn ${lim === 0 ? '' : 'hidden'}" data-bf-warn>
                 <i class="ri-error-warning-line" aria-hidden="true"></i>
                 <span>${escapeHtml(i18nT('backfill.start.warn_all', 'Pulling all history may download tens of thousands of files and take hours.'))}</span>
@@ -282,7 +307,7 @@ export function openBackfillSheet(groupId, opts = {}) {
                 <i class="${icon}" aria-hidden="true"></i>
                 <div class="min-w-0">
                     <div class="bf-status-title">${escapeHtml(title)}</div>
-                    <div class="bf-help">${escapeHtml(groupName)} · ${escapeHtml(targetLabel(j.limit))}</div>
+                    <div class="bf-help">${escapeHtml(groupName)} · ${escapeHtml(targetLabel(j.limit, j.order))}</div>
                 </div>
             </div>
             <div class="bf-bar" aria-hidden="true"><div class="bf-bar-fill ${pct === null && st === 'running' ? 'is-indeterminate' : ''}" style="width:${pct === null ? (st === 'running' ? 30 : 100) : pct}%"></div></div>
@@ -342,8 +367,9 @@ export function openBackfillSheet(groupId, opts = {}) {
             return Math.floor(new Date(y, m - 1, d + plusDays).getTime() / 1000);
         };
         const body = { groupId: gid, limit: lim };
-        if (fromDate) body.minDate = dayStart(fromDate);
-        if (toDate) body.offsetDate = dayStart(toDate, 1);
+        if (order === 'oldest') body.mode = 'from-first';
+        if (order !== 'oldest' && fromDate) body.minDate = dayStart(fromDate);
+        if (order !== 'oldest' && toDate) body.offsetDate = dayStart(toDate, 1);
         if (body.minDate && body.offsetDate && body.minDate >= body.offsetDate) {
             renderForm(i18nT('backfill.sheet.dates_invalid', 'The start date must not be after the end date.'));
             return;
@@ -361,6 +387,7 @@ export function openBackfillSheet(groupId, opts = {}) {
                 processed: 0,
                 downloaded: 0,
                 limit: lim === 0 ? null : lim,
+                order,
                 state: 'running',
                 startedAt: Date.now(),
             };
@@ -445,6 +472,13 @@ export function openBackfillSheet(groupId, opts = {}) {
     }
 
     root.addEventListener('click', async (e) => {
+        const orderBtn = e.target.closest('[data-bf-order]');
+        if (orderBtn) {
+            order = orderBtn.dataset.bfOrder === 'oldest' ? 'oldest' : 'newest';
+            renderForm();
+            root.querySelector(`[data-bf-order="${order}"]`)?.focus();
+            return;
+        }
         const preset = e.target.closest('[data-bf-limit]');
         if (preset) {
             limit = parseInt(preset.dataset.bfLimit, 10);

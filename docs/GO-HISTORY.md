@@ -45,6 +45,11 @@ Those requests cannot auto-register a removed group after purge or restart.
   `catch-up` reads descending from newest, above the largest catalog ID.
   `rescan` starts at newest, or below an explicitly supplied offset. Synthetic
   negative catalog IDs do not determine history bounds.
+  `from-first` walks the other way, oldest to newest, so files are queued in
+  the order they were posted. It starts at the chat's first message, or after
+  an explicit `offsetId`, and its cursor rises. Telegram only lists history
+  newest-first, so each page asks for the window just after the cursor with a
+  negative `add_offset`. It cannot be combined with date bounds.
 - Limit defaults to 100 and is bounded to 1–50,000; zero means unlimited.
   Service/deleted placeholders count as processed messages and advance the
   cursor. Short pages continue; wrong peers and nonadvancing cursors fail.
