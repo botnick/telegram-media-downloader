@@ -4,7 +4,7 @@
 // reads only the local archive and the media catalog.
 
 import { api } from './api.js';
-import { escapeHtml, showToast } from './utils.js';
+import { escapeHtml, showToast, formatBytes } from './utils.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { navigate, getActiveRoute } from './router.js';
 import { getThumbUrl } from './media-url.js';
@@ -317,7 +317,6 @@ function render() {
     el.classList.add('cv-page');
     el.innerHTML = `
         <div class="cv-toolbar">
-            <button type="button" class="cv-btn" data-cv-gallery><i class="ri-gallery-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('messages.gallery', 'Gallery'))}</span></button>
             <form class="cv-search" data-cv-search role="search">
                 <i class="ri-search-line" aria-hidden="true"></i>
                 <input type="search" class="tg-input" name="q" value="${escapeHtml(cur.q || '')}" placeholder="${escapeHtml(i18nT('messages.search', 'Search messages'))}" aria-label="${escapeHtml(i18nT('messages.search', 'Search messages'))}">
@@ -526,12 +525,64 @@ async function loadOlder() {
     if (area) area.scrollTop = area.scrollHeight - before;
 }
 
+// Photos / videos step through each other in the viewer, other files
+// (documents, audio) through each other, like Telegram's media viewer.
+const VISUAL_TYPES = new Set(['images', 'videos', 'gifs', 'stickers']);
+
+// The openable files of a list of messages, oldest first, in the viewer's
+// shape. `visual` picks photos / videos or the other files.
+function viewerFiles(messages, groupId, visual) {
+    const out = [];
+    for (const m of messages || []) {
+        for (const f of m.media || []) {
+            if (f.storage === 'missing' || VISUAL_TYPES.has(f.type) !== visual) continue;
+            out.push({ id: f.id, name: f.name, fullPath: f.fullPath, type: f.type, size: f.size, sizeFormatted: f.size ? formatBytes(f.size) : '', modified: m.date ? m.date * 1000 : 0, peer_id: 'self', messageId: m.id, groupId });
+        }
+    }
+    return out;
+}
+
+// Opens the viewer on one file of the conversation with prev / next over
+// the chat's media (#144). Past the loaded page it pages through the
+// archive on its own (same chat, topic and search as the page), so the
+// conversation itself is left exactly as it is.
 async function openMedia(id) {
-    const all = cur.messages.flatMap((m) => m.media || []);
-    const f = all.find((x) => String(x.id) === String(id));
-    if (!f) return;
+    const visual = (() => {
+        for (const m of cur.messages) for (const f of m.media || []) if (String(f.id) === String(id)) return VISUAL_TYPES.has(f.type);
+        return null;
+    })();
+    if (visual == null) return;
+    const files = viewerFiles(cur.messages, cur.groupId, visual);
+    const index = files.findIndex((x) => String(x.id) === String(id));
+    if (index < 0) return;
+    const scope = { groupId: cur.groupId, q: cur.q, topic: cur.topic };
+    const edge = {
+        [-1]: { id: cur.messages[0]?.id || 0, more: !!cur.hasOlder },
+        [1]: { id: cur.messages[cur.messages.length - 1]?.id || 0, more: !!cur.hasNewer },
+    };
+    const onEdge = async (dir) => {
+        const e = edge[dir];
+        // A few pages at most per step: long runs of text-only messages
+        // shouldn't keep the viewer fetching forever.
+        for (let i = 0; i < 5 && e.more && e.id; i++) {
+            const params = new URLSearchParams({ limit: '200', [dir < 0 ? 'before' : 'after']: String(e.id) });
+            if (scope.q) params.set('q', scope.q);
+            if (scope.topic) params.set('topic', String(scope.topic));
+            const r = await api.get(`/api/chats/${encodeURIComponent(scope.groupId)}/messages?${params}`);
+            const msgs = r?.messages || [];
+            if (!msgs.length) {
+                e.more = false;
+                break;
+            }
+            e.id = dir < 0 ? msgs[0].id : msgs[msgs.length - 1].id;
+            e.more = dir < 0 ? !!r.hasOlder : !!r.hasNewer;
+            const got = viewerFiles(msgs, scope.groupId, visual);
+            if (got.length) return got;
+        }
+        return [];
+    };
     const Viewer = await import('./viewer.js');
-    Viewer.openMediaViewerSingle({ id: f.id, name: f.name, fullPath: f.fullPath, type: f.type, size: f.size, peer_id: 'self' });
+    Viewer.openMediaViewerList(files, index, { onEdge });
 }
 
 function notArchived() {
@@ -596,7 +647,6 @@ function wire() {
             cur.dateValue = '';
             return void refresh();
         }
-        if (t.closest('[data-cv-gallery]')) return void navigate(`#/viewer/${encodeURIComponent(cur.groupId)}`);
         if (t.closest('[data-cv-settings]')) return void navigate(`#/groups/${encodeURIComponent(cur.groupId)}`);
         if (t.closest('[data-cv-clear]')) {
             cur.q = '';

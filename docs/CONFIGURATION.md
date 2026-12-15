@@ -174,6 +174,34 @@ oldest message in the library, so after an import use the full one.
 One import runs at a time. The scan result is kept in memory until *New
 scan* or a restart.
 
+### Message links
+
+*Re-index from disk* adds files it finds on disk to the library. When a
+file's name has no message number (`…_<message id>.<ext>`), its message is
+unknown and the entry gets a placeholder. Such a file has no *Show in
+conversation*, and a backfill does not recognise it, so it would download
+the file again.
+
+**Tools → Recovery → Message links** repairs those entries:
+
+1. Pick one chat, or all chats with unlinked files, and **Scan**. The chat
+   history is read (metadata only, nothing is downloaded) and each file is
+   matched like an import: a message number in the name, the same name and
+   size, a similar name and the same size, or only the same size (always
+   reviewed by you).
+2. The result lists files that were **matched**, files **to review** (pick
+   the message), **copies** of a file already in the library (its message
+   already has an entry; left as they are), files **not found on Telegram**
+   (deleted, no longer accessible, or from elsewhere) and chats whose history
+   could not be read.
+3. **Link** writes the message ID, Telegram media ID, size and forum topic
+   into the catalog. Files, folders, download history and archive locations
+   are not touched. The same scan also fills in Telegram details that older
+   entries with a known message lack, so backfills recognise them.
+
+Run it before a backfill of a chat that was reindexed. Ordinary backfills
+and rescans do not repair these entries themselves.
+
 ## Advanced settings
 
 These keys are stored in the same configuration. The `advanced.*` ones are

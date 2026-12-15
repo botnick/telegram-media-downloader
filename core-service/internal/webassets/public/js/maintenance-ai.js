@@ -1876,6 +1876,15 @@ function _personPhotoToViewerFile(tile) {
             size: Number(meta.file_size) || 0,
             sizeFormatted: '',
             modified: null,
+            // Lets the viewer offer "Show in conversation" here as well.
+            groupId: meta.group_id || '',
+            messageId: meta.message_id > 0 && fileType !== 'stories' ? meta.message_id : undefined,
+            messageLink:
+                fileType === 'stories' || !meta.group_id
+                    ? undefined
+                    : meta.message_id > 0
+                      ? 'linked'
+                      : 'unlinked',
         };
     } catch {
         return null;
@@ -1894,6 +1903,8 @@ function _photoTile(row) {
             file_type: row.file_type || '',
             file_path: String(row.file_path || '').replace(/\\/g, '/'),
             file_size: Number(row.file_size) || 0,
+            group_id: row.group_id || '',
+            message_id: Number(row.message_id) || 0,
         }),
     );
 

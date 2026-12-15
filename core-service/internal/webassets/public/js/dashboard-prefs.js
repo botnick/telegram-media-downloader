@@ -191,14 +191,24 @@ export function rememberRoute(route) {
 }
 
 /**
+ * True when the chat can be read as a conversation: an admin, and a chat
+ * of this install whose messages are saved (archiveMessages). The header's
+ * Media / Conversation switch offers Conversation only then (#144).
+ */
+export function chatHasConversation(groupId) {
+    if (!_isAdmin()) return false;
+    const g = (state.groups || []).find((cg) => String(cg.id) === String(groupId) && !cg.peerId);
+    return !!g && g.archiveMessages === true;
+}
+
+/**
  * Where a click on a chat (sidebar row) goes: 'conversation' only for an
  * admin, for a chat whose messages are saved, when its own setting or the
  * global one asks for it. Everything else opens the media gallery.
  */
 export function chatOpenView(groupId) {
-    if (!_isAdmin()) return 'media';
+    if (!chatHasConversation(groupId)) return 'media';
     const g = (state.groups || []).find((cg) => String(cg.id) === String(groupId) && !cg.peerId);
-    if (!g || g.archiveMessages !== true) return 'media';
     const own = g.defaultView;
     const view = own === 'media' || own === 'conversation' ? own : getChatView();
     return view === 'conversation' ? 'conversation' : 'media';

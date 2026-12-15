@@ -387,7 +387,8 @@ computer awake (3.14.0), the diagnosis of the frozen Queue page fixed in
 3.14.1, download order, priorities and queue filters (3.15.0), and the Windows
 notification-area icon and startup settings file (3.16.0), the Windows
 data-folder fix (3.18.0) and the dashboard start page, chat folders, new-chat
-defaults and conversation navigation (3.19.0). Thanks to
+defaults and conversation navigation (3.19.0), and consistent chat headers,
+media navigation from conversations and message links (3.20.0). Thanks to
 [@Eternal998](https://github.com/Eternal998) for downloading from channel comments (3.17.0), and to [@M2MTek](https://github.com/M2MTek)
 for automatic backfill retries (3.18.0).
 

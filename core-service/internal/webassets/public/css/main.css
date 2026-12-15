@@ -6349,7 +6349,7 @@ body {
 @media (min-width: 768px) {
     .gallery-search-row {
         order: 0;
-        flex: 0 1 380px;
+        flex: 0 1 480px;
         margin-left: auto;
         padding: 6px 8px 6px 12px;
     }
@@ -6632,6 +6632,126 @@ body {
    body.in-chat while a chat's gallery is open. */
 body:not(.in-chat) [data-chat-only] {
     display: none !important;
+}
+
+/* Media / Conversation switch — the same chat in its two views (#144).
+   sm+: a segmented control in the header; phones: ⋮ menu rows. `is-off`
+   = the chat has no saved messages, or the row is the open view. */
+.chat-view-switch {
+    display: none;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    margin: 0 4px;
+    border-radius: 999px;
+    background: var(--tg-panel);
+    flex: 0 0 auto;
+}
+@media (min-width: 640px) {
+    .chat-view-switch {
+        display: inline-flex;
+    }
+}
+.chat-view-switch.is-off,
+#header-overflow-menu .is-off {
+    display: none !important;
+}
+.chat-view-switch button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 40px;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 999px;
+    color: var(--tg-textSecondary);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.chat-view-switch button i {
+    font-size: 18px;
+}
+.chat-view-switch button:hover {
+    background: var(--tg-hover);
+    color: var(--tg-text);
+}
+.chat-view-switch button[aria-pressed="true"] {
+    background: rgba(42, 171, 238, 0.16);
+    color: var(--tg-blue);
+}
+.chat-view-switch button:focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: -2px;
+}
+/* Narrow headers: icons only (the name is in title / aria). */
+@media (max-width: 1279.98px) {
+    .chat-view-switch {
+        margin: 0 2px;
+    }
+    .chat-view-switch button {
+        padding: 0;
+    }
+    .chat-view-switch button span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+}
+
+/* Layout picker (Grid / Compact / List) in the media toolbar (#144).
+   Phones: a button opening a menu; sm+: the three choices in a row. */
+.gallery-layout-control {
+    position: relative;
+    flex: 0 0 auto;
+}
+@media (min-width: 640px) {
+    .gallery-layout-control #view-mode-btn {
+        display: none;
+    }
+    .gallery-layout-control .view-mode-menu {
+        position: static;
+        display: flex;
+        gap: 2px;
+        min-width: 0;
+        max-width: none;
+        padding: 2px;
+        border: 0;
+        border-radius: 10px;
+        box-shadow: none;
+        background: var(--tg-panel);
+    }
+    html.theme-light .gallery-layout-control .view-mode-menu {
+        box-shadow: none;
+        background: var(--tg-panel);
+    }
+    .gallery-layout-control .view-mode-menu button {
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        justify-content: center;
+        border-radius: 8px;
+        color: var(--tg-textSecondary);
+    }
+    .gallery-layout-control .view-mode-menu button[data-active="1"] {
+        background: rgba(42, 171, 238, 0.16);
+        color: var(--tg-blue);
+    }
+    .gallery-layout-control .view-mode-menu button .vm-check {
+        display: none;
+    }
+    .gallery-layout-control .view-mode-menu button .vm-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
 }
 
 /* ── One-step backfill sheet (js/backfill.js → openBackfillSheet) ── */
@@ -10127,4 +10247,118 @@ html.theme-light .cv-name {
 }
 #queue-filter-toggle {
     min-height: 44px;
+}
+
+/* Gallery tile action menu (#144): the ⋮ button on each tile and the
+   menu it (or a right-click) opens. Styled like the header menus. */
+.media-item .tile-more {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    font-size: 16px;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+    z-index: 4;
+}
+.media-item:hover .tile-more,
+.media-item:focus-within .tile-more,
+.media-item .tile-more[aria-expanded="true"] {
+    opacity: 1;
+}
+.media-item .tile-more:hover {
+    background: rgba(0, 0, 0, 0.75);
+}
+.media-item:has(.badge-rescued, .badge-pending, .badge-archived) .tile-more {
+    top: 30px;
+}
+.media-grid.in-select-mode .media-item .tile-more,
+.media-grid.view-list .media-item .tile-more {
+    display: none;
+}
+@media (hover: none) {
+    .media-item .tile-more {
+        opacity: 0.85;
+        width: 26px;
+        height: 26px;
+        top: 4px;
+        right: 4px;
+        background: rgba(0, 0, 0, 0.4);
+    }
+    /* List mode on touch: the row's action column (desktop eye / search
+       buttons are hidden there) holds the ⋮ instead. */
+    .media-grid.view-list:not(.in-select-mode) .media-item .tile-more {
+        display: flex;
+        position: static;
+        grid-area: actions;
+        align-self: center;
+        background: transparent;
+        color: var(--tg-textSecondary, #8b9baa);
+    }
+}
+.tile-menu {
+    position: fixed;
+    z-index: 1000;
+    min-width: 200px;
+    max-width: min(280px, calc(100vw - 16px));
+    background: var(--tg-panel, #17212b);
+    border: 1px solid var(--tg-border, rgba(255, 255, 255, 0.08));
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    padding: 4px;
+}
+.tile-menu [role="menuitem"] {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 36px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    text-align: left;
+    color: var(--tg-text, #e2e8f0);
+    font-size: 13px;
+    transition: background 0.1s ease;
+}
+.tile-menu [role="menuitem"] i {
+    font-size: 18px;
+    color: var(--tg-textSecondary, #8b9baa);
+}
+.tile-menu-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.tile-menu-text small {
+    font-size: 11px;
+    color: var(--tg-textSecondary, #8b9baa);
+}
+.tile-menu [role="menuitem"]:not([aria-disabled]):hover,
+.tile-menu [role="menuitem"]:focus-visible {
+    background: rgba(255, 255, 255, 0.06);
+    outline: none;
+}
+.tile-menu [role="menuitem"][aria-disabled] {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+html.theme-light .tile-menu {
+    background: #ffffff;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+html.theme-light .tile-menu [role="menuitem"]:not([aria-disabled]):hover,
+html.theme-light .tile-menu [role="menuitem"]:focus-visible {
+    background: rgba(0, 0, 0, 0.04);
+}
+@media (hover: none) {
+    .tile-menu [role="menuitem"] {
+        min-height: 44px;
+    }
 }

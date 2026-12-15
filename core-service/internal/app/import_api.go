@@ -313,7 +313,9 @@ func (a *App) runImportScan(ctx context.Context, accountID string) {
 		return
 	}
 	a.importUpdate(func(j *importJob) { j.files, j.FilesFound, j.Stage = files, len(files), "history" }, true)
-	media, name, err := a.importHistory(ctx, accountID, groupID)
+	media, name, err := a.importHistory(ctx, accountID, groupID, func(scanned, found int) {
+		a.importUpdate(func(j *importJob) { j.MessagesScanned, j.MediaFound = scanned, found }, false)
+	})
 	if err != nil {
 		a.importFail(err)
 		return
@@ -379,7 +381,7 @@ func (a *App) importWalk(ctx context.Context, folder string) ([]importFile, erro
 }
 
 // importHistory reads the whole history of the chat, metadata only.
-func (a *App) importHistory(ctx context.Context, accountID, groupID string) ([]importMedia, string, error) {
+func (a *App) importHistory(ctx context.Context, accountID, groupID string, progress func(scanned, found int)) ([]importMedia, string, error) {
 	a.monitorOp.Lock()
 	err := a.startTelegramEngine(ctx, false)
 	var session *engine.MessageSession
@@ -439,7 +441,7 @@ func (a *App) importHistory(ctx context.Context, accountID, groupID string) ([]i
 				TopicID: telegram.MessageTopicID(message),
 			})
 		}
-		a.importUpdate(func(j *importJob) { j.MessagesScanned, j.MediaFound = scanned, len(media) }, false)
+		progress(scanned, len(media))
 		if page.Done || lowest <= 1 || (offset != 0 && lowest >= offset) {
 			break
 		}

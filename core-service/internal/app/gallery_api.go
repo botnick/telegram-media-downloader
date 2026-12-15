@@ -227,9 +227,16 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 			"rescuedAt": nullableInt(rescued), "pinned": pinned == 1, "peer_id": peerID.String,
 			"peer_name": nullableString(peerName), "duration": nullableFloat(duration),
 		}
-		if messageID.Valid && messageID.Int64 > 0 && peerID.String == "self" && kind.String != "stories" {
-			// Lets the viewer open the archived message this file came from.
-			item["messageId"] = messageID.Int64
+		if peerID.String == "self" && kind.String != "stories" {
+			if messageID.Valid && messageID.Int64 > 0 {
+				// Lets the viewer open the archived message this file came from.
+				item["messageId"] = messageID.Int64
+				item["messageLink"] = "linked"
+			} else {
+				// Reindexed files whose name has no message number get a
+				// placeholder id; Recovery → Relink finds the real one.
+				item["messageLink"] = "unlinked"
+			}
 		}
 		if !filePath.Valid && peerID.String == "self" {
 			a.describeArchived(tx, r.Context(), id, item, archiveOnline)

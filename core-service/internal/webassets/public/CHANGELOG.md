@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.20.0] — 2026-12-15
+Requested by **[@sampotter123](https://github.com/sampotter123)** in #144. Thank you!
+### Added
+- **Media from a conversation can be stepped through.** A photo or video opened in a chat's conversation now has previous / next like the gallery, in message order. Past the loaded page it reads more of the archive by itself, keeping the conversation's topic and search; documents and audio step through each other. Closing the viewer leaves the conversation where it was.
+- **Menu on gallery files:** right-click on a computer, or the ⋮ button on a tile on a touch screen (long-press still selects). It offers Open, **Show in conversation**, Pin / Unpin, Download original and Share link. It works with the keyboard too (Shift+F10 or the menu key; arrows, Escape).
+- **Tools → Recovery → Message links** finds the Telegram message of files that lost it, such as files added by *Re-index from disk* whose name has no message number. It reads the chat history (nothing is downloaded), matches the files like an import does, and lists files that were matched, files to review, copies of a file already in the library, files not found on Telegram, and chats whose history could not be read. **Link** writes only catalog fields (message, Telegram media ID, topic); files, folders, history and archive locations stay as they are. The same scan fills in Telegram details older entries lack, so backfills recognise them. One chat or every chat with unlinked files.
+- API: `/api/maintenance/relink` (scan, apply, cancel, clear; `relink_progress` event). Gallery items carry `messageLink` (`linked` or `unlinked`).
+### Changed
+- **The chat header is the same in Media and Conversation view.** The chat name, settings and **Backfill** stay in both, and a **Media | Conversation** switch replaces the old *Read saved messages* and *Gallery* buttons (Conversation is offered only for chats that save messages). On phones they are in the header menu.
+- **Grid / Compact / List** moved from the header into the media toolbar, next to Filter.
+- The sidebar highlights the open chat in both views and on its settings page, and no chat on All media, Settings, Queue and other pages.
+- *Show in conversation* in the viewer is shown disabled with the reason when a file is not linked to a message, instead of missing. Photos opened from **People** now offer it too.
+- Service worker cache version `v320000`.
+
 ## [3.19.0] — 2026-12-15
 Requested by **[@sampotter123](https://github.com/sampotter123)** in #143. Thank you!
 ### Added

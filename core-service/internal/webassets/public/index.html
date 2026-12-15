@@ -396,8 +396,10 @@
                         <i class="ri-checkbox-multiple-line text-xl text-tg-textSecondary" aria-hidden="true"></i>
                     </button>
 
-                    <!-- Backfill this chat — only while a chat's gallery is open
-                         (body.in-chat). Phones: in the ⋮ menu below. -->
+                    <!-- Chat controls — settings, Media / Conversation switch,
+                         backfill (the first two added by app.js). Shown while
+                         a chat is open in either view (body.in-chat, #144).
+                         Phones: in the ⋮ menu below. -->
                     <button id="backfill-chat-btn" type="button" data-admin-only data-chat-only
                         class="hidden sm:flex w-10 h-10 min-w-[44px] min-h-[44px] rounded-full hover:bg-tg-hover items-center justify-center"
                         data-i18n-aria-label="backfill.sheet.header_btn" aria-label="Backfill older messages of this chat"
@@ -420,31 +422,6 @@
                         data-i18n-title="header.stories" title="Download Telegram Stories">
                         <i class="ri-camera-line text-xl text-tg-textSecondary" aria-hidden="true"></i>
                     </button>
-                    <div id="header-view-mode-control" class="relative hidden sm:block">
-                        <button id="view-mode-btn" type="button"
-                            class="w-10 h-10 min-w-[44px] min-h-[44px] rounded-full hover:bg-tg-hover flex items-center justify-center"
-                            aria-haspopup="menu" aria-expanded="false"
-                            data-i18n-aria-label="header.view_mode" aria-label="Change view mode">
-                            <i class="ri-layout-grid-line text-xl text-tg-textSecondary" aria-hidden="true"></i>
-                        </button>
-                        <div id="view-mode-menu" class="view-mode-menu" role="menu">
-                            <button type="button" data-vm="grid" role="menuitemradio">
-                                <i class="ri-layout-grid-line"></i>
-                                <span class="vm-label" data-i18n="header.view_mode.grid">Grid</span>
-                                <i class="ri-check-line vm-check"></i>
-                            </button>
-                            <button type="button" data-vm="compact" role="menuitemradio">
-                                <i class="ri-grid-line"></i>
-                                <span class="vm-label" data-i18n="header.view_mode.compact">Compact</span>
-                                <i class="ri-check-line vm-check"></i>
-                            </button>
-                            <button type="button" data-vm="list" role="menuitemradio">
-                                <i class="ri-list-check-2"></i>
-                                <span class="vm-label" data-i18n="header.view_mode.list">List</span>
-                                <i class="ri-check-line vm-check"></i>
-                            </button>
-                        </div>
-                    </div>
                     <div class="hidden sm:flex items-center gap-1" role="group" data-i18n-aria-label="header.monitor_actions" aria-label="Engine controls">
                         <button id="monitor-start-btn" type="button" class="hidden w-10 h-10 min-w-[44px] min-h-[44px] rounded-full hover:bg-tg-hover items-center justify-center text-tg-green focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tg-green" data-monitor-action="start" data-admin-only data-i18n-title="header.monitor_start" title="Start engine" aria-label="Start engine">
                             <i class="ri-play-line text-xl" aria-hidden="true"></i>
@@ -458,7 +435,7 @@
                     </div>
 
                     <!-- Mobile-only overflow ⋮ menu — hosts paste-link / stories
-                         / view-mode-{grid,compact,list} / monitor quick actions. Each entry
+                         / chat controls / monitor quick actions. Each entry
                          delegates to the desktop button via .click() so the
                          business logic lives in one place. -->
                     <div class="relative sm:hidden">
@@ -481,20 +458,6 @@
                                 <i class="ri-history-line"></i>
                                 <span class="vm-label" data-i18n="backfill.sheet.menu_item">Backfill this chat</span>
                             </button>
-                            <div class="border-t border-tg-border my-1" data-view-mode-only></div>
-                            <button type="button" data-overflow="vm-grid" role="menuitem">
-                                <i class="ri-layout-grid-line"></i>
-                                <span class="vm-label" data-i18n="header.view_mode.grid">Grid</span>
-                            </button>
-                            <button type="button" data-overflow="vm-compact" role="menuitem">
-                                <i class="ri-grid-line"></i>
-                                <span class="vm-label" data-i18n="header.view_mode.compact">Compact</span>
-                            </button>
-                            <button type="button" data-overflow="vm-list" role="menuitem">
-                                <i class="ri-list-check-2"></i>
-                                <span class="vm-label" data-i18n="header.view_mode.list">List</span>
-                            </button>
-                            <div class="border-t border-tg-border my-1" data-view-mode-only></div>
                             <button type="button" data-overflow="monitor-start" data-monitor-action="start" data-admin-only role="menuitem" class="hidden">
                                 <i class="ri-play-line"></i>
                                 <span class="vm-label" data-i18n="header.monitor_start">Start engine</span>
@@ -561,6 +524,34 @@
                         <span id="gallery-filter-label" class="gallery-filter-label">Filter</span>
                         <span id="gallery-filter-dot" class="gallery-filter-dot hidden" aria-hidden="true"></span>
                     </button>
+                    <!-- Layout (Grid / Compact / List) — media view only, so it
+                         lives here, not in the header (#144). -->
+                    <div id="header-view-mode-control" class="gallery-layout-control">
+                        <button id="view-mode-btn" type="button"
+                            class="gallery-filter-btn"
+                            aria-haspopup="menu" aria-expanded="false"
+                            data-i18n-title="header.view_mode" title="Change view mode"
+                            data-i18n-aria-label="header.view_mode" aria-label="Change view mode">
+                            <i class="ri-layout-grid-line text-xl text-tg-textSecondary" aria-hidden="true"></i>
+                        </button>
+                        <div id="view-mode-menu" class="view-mode-menu" role="menu">
+                            <button type="button" data-vm="grid" role="menuitemradio" data-i18n-title="header.view_mode.grid" title="Grid">
+                                <i class="ri-layout-grid-line"></i>
+                                <span class="vm-label" data-i18n="header.view_mode.grid">Grid</span>
+                                <i class="ri-check-line vm-check"></i>
+                            </button>
+                            <button type="button" data-vm="compact" role="menuitemradio" data-i18n-title="header.view_mode.compact" title="Compact">
+                                <i class="ri-grid-line"></i>
+                                <span class="vm-label" data-i18n="header.view_mode.compact">Compact</span>
+                                <i class="ri-check-line vm-check"></i>
+                            </button>
+                            <button type="button" data-vm="list" role="menuitemradio" data-i18n-title="header.view_mode.list" title="List">
+                                <i class="ri-list-check-2"></i>
+                                <span class="vm-label" data-i18n="header.view_mode.list">List</span>
+                                <i class="ri-check-line vm-check"></i>
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -4318,6 +4309,8 @@
                         <div id="folders-result" class="hidden mt-3 text-xs space-y-1"></div>
                         <div id="folders-list" class="mt-3 space-y-2"></div>
                     </section>
+                    <!-- Message links (#144). maintenance-relink.js renders it. -->
+                    <section id="relink-card" class="bg-tg-panel rounded-xl p-4 mb-3"></section>
                     <section class="bg-tg-panel rounded-xl p-4 mb-3">
                         <div class="flex items-start justify-between gap-3 flex-wrap">
                             <div class="min-w-0 flex-1">

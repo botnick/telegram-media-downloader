@@ -151,6 +151,22 @@ WebSocket event.
 | `POST` | `/api/import/cancel` | Admin | Stop the running scan or import. |
 | `DELETE` | `/api/import` | Admin | Discard the finished scan. |
 
+### Message links
+
+Catalog entries without their Telegram message (a file added by
+*Re-index from disk* whose name has no message number gets a negative
+placeholder `message_id`). Tools → Recovery → *Message links*. One scan at a
+time; progress is also sent as the `relink_progress` WebSocket event. Only
+catalog fields change; files, paths and history stay as they are.
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| `GET` | `/api/maintenance/relink` | Admin | `unlinked` (entries without a message, stories excluded), the `job` (`state`: `scanning`, `ready`, `applying`, `done`, `error`, `cancelled`; `chats` with `state`, `error`, `messagesScanned`; `fillable`; `applied`), `counts` (`matched`, `review`, `duplicate`, `not_found`, `unscanned`, `linked`) and, when not running, `entries` (first 1000, each with `downloadId`, `groupId`, `name`, `size`, `path`, `status`, `method`, `message` or `candidates`). |
+| `POST` | `/api/maintenance/relink/scan` | Admin | Body `{groupId}`; empty scans every chat with unlinked entries. Reads each chat's history (metadata only) and matches with the import matcher. `409` while a relink runs. |
+| `POST` | `/api/maintenance/relink/apply` | Admin | Body `{matched, skip, picks, fill}`: `matched: true` links every confident match except the `skip` download IDs; `picks` is `[{downloadId, messageId}]` for reviewed entries; `fill: true` also fills in `telegram_media_*` and the topic on linked entries that lack them. A message that already has its own entry is skipped. |
+| `POST` | `/api/maintenance/relink/cancel` | Admin | Stop the running scan or apply. |
+| `DELETE` | `/api/maintenance/relink` | Admin | Discard the finished scan. |
+
 ### Message archive
 
 Saved text of chats with `archiveMessages` on (see
@@ -167,7 +183,7 @@ Saved text of chats with `archiveMessages` on (see
 |---|---|---|---|
 | `GET` | `/api/stats` | Guest | Library totals for the dashboard header. |
 | `GET` | `/api/downloads` | Guest | Downloads overview. |
-| `GET` | `/api/downloads/all` | Guest | Paged list of all downloads (gallery). |
+| `GET` | `/api/downloads/all` | Guest | Paged list of all downloads (gallery). Local items other than stories carry `messageLink`: `linked` with `messageId`, or `unlinked` when the entry has no Telegram message yet (see [Message links](#message-links)). |
 | `GET` | `/api/downloads/search` | Guest | Search downloads. |
 | `GET` | `/api/downloads/{id}` | Guest | Downloads of one chat (`{id}` is the chat ID). |
 | `POST` | `/api/downloads/{id}/pin` | Admin | Pin or unpin one download. |
