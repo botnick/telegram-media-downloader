@@ -612,6 +612,21 @@ async function reconcileSnapshot() {
         return;
     }
     for (const j of snap.active || []) patchProgress(j);
+    // Finished rows can still change their forward state (Done hides rows
+    // that are still forwarding).
+    let forwardMoved = false;
+    for (const j of snap.recent || []) {
+        const cur = store.get(j.key);
+        if (cur && (cur.forwardStatus || null) !== (j.forwardStatus || null)) {
+            cur.forwardStatus = j.forwardStatus || null;
+            forwardMoved = true;
+        }
+    }
+    if (forwardMoved) {
+        _storeVersion++;
+        invalidateFilterCache();
+        scheduleStructuralRender();
+    }
     renderForwardQueue(snap.forwardQueue || {});
     scheduleRender();
 }
@@ -849,7 +864,11 @@ function handleWs(msg) {
         return;
     }
     if (msg.type === 'forward_queue_changed') {
-        loadSnapshot();
+        // Busy forwarding sends this many times a second. Re-read the
+        // snapshot at most every few seconds and patch in place when the
+        // download rows still match, instead of rebuilding the page (#145).
+        if (view.booted) requestResync();
+        else loadSnapshot();
         return;
     }
     if (msg.type === 'monitor_state') {
@@ -1353,7 +1372,7 @@ function renderChips() {
     const downloadResume = document.getElementById('queue-download-resume');
     const downloadControls = document.querySelector('[data-queue-bucket="download"]');
     const forwardControls = document.querySelector('[data-queue-bucket="forward"]');
-    if (downloadControls) downloadControls.classList.toggle('hidden', forwardOnly);
+    if (downloadControls) downloadControls.classList.toggle('hidden', !!forwardOnly);
     if (forwardControls) forwardControls.classList.toggle('hidden', !forwardOnly);
     if (downloadPause) downloadPause.classList.toggle('hidden', !!globalPaused);
     if (downloadResume) downloadResume.classList.toggle('hidden', !globalPaused);
@@ -1430,7 +1449,7 @@ function renderChips() {
         if (countEl && countEl.textContent !== n) countEl.textContent = n;
     }
     for (const btn of host.querySelectorAll('[data-forward-view]')) {
-        const active = forwardOnly;
+        const active = !!forwardOnly;
         for (const c of CHIP_ACTIVE_CLS) btn.classList.toggle(c, active);
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         for (const c of CHIP_IDLE_CLS) btn.classList.toggle(c, !active);
@@ -2352,7 +2371,10 @@ export function initQueue() {
 
 export async function showQueuePage(params = {}) {
     view.visible = true;
-    const isForwardRoute = params.status === 'forward' || params.status?.startsWith('forward_');
+    // A boolean: classList.toggle(cls, undefined) flips the class instead
+    // of removing it, so on #/queue every live update used to flash the
+    // Forward chip and hide/show the download controls (#145).
+    const isForwardRoute = params.status === 'forward' || !!params.status?.startsWith('forward_');
     forwardOnly = isForwardRoute;
     forwardQueuePage = 1;
     if (isForwardRoute) {

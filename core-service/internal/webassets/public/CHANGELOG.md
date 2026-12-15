@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.20.1] — 2026-12-15
+Thanks to **[@sampotter123](https://github.com/sampotter123)** for the report in #145.
+### Fixed
+- **Queue page: the toolbar flickered during live updates** (#145). On the plain Queue address the page stored "not the Forward view" as an empty value instead of *no*. Every live update then switched the Forward chip's highlight on or off, and showed or hid the download controls (Pause, Resume), which moved the search box and the buttons beside it. Only the numbers change now.
+- Busy forwarding no longer reloads the whole Queue page several times a second. A change in the forward queue now re-reads the queue at most every 5 seconds. When the download rows still match, it only updates them in place, so the list, scroll position, selection and open menus stay put.
+### Changed
+- Service worker cache version `v320100`.
+
 ## [3.20.0] — 2026-12-15
 Requested by **[@sampotter123](https://github.com/sampotter123)** in #144. Thank you!
 ### Added
