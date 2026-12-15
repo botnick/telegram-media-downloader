@@ -391,7 +391,8 @@ defaults and conversation navigation (3.19.0), and consistent chat headers,
 media navigation from conversations and message links (3.20.0), and the
 Queue toolbar flicker report (3.20.1). Thanks to
 [@Eternal998](https://github.com/Eternal998) for downloading from channel comments (3.17.0), and to [@M2MTek](https://github.com/M2MTek)
-for automatic backfill retries (3.18.0).
+for automatic backfill retries (3.18.0), and to [@jwzong](https://github.com/jwzong) for
+tracing the failed downloads on NAS storage (3.20.2).
 
 Thanks to **[@M2MTek](https://github.com/M2MTek)** for asking for copied
 forum topics when forwarding (3.13.0).

@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.20.2] — 2026-12-15
+Thanks to **[@jwzong](https://github.com/jwzong)** for the detailed diagnosis in #146.
+### Fixed
+- **Every download failed with "publish media file: invalid argument" on some NAS storage** (#146). Since 3.0.0 a finished file is moved into place with a Linux option that refuses to overwrite an existing file. Some filesystems (older ZFS, as on ZSpace NAS, and some FUSE and network mounts) reject that option itself, so every download was thrown away at the last step. When the option is rejected, a file is now published with a hard link, which refuses an existing name just as safely, and the temporary name is then removed. Storage without hard links falls back to checking that the name is free and then a plain move. Backup restores use the same path. macOS volumes that reject the equivalent option get the same fallback.
+### Changed
+- Service worker cache version `v320200`.
+
 ## [3.20.1] — 2026-12-15
 Thanks to **[@sampotter123](https://github.com/sampotter123)** for the report in #145.
 ### Fixed
