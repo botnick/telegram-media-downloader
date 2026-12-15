@@ -5,12 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"net/url"
-	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver ("sqlite")
+
+	"github.com/botnick/telegram-media-downloader/core-service/internal/sqliteuri"
 )
 
 // sessionStore reads the dashboard's web_sessions table. The connection is
@@ -36,17 +36,11 @@ type session struct {
 // sessionDSN builds the modernc.org/sqlite URI for a read-only, query-only
 // connection that waits up to 5 s for a writer.
 func sessionDSN(path string) string {
-	p := filepath.ToSlash(path)
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p // file:/C:/… on Windows
-	}
-	u := url.URL{Scheme: "file", Path: p}
 	q := url.Values{}
 	q.Set("mode", "ro")
 	q.Add("_pragma", "query_only(1)")
 	q.Add("_pragma", "busy_timeout(5000)")
-	u.RawQuery = q.Encode()
-	return u.String()
+	return sqliteuri.File(path, q)
 }
 
 func newSessionStore(path string) *sessionStore { return &sessionStore{path: path} }

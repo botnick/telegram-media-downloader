@@ -415,6 +415,14 @@ func TestHistoryCheckpointFailureRollsBackQueuedMessage(t *testing.T) {
 	}
 	defer a.Close()
 	configureDisabledHistory(t, a)
+	cfg, err := a.config.Load(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ensureMap(cfg, "advanced")["history"] = map[string]any{"autoRetries": 0}
+	if err = a.config.Save(context.Background(), cfg); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = a.db.Writer.Exec(`CREATE TRIGGER reject_history_checkpoint BEFORE UPDATE ON tgdl_history_jobs WHEN json_extract(NEW.payload,'$.job.processed')>0 BEGIN SELECT RAISE(FAIL,'checkpoint rejected'); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +453,7 @@ func TestHistoryBackpressureHonorsConfiguredStallDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ensureMap(cfg, "advanced")["history"] = map[string]any{"backpressureCap": 1, "backpressureMaxWaitMs": 1}
+	ensureMap(cfg, "advanced")["history"] = map[string]any{"backpressureCap": 1, "backpressureMaxWaitMs": 1, "autoRetries": 0}
 	if err = a.config.Save(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}

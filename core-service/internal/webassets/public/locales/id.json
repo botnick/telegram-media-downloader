@@ -2871,5 +2871,8 @@
     "settings.download.schedule.threshold_mb": "Batas ukuran (MB)",
     "settings.download.schedule.max_wait": "Jangan menunggu lebih dari (menit)",
     "settings.download.schedule_help": "File antrean mana yang dimulai berikutnya. Media yang terhapus sendiri selalu didahulukan, lalu file berprioritas tinggi di halaman Antrean, lalu pesan langsung, lalu backfill riwayat, lalu file berprioritas rendah. Urutan berdasarkan ukuran berlaku di dalam tiap kelompok. File yang menunggu lebih lama dari batas didahulukan, sehingga file kecil tidak bisa menahan file besar selamanya (0 = tanpa batas). Perubahan berlaku untuk file yang sudah di antrean; unduhan yang berjalan tetap dilanjutkan.",
-    "queue.toast.priority_done": "Prioritas diubah untuk {n} unduhan"
+    "queue.toast.priority_done": "Prioritas diubah untuk {n} unduhan",
+    "settings.advanced.history_retries": "Coba ulang backfill otomatis",
+    "settings.advanced.history_retries_help": "Backfill yang berhenti karena error dimulai lagi dari titik terakhir setelah 1, 2, 4, 8, lalu 15 menit. Gagal sebanyak ini berturut-turut tanpa kemajuan akan menghentikannya. 0 mematikannya.",
+    "backfill.row.retrying": "Berhenti, mulai lagi pukul {at} (percobaan {n} dari {max})"
 }

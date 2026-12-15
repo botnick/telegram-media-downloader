@@ -1762,24 +1762,20 @@ function _patchRowNode(rowEl, job) {
     // Progress bar
     const bar = rowEl.querySelector('[data-row-bar]');
     if (bar) bar.style.width = pct + '%';
-    // Numeric progress label
-    // Two labels per row (mobile card + desktop column); whole percent only.
-    for (const pctLbl of rowEl.querySelectorAll('[data-row-pct]'))
-        pctLbl.textContent =
-            job.status === 'queued' || job.status === 'done' ? '' : `${Math.floor(pct)}%`;
-    // Transferred bytes / total / speed line
-    const meta = rowEl.querySelector('[data-row-meta]');
-    if (meta) {
-        const total = job.total || job.fileSize || 0;
-        const sizeLine = total
-            ? `${formatBytes(job.received || 0)} / ${formatBytes(total)}`
-            : job.received
-              ? formatBytes(job.received)
-              : '';
-        const speed = job.bps ? `${formatBytes(job.bps)}/s` : '';
-        const eta = job.eta != null ? formatEta(job.eta) : '';
-        meta.textContent = [sizeLine, speed, eta].filter(Boolean).join(' · ');
-    }
+    // Every row has a mobile card and a desktop grid with their own
+    // labels (#137): each live value has a hook per layout, and every
+    // match is patched, not just the first (the hidden one).
+    const set = (selector, text) => {
+        for (const el of rowEl.querySelectorAll(selector)) if (el.textContent !== text) el.textContent = text;
+    };
+    const live = rowLiveText(job);
+    set('[data-row-pct]', live.pct);
+    set('[data-row-pct-desktop]', live.pctDesktop);
+    set('[data-row-size]', live.size);
+    set('[data-row-speed]', live.speed);
+    set('[data-row-eta]', live.eta);
+    // Mobile card: transferred / total · speed · ETA in one line.
+    set('[data-row-meta]', live.mobileMeta);
     // Status pill — only DOM-touch when the status actually changed
     const pillEl = rowEl.querySelector('[data-row-status]');
     if (pillEl && pillEl.dataset.status !== job.status) {
@@ -1792,6 +1788,29 @@ function _patchRowNode(rowEl, job) {
         const newRow = tmp.firstElementChild;
         if (newRow) rowEl.replaceWith(newRow);
     }
+}
+
+// The changing text of a row, shared by renderRow and _patchRowNode so a
+// live update shows exactly what a full redraw would.
+function rowLiveText(j) {
+    const isDone = j.status === 'done';
+    const active = j.status === 'active';
+    const pct = isDone ? 100 : Math.max(0, Math.min(100, j.progress || 0));
+    const total = j.total || j.fileSize || 0;
+    const pctText = isDone || j.status === 'queued' ? '' : `${Math.floor(pct)}%`;
+    const received = j.received || 0;
+    const speed = active && j.bps ? `${formatBytes(j.bps)}/s` : '';
+    const eta = active && j.eta != null ? formatEta(j.eta) : '';
+    const sizeLine = total ? `${formatBytes(received)} / ${formatBytes(total)}` : received ? formatBytes(received) : '';
+    return {
+        pct: pctText,
+        // Desktop: the bytes so far next to the percent while it runs.
+        pctDesktop: pctText && active && received ? `${pctText} · ${formatBytes(received)}` : pctText,
+        size: total ? formatBytes(total) : j.status === 'queued' ? '…' : '—',
+        speed: speed || '—',
+        eta: eta || '—',
+        mobileMeta: active ? [sizeLine, speed, eta].filter(Boolean).join(' · ') : total ? formatBytes(total) : '',
+    };
 }
 
 function renderRow(j) {
@@ -1827,9 +1846,10 @@ function renderRow(j) {
     const pct = isDone ? 100 : Math.max(0, Math.min(100, j.progress || 0));
     // Size is only meaningful once Telegram has told us; show "—" only
     // while the job is queued and the size is genuinely unknown.
-    const sizeStr = j.fileSize ? formatBytes(j.fileSize) : j.status === 'queued' ? '…' : '—';
-    const speedStr = j.status === 'active' && j.bps ? `${formatBytes(j.bps)}/s` : '—';
-    const etaStr = j.status === 'active' && j.eta != null ? formatEta(j.eta) : '—';
+    const liveText = rowLiveText(j);
+    const sizeStr = liveText.size;
+    const speedStr = liveText.speed;
+    const etaStr = liveText.eta;
 
     const pillCls =
         {
@@ -1968,7 +1988,8 @@ function renderRow(j) {
                 aria-label="Select row">
         </span>`;
 
-    // The hooks `data-row-bar`, `data-row-pct`, `data-row-meta`, and
+    // The hooks `data-row-bar`, `data-row-pct(-desktop)`, `data-row-meta`,
+    // `data-row-size`, `data-row-speed`, `data-row-eta` and
     // `data-row-status` let `_patchRowNode()` update only the changing
     // bits on every WS progress tick (no full re-render of the row).
     const rowSelClass = isSelected ? ' bg-tg-blue/10' : '';
@@ -2004,22 +2025,21 @@ function renderRow(j) {
                     ${j.error ? `<span class="text-tg-textSecondary/40">·</span><span class="text-red-400/80 truncate">${escapeHtml(j.error)}</span>` : ''}
                 </div>
             </div>
-            <div class="hidden md:block text-xs text-tg-textSecondary text-right tabular-nums">${escapeHtml(sizeStr)}</div>
+            <div data-row-size class="hidden md:block text-xs text-tg-textSecondary text-right tabular-nums">${escapeHtml(sizeStr)}</div>
             <div class="mt-1.5 md:mt-0">
                 <div class="h-1.5 bg-tg-bg/60 rounded overflow-hidden">
                     <div data-row-bar class="h-full ${j.status === 'failed' ? 'bg-red-500' : isDone ? 'bg-tg-green' : 'bg-tg-blue'} transition-all" style="width: ${pct}%"></div>
                 </div>
                 <div class="flex items-center gap-2 mt-0.5 md:hidden">
                     <span data-row-pct class="text-[10px] text-tg-textSecondary tabular-nums">${escapeHtml(pctLabel)}</span>
-                    <span class="text-[10px] text-tg-textSecondary tabular-nums">${escapeHtml(sizeStr)}</span>
-                    <span data-row-meta class="text-[10px] text-tg-textSecondary tabular-nums">${escapeHtml(speedStr !== '—' ? speedStr : '')}</span>
+                    <span data-row-meta class="text-[10px] text-tg-textSecondary tabular-nums">${escapeHtml(liveText.mobileMeta)}</span>
                     <span data-row-status data-status="${escapeHtml(j.status)}" class="text-[10px] px-1.5 py-0.5 rounded-full ${pillCls} ml-auto">${escapeHtml(pillLabel)}</span>
                     ${actions.length ? `<span class="flex items-center gap-1.5">${actions.join('')}</span>` : ''}
                 </div>
-                <div data-row-pct class="hidden md:block text-[10px] text-tg-textSecondary tabular-nums mt-0.5">${escapeHtml(pctLabel)}</div>
+                <div data-row-pct-desktop class="hidden md:block text-[10px] text-tg-textSecondary tabular-nums mt-0.5 truncate">${escapeHtml(liveText.pctDesktop)}</div>
             </div>
-            <div class="hidden md:block" data-row-meta><span class="text-xs text-tg-textSecondary text-right tabular-nums">${escapeHtml(speedStr)}</span></div>
-            <div class="hidden md:block text-xs text-tg-textSecondary text-right tabular-nums">${escapeHtml(etaStr)}</div>
+            <div data-row-speed class="hidden md:block text-xs text-tg-textSecondary text-right tabular-nums">${escapeHtml(speedStr)}</div>
+            <div data-row-eta class="hidden md:block text-xs text-tg-textSecondary text-right tabular-nums">${escapeHtml(etaStr)}</div>
             <div class="hidden md:block"><span data-row-status data-status="${escapeHtml(j.status)}" class="text-[11px] px-2 py-0.5 rounded-full ${pillCls}">${escapeHtml(pillLabel)}</span>${dupBadge}</div>
             <div class="hidden md:flex items-center justify-end gap-1">${actions.join('')}</div>
             </div></div>

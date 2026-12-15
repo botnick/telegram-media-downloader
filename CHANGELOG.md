@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.18.0] — 2026-12-15
+Thanks to **[@sampotter123](https://github.com/sampotter123)** (#142, #137) and **[@M2MTek](https://github.com/M2MTek)** (#134).
+### Fixed
+- **Windows: the server would not start with a data folder on a drive**, e.g. `TGDL_DATA_DIR=D:\AppData\Telegram Media Downloader` failed with `invalid uri authority: D:` (#142). The database address was built as `file://D:/…`, which SQLite reads as a host. Every place that opens a database now builds it the same way (`file:///D:/…`), including the dashboard sessions, read-only views, restore checks and update snapshots. Spaces, `%`, `#` and network shares (`\\server\share`) work too.
+  - CI now starts the Windows server from the settings file with a data folder on another drive.
+- **Queue page on a computer: speed, time left and size stood still** between full redraws (#137). Each row has separate labels for phones and for wider screens, and live updates only changed the first one, which is hidden on a computer. All of them are updated now. While a file downloads, the progress column also shows how much has arrived.
+### Added
+- **Backfills start again by themselves** after they stop on an error (#134). A long backfill that forwards files used to stop with "history queue made no progress before the stall deadline" every 20–30k messages while Telegram held the forwards back, and needed *Run again*.
+  - It now continues from where it stopped after 1, 2, 4, 8, then 15 minutes, and the Backfill page shows when and which retry.
+  - **Settings → Advanced → Automatic backfill retries** sets how many failures in a row without progress end it (default 5, 0 turns it off). A run that makes progress starts the count again.
+### Changed
+- Service worker cache version `v318000`.
+
 ## [3.17.0] — 2026-12-12
 Requested by **[@Eternal998](https://github.com/Eternal998)** in #141. Thank you!
 ### Added

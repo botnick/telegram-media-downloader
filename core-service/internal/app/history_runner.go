@@ -25,7 +25,7 @@ func (a *App) startHistoryWorker(id string) {
 	a.historyMu.Unlock()
 	if !a.launchMaintenance(func() {
 		defer cancel()
-		err := a.runHistory(ctx, id)
+		err := a.runHistoryRetrying(ctx, id, a.runHistory, historyRetryDelay)
 		a.finishHistory(id, err)
 		a.historyMu.Lock()
 		delete(a.historyCancel, id)
@@ -37,6 +37,90 @@ func (a *App) startHistoryWorker(id string) {
 		delete(a.historyCancel, id)
 		a.historyMu.Unlock()
 	}
+}
+
+// historyRetryDelay is the wait before automatic retry n (1-based):
+// 1, 2, 4, 8 minutes, then 15.
+func historyRetryDelay(n int) time.Duration {
+	if n > 4 {
+		return 15 * time.Minute
+	}
+	return time.Minute << (n - 1)
+}
+
+// runHistoryRetrying runs a backfill and, when it stops on an error,
+// starts it again from the saved cursor (#134): a forward queue held up
+// by Telegram's limits used to end a long backfill with "made no
+// progress" every 20–30k messages. advanced.history.autoRetries caps the
+// failures in a row; a run that processed messages resets the count.
+func (a *App) runHistoryRetrying(ctx context.Context, id string, run func(context.Context, string) error, wait func(int) time.Duration) error {
+	failures := 0
+	for {
+		before, _ := a.historyCopy(id)
+		err := run(ctx, id)
+		if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) || !historyRetryable(err) {
+			return err
+		}
+		after, copyErr := a.historyCopy(id)
+		if copyErr != nil {
+			return err
+		}
+		if after.Processed > before.Processed {
+			failures = 0
+		}
+		failures++
+		limit := a.historyAutoRetries(ctx)
+		if failures > limit {
+			return err
+		}
+		delay := wait(failures)
+		retry := &historyRetry{Attempt: failures, Max: limit, At: time.Now().Add(delay).UnixMilli(), Error: err.Error()}
+		a.setHistoryRetry(id, retry)
+		if a.output != nil {
+			fmt.Fprintf(a.output, "history %s stopped (%v); retry %d of %d in %s\n", id, err, failures, limit, delay)
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			a.setHistoryRetry(id, nil)
+			return ctx.Err()
+		case <-timer.C:
+		}
+		a.setHistoryRetry(id, nil)
+	}
+}
+
+// historyRetryable: errors that a later run can get past. A removed,
+// suspended or re-pinned chat needs the user.
+func historyRetryable(err error) bool {
+	for _, permanent := range []string{"history group was removed", "history group is suspended", "history group is pinned to another account", "history account changed", "history job missing", "history job no longer exists"} {
+		if err.Error() == permanent {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *App) historyAutoRetries(ctx context.Context) int {
+	cfg, err := a.config.Load(ctx)
+	if err != nil {
+		return 0
+	}
+	return max(0, min(1000, int(number(objectAt(cfg, "advanced", "history")["autoRetries"], 5))))
+}
+
+func (a *App) setHistoryRetry(id string, retry *historyRetry) {
+	a.historyMu.Lock()
+	j := a.historyJobs[id]
+	if j == nil {
+		a.historyMu.Unlock()
+		return
+	}
+	j.Retry = retry
+	payload := map[string]any{"jobId": j.ID, "processed": j.Processed, "downloaded": j.Downloaded, "skipped": j.Processed - j.Downloaded, "urls": 0, "group": j.Group, "groupId": j.GroupID, "limit": j.Limit, "startedAt": j.StartedAt, "mode": j.Mode, "retry": retry}
+	a.historyMu.Unlock()
+	a.hub.Broadcast(ws.Event{Type: "history_progress", Flat: true, Payload: payload})
 }
 
 func (a *App) historyCopy(id string) (historyJob, error) {

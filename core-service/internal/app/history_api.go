@@ -21,25 +21,34 @@ import (
 )
 
 type historyJob struct {
-	ID          string  `json:"id"`
-	State       string  `json:"state"`
-	Processed   int     `json:"processed"`
-	Downloaded  int     `json:"downloaded"`
-	Error       *string `json:"error"`
-	Group       string  `json:"group"`
-	GroupID     string  `json:"groupId"`
-	Limit       *int    `json:"limit"`
-	StartedAt   int64   `json:"startedAt"`
-	FinishedAt  *int64  `json:"finishedAt"`
-	Cancelled   bool    `json:"cancelled"`
-	Mode        string  `json:"mode,omitempty"`
-	OffsetDate  int64   `json:"offsetDate,omitempty"` // unix seconds: only messages sent before
-	MinDate     int64   `json:"minDate,omitempty"`    // unix seconds: stop at messages sent before
+	ID         string  `json:"id"`
+	State      string  `json:"state"`
+	Processed  int     `json:"processed"`
+	Downloaded int     `json:"downloaded"`
+	Error      *string `json:"error"`
+	Group      string  `json:"group"`
+	GroupID    string  `json:"groupId"`
+	Limit      *int    `json:"limit"`
+	StartedAt  int64   `json:"startedAt"`
+	FinishedAt *int64  `json:"finishedAt"`
+	Cancelled  bool    `json:"cancelled"`
+	Mode       string  `json:"mode,omitempty"`
+	OffsetDate int64   `json:"offsetDate,omitempty"` // unix seconds: only messages sent before
+	MinDate    int64   `json:"minDate,omitempty"`    // unix seconds: stop at messages sent before
+	// Retry is set while a failed run waits to start again by itself (#134).
+	Retry       *historyRetry `json:"retry,omitempty"`
 	accountID   string
 	query       string
 	cursor      int
 	minID       int
 	initialized bool
+}
+
+type historyRetry struct {
+	Attempt int    `json:"attempt"`
+	Max     int    `json:"max"`
+	At      int64  `json:"at"` // unix ms of the next run
+	Error   string `json:"error"`
 }
 
 type historyRecord struct {

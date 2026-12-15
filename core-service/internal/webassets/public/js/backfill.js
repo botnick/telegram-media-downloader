@@ -550,7 +550,7 @@ async function refreshFromServer() {
         for (const j of r.active || []) {
             seen.add(j.id);
             const existing = activeJobs.get(j.id) || {};
-            activeJobs.set(j.id, { ...existing, ...j });
+            activeJobs.set(j.id, { ...existing, ...j, retry: j.retry || null });
         }
         // Drop in-memory entries the server no longer reports active —
         // they finished while we were offline.
@@ -579,6 +579,9 @@ function onProgress(m) {
         startedAt: m.startedAt || existing.startedAt || Date.now(),
         processed: m.processed ?? existing.processed ?? 0,
         downloaded: m.downloaded ?? existing.downloaded ?? 0,
+        // Set while a failed run waits to start again (#134); any other
+        // progress means it is running again.
+        retry: m.retry || null,
         state: 'running',
     });
     if (state.currentPage === 'backfill') renderActive();
@@ -730,6 +733,12 @@ function renderActive() {
 }
 
 function _patchActiveRow(node, job) {
+    const html = retryLine(job);
+    const oldRetry = node.querySelector('[data-row-retry]');
+    if (oldRetry?.outerHTML !== html) {
+        oldRetry?.remove();
+        if (html) node.querySelector('.min-w-0.flex-1')?.insertAdjacentHTML('beforeend', html);
+    }
     const processed = job.processed || 0;
     const downloaded = job.downloaded || 0;
     const elapsed = formatElapsed(Date.now() - (job.startedAt || Date.now()));
@@ -757,6 +766,18 @@ function _patchActiveRow(node, job) {
         const pct = Math.min(100, Math.round((processed / job.limit) * 100));
         bar.style.width = pct + '%';
     }
+}
+
+function retryLine(job) {
+    const r = job.retry;
+    if (!r || job._flash) return '';
+    const at = new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const text = i18nTf(
+        'backfill.row.retrying',
+        { at, n: r.attempt, max: r.max },
+        `Stopped, starting again at ${at} (retry ${r.attempt} of ${r.max})`,
+    );
+    return `<div class="text-xs text-tg-warning mt-1 flex items-start gap-1" data-row-retry><i class="ri-restart-line mt-0.5"></i><span class="min-w-0"><span>${escapeHtml(text)}</span><span class="block text-tg-textSecondary truncate" title="${escapeHtml(r.error || '')}">${escapeHtml(r.error || '')}</span></span></div>`;
 }
 
 function renderActiveRow(job) {
@@ -820,6 +841,7 @@ function renderActiveRow(job) {
                         <span class="inline-flex items-center gap-1" data-elapsed="${job.startedAt || ''}"><i class="ri-time-line"></i><span data-elapsed-text>${escapeHtml(i18nTf('backfill.row.elapsed', { t: elapsed }, `elapsed ${elapsed}`))}</span></span>
                         ${stateBadge}
                     </div>
+                    ${retryLine(job)}
                 </div>
                 ${
                     showCancel

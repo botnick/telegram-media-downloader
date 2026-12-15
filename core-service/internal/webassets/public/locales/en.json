@@ -2871,5 +2871,8 @@
     "settings.download.schedule.threshold_mb": "Size limit (MB)",
     "settings.download.schedule.max_wait": "Never wait longer than (minutes)",
     "settings.download.schedule_help": "Which queued file starts next. Self-destructing media always goes first, then files marked high priority on the Queue page, then live messages, then history backfills, then files marked low priority. The size orders apply inside each of these groups. A file that has waited longer than the limit goes first, so small files cannot hold a large one back for ever (0 = no limit). Changes apply to files already queued; running downloads continue.",
-    "queue.toast.priority_done": "Priority changed for {n} downloads"
+    "queue.toast.priority_done": "Priority changed for {n} downloads",
+    "settings.advanced.history_retries": "Automatic backfill retries",
+    "settings.advanced.history_retries_help": "A backfill that stops on an error starts again from where it stopped, after 1, 2, 4, 8, then 15 minutes. This many failures in a row without progress end it. 0 turns it off.",
+    "backfill.row.retrying": "Stopped, starting again at {at} (retry {n} of {max})"
 }

@@ -2871,5 +2871,8 @@
   "settings.download.schedule.threshold_mb": "大小阈值 (MB)",
   "settings.download.schedule.max_wait": "最长等待（分钟）",
   "settings.download.schedule_help": "决定队列中下一个开始的文件。阅后即焚媒体始终优先，其次是在队列页标记为高优先级的文件、实时消息、历史回填，最后是标记为低优先级的文件。按大小排序只在各组内部生效。等待超过上限的文件会优先下载，因此小文件不会无限期地挡住大文件（0 = 不限制）。更改对已在队列中的文件生效；正在进行的下载会继续。",
-  "queue.toast.priority_done": "已更改 {n} 个下载的优先级"
+  "queue.toast.priority_done": "已更改 {n} 个下载的优先级",
+  "settings.advanced.history_retries": "历史下载自动重试次数",
+  "settings.advanced.history_retries_help": "因错误停止的历史下载会从停止处自动重新开始，依次等待 1、2、4、8 分钟，之后每次 15 分钟。连续失败且无进展达到此次数后结束。0 表示关闭。",
+  "backfill.row.retrying": "已停止，将于 {at} 重新开始（第 {n} 次，共 {max} 次）"
 }

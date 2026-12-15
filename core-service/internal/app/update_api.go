@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/botnick/telegram-media-downloader/core-service/internal/sqliteuri"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/version"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
@@ -393,7 +394,7 @@ func verifyUpdateSnapshot(ctx context.Context, path string) error {
 	if _, err := os.Stat(path); err != nil {
 		return errors.New("snapshot file missing")
 	}
-	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?mode=ro")
+	db, err := sql.Open("sqlite", sqliteuri.File(path, url.Values{"mode": {"ro"}}))
 	if err != nil {
 		return err
 	}

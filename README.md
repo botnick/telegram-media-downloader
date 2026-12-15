@@ -386,7 +386,8 @@ existing collection (3.11.0), chat names, folder names and keeping the
 computer awake (3.14.0), the diagnosis of the frozen Queue page fixed in
 3.14.1, download order, priorities and queue filters (3.15.0), and the Windows
 notification-area icon and startup settings file (3.16.0). Thanks to
-[@Eternal998](https://github.com/Eternal998) for downloading from channel comments (3.17.0).
+[@Eternal998](https://github.com/Eternal998) for downloading from channel comments (3.17.0), and to [@M2MTek](https://github.com/M2MTek)
+for automatic backfill retries (3.18.0).
 
 Thanks to **[@M2MTek](https://github.com/M2MTek)** for asking for copied
 forum topics when forwarding (3.13.0).

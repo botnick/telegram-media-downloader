@@ -13,12 +13,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/hash"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/sqliteuri"
 
 	_ "modernc.org/sqlite"
 )
@@ -104,17 +104,11 @@ func (h *Handler) Close() {
 }
 
 func readOnlyDSN(path string) string {
-	p := filepath.ToSlash(path)
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
-	}
-	u := url.URL{Scheme: "file", Path: p}
 	q := url.Values{}
 	q.Set("mode", "ro")
 	q.Add("_pragma", "query_only(1)")
 	q.Add("_pragma", "busy_timeout(5000)")
-	u.RawQuery = q.Encode()
-	return u.String()
+	return sqliteuri.File(path, q)
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

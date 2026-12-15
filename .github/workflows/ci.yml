@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'fix/**']
   pull_request:
     branches: [main]
 
@@ -74,6 +74,45 @@ jobs:
         working-directory: .
         run: |
           python tests/e2e/browser.py
+
+  windows:
+    # Real Windows paths (#142): drive letters, spaces, the settings file.
+    name: Windows server start
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: core-service
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: core-service/go.mod
+          cache-dependency-path: core-service/go.sum
+      - run: go test ./internal/sqliteuri ./internal/store ./internal/front ./internal/dbread ./cmd/tgdl-server
+      - run: go build -trimpath -o "$env:RUNNER_TEMP\tgdl-server.exe" ./cmd/tgdl-server
+      - name: Start from the settings file with an absolute drive path
+        run: |
+          $exe = "$env:RUNNER_TEMP\tgdl-server.exe"
+          $data = Join-Path $env:RUNNER_TEMP 'Telegram Media Downloader\data'
+          $env:TGDL_CONFIG = Join-Path $env:RUNNER_TEMP 'tgdl-server.env'
+          Remove-Item Env:TGDL_DATA_DIR -ErrorAction SilentlyContinue
+          & $exe config set "TGDL_DATA_DIR=$data" "PORT=38950"
+          if ($LASTEXITCODE -ne 0) { throw "config set failed" }
+          Set-Location $env:SystemDrive\
+          $p = Start-Process -FilePath $exe -PassThru -NoNewWindow -RedirectStandardError "$env:RUNNER_TEMP\err.log" -RedirectStandardOutput "$env:RUNNER_TEMP\out.log"
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1
+            try { $v = Invoke-RestMethod http://127.0.0.1:38950/api/version; $ok = $true } catch {}
+            if ($p.HasExited) { break }
+          }
+          Get-Content "$env:RUNNER_TEMP\out.log", "$env:RUNNER_TEMP\err.log"
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          if (-not $ok) { throw "server did not start" }
+          if (-not (Test-Path (Join-Path $data 'db.sqlite'))) { throw "database not created in $data" }
+          "started $($v.version) with data in $data"
 
   cross-build:
     name: Server ${{ matrix.target }}

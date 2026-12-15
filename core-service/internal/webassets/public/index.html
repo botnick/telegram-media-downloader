@@ -986,6 +986,11 @@
                                         <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.backpressure_wait_help">Abort backfill if queue stays full this long.</p>
                                     </div>
                                     <div>
+                                        <label for="setting-adv-history-retries" class="text-tg-text text-xs block mb-1" data-i18n="settings.advanced.history_retries">Automatic backfill retries</label>
+                                        <input id="setting-adv-history-retries" type="number" min="0" max="1000" class="tg-input w-full text-sm" placeholder="5">
+                                        <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.history_retries_help">A backfill that stops on an error starts again from where it stopped, after 1, 2, 4, 8, then 15 minutes. This many failures in a row without progress end it. 0 turns it off.</p>
+                                    </div>
+                                    <div>
                                         <label for="setting-adv-short-break" class="text-tg-text text-xs block mb-1" data-i18n="settings.advanced.short_break">Short break every N msgs</label>
                                         <input id="setting-adv-short-break" type="number" min="0" max="100000" class="tg-input w-full text-sm" placeholder="100">
                                         <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.short_break_help">2-5s scrolling pause. 0 disables.</p>

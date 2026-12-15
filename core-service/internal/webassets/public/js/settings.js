@@ -1015,6 +1015,7 @@ const ADVANCED_DEFAULTS = {
     history: {
         backpressureCap: 500,
         backpressureMaxWaitMs: 15 * 60 * 1000,
+        autoRetries: 5,
         shortBreakEveryN: 100,
         longBreakEveryN: 1000,
     },
@@ -1095,6 +1096,7 @@ export function loadAdvanced(config) {
     const h = { ...ADVANCED_DEFAULTS.history, ...(adv.history || {}) };
     set('setting-adv-backpressure', h.backpressureCap);
     set('setting-adv-backpressure-wait', h.backpressureMaxWaitMs);
+    set('setting-adv-history-retries', Number.isFinite(h.autoRetries) ? h.autoRetries : 5);
     set('setting-adv-short-break', h.shortBreakEveryN);
     set('setting-adv-long-break', h.longBreakEveryN);
     set('setting-adv-auto-first-limit', Number.isFinite(h.autoFirstLimit) ? h.autoFirstLimit : 100);
@@ -1284,6 +1286,7 @@ function gatherAdvanced() {
                 'setting-adv-backpressure-wait',
                 ADVANCED_DEFAULTS.history.backpressureMaxWaitMs,
             ),
+            autoRetries: num('setting-adv-history-retries', ADVANCED_DEFAULTS.history.autoRetries),
             shortBreakEveryN: num(
                 'setting-adv-short-break',
                 ADVANCED_DEFAULTS.history.shortBreakEveryN,

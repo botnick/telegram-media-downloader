@@ -14,6 +14,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/botnick/telegram-media-downloader/core-service/internal/sqliteuri"
 )
 
 //go:embed schema.sql engine_schema.sql
@@ -73,13 +75,11 @@ func Open(ctx context.Context, dataDir string) (*DB, error) {
 // connections after cancellation. Configuring just the first connection leaves
 // subsequent readers/writers without the intended busy timeout or constraints.
 func sqliteDSN(path string) string {
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
 	q := url.Values{}
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "foreign_keys(1)")
 	q.Add("_pragma", "synchronous(NORMAL)")
-	u.RawQuery = q.Encode()
-	return u.String()
+	return sqliteuri.File(path, q)
 }
 
 func configure(ctx context.Context, db *sql.DB) error {

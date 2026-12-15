@@ -68,6 +68,14 @@ break cadences. Zero disables a cadence; enabled breaks use deterministic
 queue's complete rate/TTL policy and cross-job account-wide pacing remain
 separate unfinished release work.
 
+A run that stops on an error (for example the queue staying full past the
+maximum wait while forwards are held up by Telegram) starts again by itself
+from its saved cursor after 1, 2, 4, 8, then 15 minutes, up to
+`advanced.history.autoRetries` failures in a row without progress (default
+5, 0 turns it off). While it waits, the job stays running and carries
+`retry: {attempt, max, at, error}`, also sent in `history_progress`. A
+removed, suspended or re-pinned chat is not retried.
+
 Finished history projects to the existing `history_jobs` KV value. Native
 completion and this projection commit together; retention bounds persisted
 finished entries. Live entries remain available for five minutes, while

@@ -15,9 +15,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	_ "modernc.org/sqlite"
+
 	"github.com/botnick/telegram-media-downloader/core-service/internal/cluster"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/filepublish"
-	_ "modernc.org/sqlite"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/sqliteuri"
 )
 
 type RestoreOptions struct {
@@ -164,11 +166,7 @@ func resetRestoredCatalog(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "mode=rw"}
-	if !strings.HasPrefix(u.Path, "/") {
-		u.Path = "/" + u.Path
-	}
-	db, err := sql.Open("sqlite", u.String())
+	db, err := sql.Open("sqlite", sqliteuri.File(abs, url.Values{"mode": {"rw"}}))
 	if err != nil {
 		return err
 	}
@@ -305,12 +303,7 @@ func validateRestoredDatabase(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	uriPath := filepath.ToSlash(abs)
-	if !strings.HasPrefix(uriPath, "/") {
-		uriPath = "/" + uriPath
-	}
-	u := url.URL{Scheme: "file", Path: uriPath, RawQuery: "mode=ro&immutable=1"}
-	db, err := sql.Open("sqlite", u.String())
+	db, err := sql.Open("sqlite", sqliteuri.File(abs, url.Values{"mode": {"ro"}, "immutable": {"1"}}))
 	if err != nil {
 		return err
 	}
