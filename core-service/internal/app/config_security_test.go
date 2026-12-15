@@ -56,13 +56,26 @@ func TestConfigSecretsAreWriteOnlyAndPartialSavesPreserveState(t *testing.T) {
 	if saved.Code != 200 {
 		t.Fatal(saved.Body.String())
 	}
-	select {
-	case e := <-observer.Events():
-		raw, _ := json.Marshal(e)
-		if string(raw) != `{"type":"config_updated"}` {
-			t.Errorf("config update must contain no configuration: %s", raw)
+	// Other broadcasts (for example power_status after a settings change) may
+	// be queued around the config notification; only that one is checked.
+	notified := false
+drain:
+	for {
+		select {
+		case e := <-observer.Events():
+			raw, _ := json.Marshal(e)
+			if !strings.Contains(string(raw), `"config_updated"`) {
+				continue
+			}
+			notified = true
+			if string(raw) != `{"type":"config_updated"}` {
+				t.Errorf("config update must contain no configuration: %s", raw)
+			}
+		default:
+			break drain
 		}
-	default:
+	}
+	if !notified {
 		t.Error("missing config notification")
 	}
 	stored, err := a.config.Load(context.Background())
