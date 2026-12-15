@@ -155,7 +155,7 @@ func call(t *testing.T, h http.Handler, body any) (int, map[string]any) {
 }
 
 func TestGroupAggregates(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, h, map[string]any{})
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -171,14 +171,14 @@ func TestGroupAggregates(t *testing.T) {
 }
 
 func TestUnavailableDatabase(t *testing.T) {
-	status, body := call(t, NewHandler("/missing/db.sqlite", nil), map[string]any{})
+	status, body := call(t, testHandler(t, "/missing/db.sqlite"), map[string]any{})
 	if status != http.StatusServiceUnavailable || body["error"].(map[string]any)["code"] != "EDBUNAVAILABLE" {
 		t.Fatalf("status=%d body=%v", status, body)
 	}
 }
 
 func TestStats(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.Stats), map[string]any{})
 	if status != http.StatusOK || body["totalFiles"] != float64(5) || body["totalSize"] != float64(35) {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -195,7 +195,7 @@ func TestAICandidates(t *testing.T) {
 	if _, err := db.Exec("UPDATE downloads SET ai_indexed_at = NULL WHERE id = 1"); err != nil {
 		t.Fatal(err)
 	}
-	h := NewHandler(path, nil)
+	h := testHandler(t, path)
 	status, body := call(t, http.HandlerFunc(h.AICandidates), map[string]any{
 		"fileTypes": []string{"photo"},
 		"limit":     1,
@@ -223,7 +223,7 @@ func TestAIPending(t *testing.T) {
 	if _, err := db.Exec("UPDATE downloads SET ai_indexed_at = NULL WHERE id = 1"); err != nil {
 		t.Fatal(err)
 	}
-	h := NewHandler(path, nil)
+	h := testHandler(t, path)
 	status, body := call(t, http.HandlerFunc(h.AIPending), map[string]any{
 		"fileTypes": []string{"photo"},
 	})
@@ -246,7 +246,7 @@ func TestQualityCandidates(t *testing.T) {
 		VALUES (2,0.4,0.5,0.6,0.7,X'14',NULL)`); err != nil {
 		t.Fatal(err)
 	}
-	h := NewHandler(path, nil)
+	h := testHandler(t, path)
 	status, body := call(t, http.HandlerFunc(h.QualityCandidates), map[string]any{
 		"afterId":      0,
 		"limit":        1,
@@ -284,7 +284,7 @@ func TestQualityCandidates(t *testing.T) {
 }
 
 func TestDownloadsByIDs(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.DownloadsByIDs), map[string]any{
 		"ids": []int{2, 1, 2, -1, 999},
 	})
@@ -306,7 +306,7 @@ func TestDownloadsByIDs(t *testing.T) {
 }
 
 func TestGroupDownloadIDs(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.GroupDownloadIDs), map[string]any{
 		"groupId":  "-1",
 		"beforeId": 3,
@@ -325,7 +325,7 @@ func TestGroupDownloadIDs(t *testing.T) {
 }
 
 func TestFaststartStats(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.FaststartStats), map[string]any{})
 	if status != http.StatusOK || body["total"] != float64(1) {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -333,7 +333,7 @@ func TestFaststartStats(t *testing.T) {
 }
 
 func TestDiskRotatorCandidates(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.DiskRotatorCandidates), map[string]any{"limit": 2})
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -353,7 +353,7 @@ func TestDiskRotatorCandidates(t *testing.T) {
 }
 
 func TestFaceEmbeddings(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.FaceEmbeddings), map[string]any{"afterId": 0, "limit": 2})
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -372,7 +372,7 @@ func TestFaceEmbeddings(t *testing.T) {
 }
 
 func TestNsfwCandidates(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.NsfwCandidates), map[string]any{
 		"fileTypes": []string{"audio"},
 		"limit":     1,
@@ -391,7 +391,7 @@ func TestNsfwCandidates(t *testing.T) {
 }
 
 func TestFaststartCandidates(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.FaststartCandidates), map[string]any{
 		"beforeId": 3,
 		"limit":    1,
@@ -410,7 +410,7 @@ func TestFaststartCandidates(t *testing.T) {
 }
 
 func TestIntegrityCandidates(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.IntegrityCandidates), map[string]any{
 		"beforeId": 3,
 		"limit":    2,
@@ -433,7 +433,7 @@ func TestIntegrityCandidates(t *testing.T) {
 }
 
 func TestIntegrityCheck(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.IntegrityCheck), map[string]any{})
 	if status != http.StatusOK || body["ok"] != true {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -445,7 +445,7 @@ func TestIntegrityCheck(t *testing.T) {
 }
 
 func TestDedupCandidates(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.DedupCandidates), map[string]any{
 		"beforeId": 6,
 		"limit":    10,
@@ -478,7 +478,7 @@ func TestDedupGroups(t *testing.T) {
 	if _, err := db.Exec("UPDATE downloads SET file_hash = CASE WHEN id IN (1, 2) THEN 'h1' ELSE 'h2' END WHERE id IN (1, 2, 5)"); err != nil {
 		t.Fatal(err)
 	}
-	h := NewHandler(path, nil)
+	h := testHandler(t, path)
 	status, body := call(t, http.HandlerFunc(h.DedupGroups), map[string]any{
 		"afterHash": "",
 		"limit":     10,
@@ -506,7 +506,7 @@ func TestDedupFiles(t *testing.T) {
 	if _, err := db.Exec("UPDATE downloads SET file_hash = 'h1' WHERE id IN (1, 2)"); err != nil {
 		t.Fatal(err)
 	}
-	h := NewHandler(path, nil)
+	h := testHandler(t, path)
 	status, body := call(t, http.HandlerFunc(h.DedupFiles), map[string]any{
 		"hashes": []string{"h1", "missing"},
 	})
@@ -524,7 +524,7 @@ func TestDedupFiles(t *testing.T) {
 }
 
 func TestDedupStats(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.DedupStats), map[string]any{})
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -544,7 +544,7 @@ func TestSeekbarStats(t *testing.T) {
 	if _, err := db.Exec("UPDATE seekbar_sprites SET bytes = 42 WHERE download_id = 2"); err != nil {
 		t.Fatal(err)
 	}
-	h := NewHandler(path, nil)
+	h := testHandler(t, path)
 	status, body := call(t, http.HandlerFunc(h.SeekbarStats), map[string]any{})
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -564,7 +564,7 @@ func TestSeekbarCandidates(t *testing.T) {
 	if _, err := db.Exec("DELETE FROM seekbar_sprites WHERE download_id = 2"); err != nil {
 		t.Fatal(err)
 	}
-	h := NewHandler(path, nil)
+	h := testHandler(t, path)
 	status, body := call(t, http.HandlerFunc(h.SeekbarCandidates), map[string]any{
 		"beforeId": 99,
 		"limit":    1,
@@ -583,7 +583,7 @@ func TestSeekbarCandidates(t *testing.T) {
 }
 
 func TestGroupStats(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.GroupStats), map[string]any{"groupId": "-1"})
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -601,7 +601,7 @@ func TestGroupStats(t *testing.T) {
 }
 
 func TestGroupFiles(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.GroupFiles), map[string]any{"groupId": "-1", "limit": 1, "offset": 0, "type": "video"})
 	if status != http.StatusOK || body["total"] != float64(1) || body["hasMore"] != false {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -613,7 +613,7 @@ func TestGroupFiles(t *testing.T) {
 }
 
 func TestAllDownloads(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.AllDownloads), map[string]any{
 		"limit": 1, "offset": 0, "type": "videos", "pinnedOnly": false, "pinnedFirst": false,
 	})
@@ -627,7 +627,7 @@ func TestAllDownloads(t *testing.T) {
 }
 
 func TestDownloadsGroup(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.DownloadsGroup), map[string]any{
 		"groupId": "-1", "limit": 1, "offset": 0, "type": "videos", "pinnedOnly": false,
 	})
@@ -641,7 +641,7 @@ func TestDownloadsGroup(t *testing.T) {
 }
 
 func TestSearch(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.Search), map[string]any{
 		"query": "Cool", "limit": 50, "offset": 0, "type": "all", "order": "relevance",
 	})
@@ -661,7 +661,7 @@ func TestSearch(t *testing.T) {
 }
 
 func TestThumbsList(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	cache := t.TempDir()
 	sum := sha256.Sum256([]byte("1:320"))
 	cacheFile := filepath.Join(cache, hex.EncodeToString(sum[:])[:32]+".webp")
@@ -691,7 +691,7 @@ func TestThumbsList(t *testing.T) {
 }
 
 func TestSeekbarList(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.SeekbarList), map[string]any{
 		"limit": 1, "offset": 0,
 	})
@@ -709,7 +709,7 @@ func TestSeekbarList(t *testing.T) {
 }
 
 func TestFacesByDownload(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.FacesByDownload), map[string]any{"downloadId": 2})
 	if status != http.StatusOK || body["success"] != true || body["downloadId"] != float64(2) {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -725,7 +725,7 @@ func TestFacesByDownload(t *testing.T) {
 }
 
 func TestPersonGroups(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.PersonGroups), map[string]any{"limit": 1})
 	if status != http.StatusOK || body["success"] != true {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -741,7 +741,7 @@ func TestPersonGroups(t *testing.T) {
 }
 
 func TestPersonPhotos(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.PersonPhotos), map[string]any{"personId": 1, "limit": 1})
 	if status != http.StatusOK || body["success"] != true || body["personId"] != float64(1) || body["total"] != float64(2) {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -757,7 +757,7 @@ func TestPersonPhotos(t *testing.T) {
 }
 
 func TestAICounts(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.AICounts), map[string]any{"fileTypes": []string{"photo", "video"}})
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -768,7 +768,7 @@ func TestAICounts(t *testing.T) {
 }
 
 func TestRecoveryStats(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.RecoveryStats), map[string]any{})
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -786,7 +786,7 @@ func TestRecoveryStats(t *testing.T) {
 }
 
 func TestClusterCatalogReads(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.ClusterDownloads), map[string]any{"limit": 2, "offset": 1})
 	if status != http.StatusOK {
 		t.Fatalf("page status=%d body=%v", status, body)
@@ -820,7 +820,7 @@ func TestClusterCatalogReads(t *testing.T) {
 }
 
 func TestTelegramMediaCandidates(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	db, err := sql.Open("sqlite", h.Path)
 	if err != nil {
 		t.Fatal(err)
@@ -851,7 +851,7 @@ func TestTelegramMediaCandidates(t *testing.T) {
 }
 
 func TestFileHashCandidates(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	db, err := sql.Open("sqlite", h.Path)
 	if err != nil {
 		t.Fatal(err)
@@ -880,7 +880,7 @@ func TestFileHashCandidates(t *testing.T) {
 }
 
 func TestFileNameCandidates(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.FileNameCandidates), map[string]any{
 		"groupId": "-1", "fileName": "b.mp4", "size": 20,
 	})
@@ -900,7 +900,7 @@ func TestFileNameCandidates(t *testing.T) {
 }
 
 func TestShareLinks(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.ShareLinks), map[string]any{
 		"downloadId": 2, "includeRevoked": true, "limit": 50, "offset": 0, "search": "cool",
 	})
@@ -920,7 +920,7 @@ func TestShareLinks(t *testing.T) {
 }
 
 func TestUpdateHistory(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.UpdateHistory), map[string]any{"limit": 1})
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -940,7 +940,7 @@ func TestUpdateHistory(t *testing.T) {
 }
 
 func TestNsfwTiers(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.NsfwTiers), map[string]any{"fileTypes": []string{"photo", "video"}})
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -952,7 +952,7 @@ func TestNsfwTiers(t *testing.T) {
 }
 
 func TestNsfwHistogram(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.NsfwHistogram), map[string]any{"fileTypes": []string{"photo", "video"}, "bins": 4})
 	if status != http.StatusOK || body["bins"] != float64(4) {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -964,7 +964,7 @@ func TestNsfwHistogram(t *testing.T) {
 }
 
 func TestNsfwList(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.NsfwList), map[string]any{
 		"tier": "def_not", "fileTypes": []string{"photo", "video"}, "groupId": "-1",
 		"includeWhitelisted": false, "page": 1, "limit": 1, "fileKind": "photo",
@@ -985,7 +985,7 @@ func TestNsfwList(t *testing.T) {
 }
 
 func TestPeople(t *testing.T) {
-	h := NewHandler(makeDB(t), nil)
+	h := testHandler(t, makeDB(t))
 	status, body := call(t, http.HandlerFunc(h.People), map[string]any{"limit": 1, "offset": 0, "sort": "face_count", "dir": "desc"})
 	if status != http.StatusOK || body["total"] != float64(2) {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -1002,4 +1002,13 @@ func TestPeople(t *testing.T) {
 	if len(rows) != 2 || rows[0].(map[string]any)["label"] != nil {
 		t.Fatalf("name people=%v", body["people"])
 	}
+}
+
+// testHandler closes the handler's read pool before t.TempDir is removed:
+// Windows cannot delete a database file that is still open.
+func testHandler(t *testing.T, path string) *Handler {
+	t.Helper()
+	h := NewHandler(path, nil)
+	t.Cleanup(h.Close)
+	return h
 }

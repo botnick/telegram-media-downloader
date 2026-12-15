@@ -95,7 +95,7 @@ func TestOpenCreatesMissingDataDirectory(t *testing.T) {
 
 func TestEveryPooledConnectionHasRequiredSettings(t *testing.T) {
 	ctx := context.Background()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "data ? # with spaces"))
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "data % # with spaces"))
 	if err != nil {
 		t.Fatal(err)
 	}
