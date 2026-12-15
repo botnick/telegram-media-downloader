@@ -20,6 +20,7 @@ import { whenHistoryIdle } from './overlay-history.js';
 
 const routes = []; // { regex, paramNames, handler }
 let beforeNav = null;
+let afterNav = null;
 let activeRoute = null;
 let listening = false;
 // location.hash as of the last dispatch. popstate also fires for history
@@ -91,6 +92,11 @@ export function setBeforeNavigate(fn) {
     beforeNav = fn;
 }
 
+// Called after a route handler ran (e.g. to remember the last page).
+export function setAfterNavigate(fn) {
+    afterNav = fn;
+}
+
 function parseHash(raw) {
     let h = raw || window.location.hash || '';
     if (h.startsWith('#')) h = h.slice(1);
@@ -126,6 +132,9 @@ function dispatch() {
         } catch (e) {
             console.error('router handler', e);
         }
+        try {
+            afterNav?.(next);
+        } catch {}
         return;
     }
     // No match → fall back to /viewer. Surface a console.warn so a

@@ -24,6 +24,7 @@ import {
 import { initReauthModal } from './reauth-modal.js';
 import { initShortcuts } from './shortcuts.js';
 import * as router from './router.js';
+import * as DashPrefs from './dashboard-prefs.js';
 import * as Nav from './nav.js';
 import { getGroup as getToolGroup } from './tools-catalog.js';
 import {
@@ -356,6 +357,15 @@ async function init() {
         state.role = 'admin';
     }
     initFileToken();
+    // Dashboard prefs (#143: start page, chat view, custom sidebar
+    // folders, new-chat defaults). Fetched now so the start page is
+    // known by the time the router starts.
+    const dashPrefsReady = DashPrefs.loadDashboardPrefs();
+    DashPrefs.wireDashboardPrefs();
+    DashPrefs.onDashboardPrefsChange(() => {
+        // Only once the sidebar has its first list (no empty-state flash).
+        if (renderGroupsList._lastHtml != null) renderGroupsList();
+    });
     // Successful re-auth from the modal: refresh state.role + body
     // attribute so admin-only items become visible again WITHOUT a
     // page reload.
@@ -811,6 +821,20 @@ async function init() {
     // hasn't visited the page yet. Queue is admin-only — guests never see
     // the page or the badge, so skip the snapshot fetch.
     if (isAdmin) initQueue();
+    // Empty hash (a plain visit to the dashboard) → the configured start
+    // page. A specific hash the user opened is never overridden.
+    if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/') {
+        await Promise.race([dashPrefsReady, new Promise((r) => setTimeout(r, 2500))]);
+        const start = DashPrefs.startHash();
+        if (start && start !== '#/viewer') {
+            try {
+                history.replaceState(history.state, '', start);
+            } catch {
+                /* ignore */
+            }
+        }
+    }
+    router.setAfterNavigate(DashPrefs.rememberRoute);
     router.start();
     initMaintenanceTabs();
     // Warm the lazily-loaded page modules once the first route is up, so
@@ -1494,11 +1518,13 @@ async function loadGroups() {
 
 // Section config for the categorized sidebar. Order = render order.
 const _SIDEBAR_SECTIONS = [
-    { key: 'channel', icon: 'ri-megaphone-line', label: 'Channels' },
-    { key: 'group', icon: 'ri-group-line', label: 'Groups' },
-    { key: 'user', icon: 'ri-user-line', label: 'DMs' },
-    { key: 'bot', icon: 'ri-robot-2-line', label: 'Bots' },
-    { key: 'folder', icon: 'ri-folder-3-line', label: 'Folders' },
+    { key: 'channel', icon: 'ri-megaphone-line', label: 'Channels', labelKey: 'sidebar.section.channel' },
+    { key: 'group', icon: 'ri-group-line', label: 'Groups', labelKey: 'sidebar.section.group' },
+    { key: 'user', icon: 'ri-user-line', label: 'DMs', labelKey: 'sidebar.section.user' },
+    { key: 'bot', icon: 'ri-robot-2-line', label: 'Bots', labelKey: 'sidebar.section.bot' },
+    // Chats that only have downloaded files (no config entry). Labelled
+    // "Other" so it isn't confused with the custom folders (#143).
+    { key: 'folder', icon: 'ri-folder-3-line', label: 'Other', labelKey: 'sidebar.section.folder' },
 ];
 
 function _classifyGroupType(g) {
@@ -1586,10 +1612,10 @@ function _renderSectionHeader(sec, monitored, total, collapsed) {
     const chevron = collapsed ? 'ri-arrow-right-s-line' : 'ri-arrow-down-s-line';
     const countLabel = `${monitored}/${total}`;
     return `<button type="button" class="sidebar-section-header w-full px-3 py-1.5 text-[11px] text-tg-textSecondary uppercase tracking-wide flex items-center gap-1.5 hover:bg-tg-hover/40 transition-colors select-none"
-                    data-section="${sec.key}" aria-expanded="${!collapsed}">
+                    data-section="${escapeHtml(sec.key)}" aria-expanded="${!collapsed}">
         <i class="${chevron} text-sm transition-transform sidebar-section-chevron"></i>
         <i class="${sec.icon} text-sm"></i>
-        <span class="flex-1 text-left">${sec.label}</span>
+        <span class="flex-1 text-left truncate">${escapeHtml(sec.labelKey ? i18nT(sec.labelKey, sec.label) : sec.label)}</span>
         <span class="text-[10px] font-mono tabular-nums ${monitored > 0 ? 'text-tg-green' : ''}">${countLabel}</span>
     </button>`;
 }
@@ -1623,6 +1649,12 @@ function _wireGroupsListDelegation(list) {
         // page fetch so pagination keeps the filter). Own group → null,
         // so the per-group view honours the chip's scope.
         state.viewerPeerScope = row.dataset.peerId || null;
+        // Saved-messages chats can open as a conversation (#143: global
+        // dashboard.chatView, per-chat defaultView).
+        if (!state.viewerPeerScope && DashPrefs.chatOpenView(id) === 'conversation') {
+            navigateTo(`messages/${encodeURIComponent(String(id))}`);
+            return;
+        }
         openGroup(id, getGroupName(id));
     };
     list.addEventListener('click', async (ev) => {
@@ -1763,15 +1795,31 @@ function renderGroupsList() {
     renderGroupsList._needsResolve = false;
     renderGroupsList._unresolvedIds = new Set();
 
+    // Custom folders (#143, config.dashboard.folders) — rendered above the
+    // type sections; a chat may be in several of them.
+    const customFolders = DashPrefs.getFolders();
+    const folderedIds = new Set();
+    for (const f of customFolders) for (const c of f.chats) folderedIds.add(c);
+    const hideFoldered = DashPrefs.hideFolderedChats();
+
     // Classify into sections
     const buckets = {};
     for (const sec of _SIDEBAR_SECTIONS) buckets[sec.key] = [];
     for (const g of allGroups) {
         const cat = _classifyGroupType(g);
         g._sectionType = cat;
+        if (hideFoldered && folderedIds.has(String(g.downloadId || g.id))) continue;
         if (!buckets[cat]) buckets[cat] = [];
         buckets[cat].push(g);
     }
+    const byId = new Map();
+    for (const g of allGroups) {
+        if (!g.peerId) byId.set(String(g.downloadId || g.id), g);
+    }
+    const customSections = customFolders.map((f) => ({
+        sec: { key: `custom:${f.id}`, icon: 'ri-folder-user-line', label: f.name },
+        items: f.chats.map((c) => byId.get(c)).filter(Boolean),
+    }));
 
     // Sort within each section: monitored first, then by totalFiles desc
     const _monitorScore = (g) => {
@@ -1780,20 +1828,22 @@ function renderGroupsList() {
         if (cfg.suspended || isBlockedAccess(accessFor(cfg.id, cfg))) return 3;
         return cfg.enabled !== false ? 0 : 1;
     };
-    for (const key of Object.keys(buckets)) {
-        buckets[key].sort(
-            (a, b) =>
-                _monitorScore(a) - _monitorScore(b) || (b.totalFiles || 0) - (a.totalFiles || 0),
-        );
-    }
+    const _bySidebarOrder = (a, b) =>
+        _monitorScore(a) - _monitorScore(b) || (b.totalFiles || 0) - (a.totalFiles || 0);
+    for (const key of Object.keys(buckets)) buckets[key].sort(_bySidebarOrder);
+    for (const cs of customSections) cs.items.sort(_bySidebarOrder);
 
     const _isCollapsed = _isSidebarSectionCollapsed;
 
     // Build HTML section by section
     const parts = [];
-    for (const sec of _SIDEBAR_SECTIONS) {
-        const items = buckets[sec.key];
-        if (!items || items.length === 0) continue;
+    const sections = [
+        ...customSections,
+        ..._SIDEBAR_SECTIONS.map((sec) => ({ sec, items: buckets[sec.key] })),
+    ];
+    for (const { sec, items } of sections) {
+        // Custom folders always show (even empty) so they can be found.
+        if (!items || (items.length === 0 && !sec.key.startsWith('custom:'))) continue;
         const monitored = items.filter((g) => _monitorScore(g) === 0).length;
         const collapsed = _isCollapsed(sec.key);
         parts.push(_renderSectionHeader(sec, monitored, items.length, collapsed));

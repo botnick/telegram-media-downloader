@@ -158,7 +158,7 @@ Saved text of chats with `archiveMessages` on (see
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/chats/{id}/messages` | Admin | Saved messages, oldest first in the page. Query: `limit` (1–200, default 60), `before` / `after` (message ID), `topic` (forum topic ID), `q` (search text). Returns `messages`, `hasOlder`, `hasNewer`, `total`, `deleted`, `firstDate`, `lastDate`, `enabled` and the chat's `topics`. Each message carries its `media` (downloaded files with `id`, `fullPath`, `type`, `storage`) and a short `reply` preview. |
+| `GET` | `/api/chats/{id}/messages` | Admin | Saved messages, oldest first in the page. Query: `limit` (1–200, default 60), `before` / `after` (message ID), `topic` (forum topic ID), `q` (search text). Jump instead of paging with `around=<message id>` (page centred on it), `date=<unix seconds>` (first message at or after it) or `oldest=1`; these add `jump: {anchor, found}`, where `found` is false when that message was never saved. Returns `messages`, `hasOlder`, `hasNewer`, `total`, `deleted`, `firstDate`, `lastDate`, `enabled` and the chat's `topics`. Each message carries its `media` (downloaded files with `id`, `fullPath`, `type`, `storage`) and a short `reply` preview. |
 | `GET` | `/api/chats/{id}/messages/export?format=json\|html` | Admin | Download the whole archive of one chat, oldest first. |
 
 ## Downloads and library

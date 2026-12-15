@@ -106,7 +106,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	localColumns := `d.id, CAST(d.group_id AS TEXT) AS group_id, d.group_name, d.file_name,
         d.file_path, d.file_size, d.file_type, CAST(d.created_at AS TEXT) AS created_at,
         d.pending_until, d.rescued_at, d.pinned, sb.duration_sec, 'self' AS peer_id,
-        NULL AS peer_name`
+        NULL AS peer_name, d.message_id`
 	var total int64
 	prefixMatches := false
 	if q.search != "" && !peers {
@@ -141,7 +141,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		localColumns += ", CAST(strftime('%s', d.created_at) AS INTEGER) * 1000 AS sort_ts"
 		peerColumns := `d.remote_id AS id, d.group_id, d.group_name, d.file_name, d.file_path,
             d.file_size, d.file_type, d.created_at, NULL AS pending_until, NULL AS rescued_at,
-            0 AS pinned, NULL AS duration_sec, d.peer_id, p.name AS peer_name,
+            0 AS pinned, NULL AS duration_sec, d.peer_id, p.name AS peer_name, NULL AS message_id,
             CAST(d.created_at AS INTEGER) AS sort_ts`
 		peerWhere := strings.ReplaceAll(where, "d.pinned = 1", "0 = 1")
 		peerArgs := append([]any(nil), args...)
@@ -155,7 +155,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		from = " FROM (SELECT " + localColumns + from + " WHERE " + where +
 			" UNION ALL SELECT " + peerColumns + " FROM peer_downloads d LEFT JOIN peers p ON p.peer_id = d.peer_id WHERE " + peerWhere + ") d"
 		where, args = "1 = 1", append(args, peerArgs...)
-		localColumns = "d.id, d.group_id, d.group_name, d.file_name, d.file_path, d.file_size, d.file_type, d.created_at, d.pending_until, d.rescued_at, d.pinned, d.duration_sec, d.peer_id, d.peer_name"
+		localColumns = "d.id, d.group_id, d.group_name, d.file_name, d.file_path, d.file_size, d.file_type, d.created_at, d.pending_until, d.rescued_at, d.pinned, d.duration_sec, d.peer_id, d.peer_name, d.message_id"
 		order = "d.sort_ts DESC, d.id DESC"
 	}
 	if q.pinnedFirst {
@@ -185,10 +185,10 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	for rows.Next() {
 		var id, pinned int64
 		var groupID, groupName, name, filePath, kind, peerID, peerName sql.NullString
-		var size, pending, rescued sql.NullInt64
+		var size, pending, rescued, messageID sql.NullInt64
 		var duration sql.NullFloat64
 		var created any
-		if err := rows.Scan(&id, &groupID, &groupName, &name, &filePath, &size, &kind, &created, &pending, &rescued, &pinned, &duration, &peerID, &peerName); err != nil {
+		if err := rows.Scan(&id, &groupID, &groupName, &name, &filePath, &size, &kind, &created, &pending, &rescued, &pinned, &duration, &peerID, &peerName, &messageID); err != nil {
 			return nil, 0, err
 		}
 		displayName := groupName.String
@@ -226,6 +226,10 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 			"extension": filepath.Ext(fileName), "modified": created, "pendingUntil": nullableInt(pending),
 			"rescuedAt": nullableInt(rescued), "pinned": pinned == 1, "peer_id": peerID.String,
 			"peer_name": nullableString(peerName), "duration": nullableFloat(duration),
+		}
+		if messageID.Valid && messageID.Int64 > 0 && peerID.String == "self" && kind.String != "stories" {
+			// Lets the viewer open the archived message this file came from.
+			item["messageId"] = messageID.Int64
 		}
 		if !filePath.Valid && peerID.String == "self" {
 			a.describeArchived(tx, r.Context(), id, item, archiveOnline)

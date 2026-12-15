@@ -6,10 +6,11 @@
 import { api } from './api.js';
 import { escapeHtml, showToast } from './utils.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
-import { navigate } from './router.js';
+import { navigate, getActiveRoute } from './router.js';
 import { getThumbUrl } from './media-url.js';
 
-let cur = null; // { groupId, name, messages, hasOlder, total, deleted, enabled, topics, q, topic }
+let cur = null; // { groupId, name, messages, hasOlder, hasNewer, total, deleted, enabled, topics, q, topic, firstDate, lastDate }
+let busy = false; // a page fetch (older / newer / jump) is in flight
 
 function root() {
     let el = document.getElementById('page-messages');
@@ -238,7 +239,10 @@ function bubbleHtml(m, showTopic) {
     ]
         .filter(Boolean)
         .join(' · ');
-    return `<div class="cv-msg${m.deleted ? ' is-deleted' : ''}${m.senderId === 'self' ? ' is-out' : ''}" id="cv-m${m.id}" data-id="${m.id}">
+    // Album parts merged into this bubble stay reachable by their own id
+    // (reply targets, jump anchors).
+    const parts = m.parts?.length ? ` data-parts=" ${m.parts.join(' ')} "` : '';
+    return `<div class="cv-msg${m.deleted ? ' is-deleted' : ''}${m.senderId === 'self' ? ' is-out' : ''}" id="cv-m${m.id}" data-id="${m.id}"${parts}>
         <div class="cv-bubble">
             <div class="cv-head"><span class="cv-name" style="--cv-hue:${hue}">${escapeHtml(name)}</span>${topic}</div>
             ${fwd}${reply}
@@ -270,6 +274,7 @@ function mergeAlbums(list) {
                 prev.entities = m.entities;
             }
             prev.deleted = prev.deleted || m.deleted;
+            prev.parts = [...(prev.parts || []), m.id];
             continue;
         }
         out.push({ ...m, media: [...(m.media || [])] });
@@ -325,6 +330,14 @@ function render() {
                        </select>`
                     : ''
             }
+            <div class="cv-jump" role="group" aria-label="${escapeHtml(i18nT('messages.jump.label', 'Jump to'))}">
+                <button type="button" class="cv-btn" data-cv-oldest title="${escapeHtml(i18nT('messages.jump.oldest', 'Oldest'))}" aria-label="${escapeHtml(i18nT('messages.jump.oldest', 'Oldest'))}"><i class="ri-skip-up-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('messages.jump.oldest', 'Oldest'))}</span></button>
+                <label class="cv-btn cv-date" title="${escapeHtml(i18nT('messages.jump.date', 'Jump to date'))}">
+                    <i class="ri-calendar-line" aria-hidden="true"></i>
+                    <input type="date" data-cv-date value="${escapeHtml(cur.dateValue || '')}"${cur.firstDate ? ` min="${isoDay(cur.firstDate)}"` : ''}${cur.lastDate ? ` max="${isoDay(cur.lastDate)}"` : ''} aria-label="${escapeHtml(i18nT('messages.jump.date', 'Jump to date'))}">
+                </label>
+                <button type="button" class="cv-btn" data-cv-newest title="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}" aria-label="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}"><i class="ri-skip-down-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}</span></button>
+            </div>
             <div class="cv-export">
                 <a class="cv-btn" href="${exportUrl('html')}" download><i class="ri-file-code-line" aria-hidden="true"></i><span>HTML</span></a>
                 <a class="cv-btn" href="${exportUrl('json')}" download><i class="ri-braces-line" aria-hidden="true"></i><span>JSON</span></a>
@@ -350,12 +363,43 @@ function render() {
                                 : i18nT('messages.empty_off', 'No saved messages.'),
                       )}</p>`
             }
+            ${cur.hasNewer && cur.messages.length ? `<div class="cv-more"><button type="button" class="cv-btn" data-cv-newer>${escapeHtml(i18nT('messages.newer', 'Load newer messages'))}</button></div>` : ''}
         </div>`;
+    watchNewer();
 }
 
-async function load({ before = 0 } = {}) {
+function isoDay(sec) {
+    const d = new Date(sec * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// Auto-load newer messages when the "Load newer" row scrolls into view
+// (after a jump the page can sit mid-archive).
+let newerObserver = null;
+function watchNewer() {
+    newerObserver?.disconnect();
+    newerObserver = null;
+    const btn = root().querySelector('[data-cv-newer]');
+    if (!btn || typeof IntersectionObserver === 'undefined') return;
+    newerObserver = new IntersectionObserver(
+        (entries) => {
+            if (entries.some((e) => e.isIntersecting)) loadNewer();
+        },
+        { root: document.getElementById('content-area'), rootMargin: '0px 0px 200px 0px' },
+    );
+    newerObserver.observe(btn);
+}
+
+// One page of the archive. At most one of before / after / around / date /
+// oldest is set; with none the newest page comes back.
+async function load({ before = 0, after = 0, around = 0, date = 0, oldest = false } = {}) {
     const params = new URLSearchParams({ limit: '80' });
     if (before) params.set('before', String(before));
+    else if (after) params.set('after', String(after));
+    else if (around) params.set('around', String(around));
+    else if (date) params.set('date', String(date));
+    else if (oldest) params.set('oldest', '1');
     if (cur.q) params.set('q', cur.q);
     if (cur.topic) params.set('topic', String(cur.topic));
     const r = await api.get(`/api/chats/${encodeURIComponent(cur.groupId)}/messages?${params}`);
@@ -365,14 +409,7 @@ async function load({ before = 0 } = {}) {
 async function refresh({ keepBottom = true } = {}) {
     try {
         const r = await load();
-        Object.assign(cur, {
-            messages: r.messages || [],
-            hasOlder: !!r.hasOlder,
-            total: r.total || 0,
-            deleted: r.deleted || 0,
-            enabled: !!r.enabled,
-            topics: r.topics || [],
-        });
+        applyPage(r);
     } catch (e) {
         showToast(e?.data?.error || e?.message || i18nT('messages.load_failed', 'Could not load messages'), 'error');
         cur.messages = [];
@@ -384,18 +421,106 @@ async function refresh({ keepBottom = true } = {}) {
     }
 }
 
+function applyPage(r) {
+    Object.assign(cur, {
+        messages: r.messages || [],
+        hasOlder: !!r.hasOlder,
+        hasNewer: !!r.hasNewer,
+        total: r.total || 0,
+        deleted: r.deleted || 0,
+        enabled: !!r.enabled,
+        topics: r.topics || [],
+        firstDate: r.firstDate || 0,
+        lastDate: r.lastDate || 0,
+    });
+}
+
+function loadFailed(e) {
+    showToast(e?.data?.error || e?.message || i18nT('messages.load_failed', 'Could not load messages'), 'error');
+}
+
+// Replaces the list with the page around a message / date / the start of
+// the archive, then scrolls to and flashes the anchor. Returns the jump
+// result ({anchor, found}) or null on a failed request.
+async function jumpLoad(opts) {
+    let r;
+    busy = true;
+    try {
+        r = await load(opts);
+    } catch (e) {
+        loadFailed(e);
+        return null;
+    } finally {
+        busy = false;
+    }
+    const jump = r.jump || { anchor: 0, found: true };
+    if (jump.found === false) return jump;
+    // around= under a search / topic filter: the message exists but is
+    // outside the filter, so the page does not contain it.
+    if (opts.around && !(r.messages || []).some((m) => m.id === jump.anchor)) return { ...jump, filtered: true };
+    applyPage(r);
+    render();
+    if (jump.anchor) flash(jump.anchor, { smooth: false });
+    else if (opts.oldest) {
+        const area = document.getElementById('content-area');
+        if (area) area.scrollTop = 0;
+    }
+    return jump;
+}
+
+function msgEl(id) {
+    if (id == null || id === '') return null;
+    return document.getElementById(`cv-m${id}`) || root().querySelector(`[data-parts~="${Number(id)}"]`);
+}
+
+function flash(id, { smooth = true } = {}) {
+    const el = msgEl(id);
+    if (!el) return false;
+    el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+    el.classList.remove('is-flash');
+    void el.offsetWidth;
+    el.classList.add('is-flash');
+    setTimeout(() => el.classList.remove('is-flash'), 1800);
+    return true;
+}
+
+async function loadNewer() {
+    const last = cur?.messages[cur.messages.length - 1];
+    if (!last || !cur.hasNewer || busy) return;
+    busy = true;
+    const area = document.getElementById('content-area');
+    const top = area ? area.scrollTop : 0;
+    try {
+        const r = await load({ after: last.id });
+        const have = new Set(cur.messages.map((m) => m.id));
+        cur.messages = [...cur.messages, ...(r.messages || []).filter((m) => !have.has(m.id))];
+        cur.hasNewer = !!r.hasNewer;
+    } catch (e) {
+        loadFailed(e);
+        return;
+    } finally {
+        busy = false;
+    }
+    render();
+    if (area) area.scrollTop = top;
+}
+
 async function loadOlder() {
     const first = cur.messages[0];
-    if (!first) return;
+    if (!first || busy) return;
     const area = document.getElementById('content-area');
     const before = area ? area.scrollHeight - area.scrollTop : 0;
     try {
+        busy = true;
         const r = await load({ before: first.id });
-        cur.messages = [...(r.messages || []), ...cur.messages];
+        const have = new Set(cur.messages.map((m) => m.id));
+        cur.messages = [...(r.messages || []).filter((m) => !have.has(m.id)), ...cur.messages];
         cur.hasOlder = !!r.hasOlder;
     } catch (e) {
-        showToast(e?.data?.error || e?.message || i18nT('messages.load_failed', 'Could not load messages'), 'error');
+        loadFailed(e);
         return;
+    } finally {
+        busy = false;
     }
     render();
     if (area) area.scrollTop = area.scrollHeight - before;
@@ -409,15 +534,39 @@ async function openMedia(id) {
     Viewer.openMediaViewerSingle({ id: f.id, name: f.name, fullPath: f.fullPath, type: f.type, size: f.size, peer_id: 'self' });
 }
 
-function jumpTo(id) {
-    const el = document.getElementById(`cv-m${id}`);
-    if (!el) {
-        showToast(i18nT('messages.jump_unloaded', 'That message is further up: load older messages to reach it.'), 'info');
-        return;
+function notArchived() {
+    showToast(i18nT('messages.jump.not_found', "That message isn't in the archive"), 'info');
+}
+
+// Opens the page centred on one message. Tries the active search / topic
+// first; a message outside that filter is then looked up in the whole
+// archive (the filter is cleared) rather than reported missing.
+async function openAround(id) {
+    let jump = await jumpLoad({ around: id });
+    if ((jump?.found === false || jump?.filtered) && (cur.q || cur.topic)) {
+        const saved = { q: cur.q, topic: cur.topic };
+        cur.q = '';
+        cur.topic = 0;
+        jump = await jumpLoad({ around: id });
+        if (jump?.found !== true || jump.filtered) Object.assign(cur, saved);
     }
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    el.classList.add('is-flash');
-    setTimeout(() => el.classList.remove('is-flash'), 1400);
+    return jump;
+}
+
+async function jumpTo(id) {
+    if (!id) return;
+    if (flash(id)) return;
+    const jump = await openAround(Number(id));
+    if (jump && (jump.found === false || jump.filtered)) notArchived();
+}
+
+function jumpToDate(value) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+    if (!m) return;
+    cur.dateValue = value;
+    // Local midnight of the chosen day.
+    const sec = Math.floor(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() / 1000);
+    jumpLoad({ date: sec });
 }
 
 let wired = false;
@@ -428,7 +577,25 @@ function wire() {
     el.addEventListener('click', (e) => {
         if (!cur) return;
         const t = e.target;
+        const dateBtn = t.closest('.cv-date');
+        if (dateBtn && !t.matches('input')) {
+            try {
+                dateBtn.querySelector('input')?.showPicker?.();
+            } catch {
+                /* not allowed here: the label still focuses the input */
+            }
+            return;
+        }
         if (t.closest('[data-cv-older]')) return void loadOlder();
+        if (t.closest('[data-cv-newer]')) return void loadNewer();
+        if (t.closest('[data-cv-oldest]')) {
+            cur.dateValue = '';
+            return void jumpLoad({ oldest: true });
+        }
+        if (t.closest('[data-cv-newest]')) {
+            cur.dateValue = '';
+            return void refresh();
+        }
         if (t.closest('[data-cv-gallery]')) return void navigate(`#/viewer/${encodeURIComponent(cur.groupId)}`);
         if (t.closest('[data-cv-settings]')) return void navigate(`#/groups/${encodeURIComponent(cur.groupId)}`);
         if (t.closest('[data-cv-clear]')) {
@@ -455,6 +622,7 @@ function wire() {
         refresh();
     });
     el.addEventListener('change', (e) => {
+        if (cur && e.target.matches('[data-cv-date]')) return void jumpToDate(e.target.value);
         if (!cur || !e.target.matches('[data-cv-topic]')) return;
         cur.topic = e.target.value ? Number(e.target.value) : 0;
         refresh();
@@ -465,8 +633,18 @@ export async function showConversation({ groupId, name }) {
     root();
     wire();
     if (!cur || cur.groupId !== String(groupId)) {
-        cur = { groupId: String(groupId), name, messages: [], hasOlder: false, total: 0, deleted: 0, enabled: false, topics: [], q: '', topic: 0 };
+        cur = { groupId: String(groupId), name, messages: [], hasOlder: false, hasNewer: false, total: 0, deleted: 0, enabled: false, topics: [], q: '', topic: 0, firstDate: 0, lastDate: 0, dateValue: '' };
     }
+    // Deep link: #/messages/<groupId>?msg=<messageId> opens centred on it.
+    const msg = Number(getActiveRoute()?.query?.msg || 0);
     render();
+    if (msg > 0) {
+        cur.q = '';
+        cur.topic = 0;
+        cur.dateValue = '';
+        const jump = await jumpLoad({ around: msg });
+        if (jump?.found === true && !jump.filtered) return;
+        if (jump) notArchived();
+    }
     await refresh();
 }

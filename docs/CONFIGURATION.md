@@ -20,6 +20,7 @@ port to listen on and how to sit behind a proxy.
 | **Settings → Downloads** | Concurrent downloads (1–50, the starting point of the [adaptive concurrency](#advanced-settings)), attempts per file (1–20, counting the first), bandwidth limit (0 = unlimited), skip duplicates, [folders for forum topics](#folders-for-forum-topics) (`download.folderLayout`), [keep the computer awake](#keep-the-computer-awake) (`download.preventSleep`) |
 | **Settings → Downloads** (disk) | Library size cap (`maxTotalSize`) and **Auto-rotate when full**, see [disk rotation](#advanced-settings) |
 | **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, HTTP, MTProxy), dashboard and guest passwords, share links, CSP and HTTPS policy, rescue mode, appearance |
+| **Settings → Dashboard** | Start page (`dashboard.startPage`: `viewer`, `groups`, `queue` or `last`), open chats as media or conversation (`dashboard.chatView`; a chat can override it with `defaultView`), your own sidebar folders (`dashboard.folders`: `[{id, name, chats: [chat ids]}]`, in display order), and defaults for chats added from now on (`newChatDefaults: {filters: {photos, videos, …}, archiveMessages}`; existing chats are not changed) |
 | **Settings → Forward protection** | Protect forwarded copies by default (`forwarding.protect`); a chat can override it |
 | **Chats → a chat** | Monitor on/off, media types, senders, forum topics and their folder layout (`folderLayout`), [Save all messages](#message-archive) (`archiveMessages`), **Comments…** on a channel (adds its discussion group as a chat with `commentsOf: "<channel id>"`, so the channel's posts copied into the group are skipped), [import an existing folder](#import-an-existing-collection), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
 | **Maintenance** | Updates, database tools, logs, sessions, cluster pairing and sweep, seekbar previews, NSFW review |
@@ -110,7 +111,10 @@ not only its media. It is off by default.
   `#/messages/<chat id>`. The page works offline: it reads only the local
   database and the downloaded files. It can search (any language, also
   Thai and Chinese without spaces), filter by forum topic, jump to the
-  message a reply quotes and open downloaded media in the viewer.
+  oldest or newest message or to a date, jump to the message a reply
+  quotes (loaded even when it is far away) and open downloaded media in
+  the viewer. *Show in conversation* in the media viewer opens the message
+  a file came from.
 - **Export:** HTML (one readable page) or JSON, oldest message first.
 - **Access:** admin only. Guests cannot read the archive.
 - **Removing it:** turning the switch off stops saving; messages already

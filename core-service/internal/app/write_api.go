@@ -344,12 +344,13 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 				groupID = parsed
 			}
 		}
-		saved = map[string]any{"id": groupID, "name": "Unknown", "enabled": false, "filters": newGroupFilters(), "autoForward": map[string]any{"enabled": false, "destination": nil, "deleteAfterForward": false}, "trackUsers": map[string]any{"enabled": false, "users": []any{}}, "topics": map[string]any{"enabled": false, "ids": []any{}}}
+		saved = map[string]any{"id": groupID, "name": "Unknown", "enabled": false, "autoForward": map[string]any{"enabled": false, "destination": nil, "deleteAfterForward": false}, "trackUsers": map[string]any{"enabled": false, "users": []any{}}, "topics": map[string]any{"enabled": false, "ids": []any{}}}
+		applyNewChatDefaults(config, saved)
 		for key, value := range patch {
 			switch key {
 			case "filters":
 				if incoming, ok := value.(map[string]any); ok {
-					merged := normalizedGroupFilters(nil)
+					merged, _ := newChatDefaults(config)
 					for k, v := range incoming {
 						merged[k] = v
 					}
@@ -363,6 +364,8 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 					return
 				} else if v {
 					saved[key] = true
+				} else {
+					delete(saved, key)
 				}
 			case "folderLayout":
 				if v, ok := value.(string); ok && download.ValidLayout(v) {

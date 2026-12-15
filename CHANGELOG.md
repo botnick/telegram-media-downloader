@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.19.0] — 2026-12-15
+Requested by **[@sampotter123](https://github.com/sampotter123)** in #143. Thank you!
+### Added
+- **Settings → Dashboard.**
+  - **Open on start:** All media (as before), Chats, Queue, or the last page you had open. It applies when you open the dashboard address without a page. Guests always start on All media.
+  - **Open chats in:** Media or Conversation. Conversation is used only for chats with *Save all messages* on. Each chat can choose for itself on its page (*In the dashboard → Open this chat in*).
+- **Your own chat folders.** Create, rename, reorder and delete them under **Settings → Dashboard → Chat folders**, and tick folders on a chat's page. They appear at the top of the sidebar, can be collapsed, and a chat can be in several. They only arrange the sidebar: download folders and monitoring are not touched. An option hides foldered chats from the type sections. The old sidebar section for chats that only have files is now called **Other**.
+- **Defaults for new chats** (Settings → Dashboard): media types and *Save all messages* for chats you add from now on, including chats added by a backfill. Existing chats keep their settings.
+- **Conversation navigation:**
+  - **Oldest**, **Newest** and **jump to a date**. The page loads that part of the archive directly; there is no need to load older messages again and again.
+  - After a jump, newer messages load when you scroll down.
+  - Clicking a quoted reply loads the original message even when it is far away, or says it is not in the archive.
+- **Show in conversation** in the media viewer opens the saved message a file came from, highlighted with the messages around it. It reads the local archive, so it works even after the message is gone from Telegram.
+- API: `GET /api/chats/{id}/messages` accepts `around=<message id>`, `date=<unix seconds>` and `oldest=1`, and returns `jump: {anchor, found}`. Gallery items carry `messageId`.
+### Changed
+- Service worker cache version `v319000`.
+
 ## [3.18.0] — 2026-12-15
 Thanks to **[@sampotter123](https://github.com/sampotter123)** (#142, #137) and **[@M2MTek](https://github.com/M2MTek)** (#134).
 ### Fixed

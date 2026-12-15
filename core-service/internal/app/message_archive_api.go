@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"math"
@@ -95,21 +96,9 @@ func archiveSearchWhere(q string) (string, []any) {
 }
 
 // archivedPage lists messages of a chat, oldest first. before/after page by
-// (date, message_id); around centres the page on a message.
+// (date, message_id); archivedAround centres a page on a jump target.
 func (a *App) archivedPage(ctx context.Context, groupID string, before, after, limit, topic int, q string) ([]archivedView, bool, bool, error) {
-	where := `group_id=?`
-	args := []any{groupID}
-	if topic > 0 {
-		if topic == generalTopicID {
-			where += ` AND (topic_id=? OR topic_id IS NULL)`
-		} else {
-			where += ` AND topic_id=?`
-		}
-		args = append(args, topic)
-	}
-	sw, sargs := archiveSearchWhere(q)
-	where += sw
-	args = append(args, sargs...)
+	where, args := archiveFilter(groupID, topic, q)
 	order := `DESC`
 	cursor := ``
 	var cargs []any
@@ -122,21 +111,8 @@ func (a *App) archivedPage(ctx context.Context, groupID string, before, after, l
 		cursor = ` AND (date, message_id) < (SELECT date, message_id FROM tgdl_chat_messages WHERE group_id=? AND message_id=?)`
 		cargs = []any{groupID, before}
 	}
-	rows, err := a.db.Reader.QueryContext(ctx, `SELECT `+archivedColumns+` FROM tgdl_chat_messages WHERE `+where+cursor+` ORDER BY date `+order+`, message_id `+order+` LIMIT ?`,
-		append(append(args, cargs...), limit+1)...)
+	out, err := a.archivedQuery(ctx, where+cursor, append(args, cargs...), order, limit+1)
 	if err != nil {
-		return nil, false, false, err
-	}
-	defer rows.Close()
-	var out []archivedView
-	for rows.Next() {
-		v, err := scanArchived(rows)
-		if err != nil {
-			return nil, false, false, err
-		}
-		out = append(out, v)
-	}
-	if err := rows.Err(); err != nil {
 		return nil, false, false, err
 	}
 	more := len(out) > limit
@@ -153,6 +129,101 @@ func (a *App) archivedPage(ctx context.Context, groupID string, before, after, l
 		hasOlder, hasNewer = true, more
 	}
 	return out, hasOlder, hasNewer, nil
+}
+
+// archiveFilter is the WHERE clause shared by every page query: the chat,
+// an optional forum topic and an optional search.
+func archiveFilter(groupID string, topic int, q string) (string, []any) {
+	where := `group_id=?`
+	args := []any{groupID}
+	if topic > 0 {
+		if topic == generalTopicID {
+			where += ` AND (topic_id=? OR topic_id IS NULL)`
+		} else {
+			where += ` AND topic_id=?`
+		}
+		args = append(args, topic)
+	}
+	sw, sargs := archiveSearchWhere(q)
+	return where + sw, append(args, sargs...)
+}
+
+func (a *App) archivedQuery(ctx context.Context, where string, args []any, order string, n int) ([]archivedView, error) {
+	rows, err := a.db.Reader.QueryContext(ctx, `SELECT `+archivedColumns+` FROM tgdl_chat_messages WHERE `+where+` ORDER BY date `+order+`, message_id `+order+` LIMIT ?`,
+		append(args, n)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []archivedView
+	for rows.Next() {
+		v, err := scanArchived(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// archiveAnchor picks where a jump lands. A message id lands on that
+// message (found=false when it was never archived); a unix date lands on
+// the first message at or after it; oldest lands on the first message.
+type archiveAnchor struct {
+	message int
+	date    int64
+	oldest  bool
+}
+
+// archivedAround returns one page centred on the anchor, oldest first, and
+// the id of the message the view should highlight (0 when there is none).
+func (a *App) archivedAround(ctx context.Context, groupID string, at archiveAnchor, limit, topic int, q string) (list []archivedView, hasOlder, hasNewer bool, anchor int, found bool, err error) {
+	where, args := archiveFilter(groupID, topic, q)
+	var date int64
+	var mid int
+	switch {
+	case at.message > 0:
+		err = a.db.Reader.QueryRowContext(ctx, `SELECT date FROM tgdl_chat_messages WHERE group_id=? AND message_id=?`, groupID, at.message).Scan(&date)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, false, false, 0, false, nil
+		}
+		if err != nil {
+			return
+		}
+		mid, found = at.message, true
+	case at.oldest:
+		date, mid = math.MinInt64, math.MinInt32
+	default:
+		date, mid = at.date, math.MinInt32
+	}
+	older, err := a.archivedQuery(ctx, where+` AND (date, message_id) < (?, ?)`, append(append([]any{}, args...), date, mid), `DESC`, limit+1)
+	if err != nil {
+		return
+	}
+	newer, err := a.archivedQuery(ctx, where+` AND (date, message_id) >= (?, ?)`, append(append([]any{}, args...), date, mid), `ASC`, limit+1)
+	if err != nil {
+		return
+	}
+	// Half the page before the target and half from it on; a short side
+	// gives its room to the other so the page stays full near either end.
+	takeOld := min(len(older), limit/2)
+	takeNew := min(len(newer), limit-takeOld)
+	takeOld = min(len(older), limit-takeNew)
+	hasOlder, hasNewer = len(older) > takeOld, len(newer) > takeNew
+	for i := takeOld - 1; i >= 0; i-- {
+		list = append(list, older[i])
+	}
+	list = append(list, newer[:takeNew]...)
+	switch {
+	case found:
+		anchor = at.message
+	case takeNew > 0:
+		anchor = newer[0].ID
+	case takeOld > 0:
+		// A date after the newest message lands on the newest one.
+		anchor = older[0].ID
+	}
+	return list, hasOlder, hasNewer, anchor, found, nil
 }
 
 // attachArchiveDetails adds the downloaded media and the replied-to message
@@ -273,7 +344,32 @@ func (a *App) handleArchivedMessages(w http.ResponseWriter, r *http.Request) {
 	after := archiveQueryInt(r, "after", 0, 0, math.MaxInt32)
 	topic := archiveQueryInt(r, "topic", 0, 0, math.MaxInt32)
 	q := r.URL.Query().Get("q")
-	list, hasOlder, hasNewer, err := a.archivedPage(r.Context(), groupID, before, after, limit, topic, q)
+	at := archiveAnchor{
+		message: archiveQueryInt(r, "around", 0, 0, math.MaxInt32),
+		oldest:  r.URL.Query().Get("oldest") == "1",
+	}
+	if d := r.URL.Query().Get("date"); d != "" {
+		n, perr := strconv.ParseInt(d, 10, 64)
+		if perr != nil {
+			writeJSONError(w, http.StatusBadRequest, "date must be unix seconds")
+			return
+		}
+		at.date = n
+	}
+	var (
+		list               []archivedView
+		hasOlder, hasNewer bool
+		err                error
+		jump               map[string]any
+	)
+	if at.message > 0 || at.oldest || at.date != 0 {
+		var anchor int
+		var found bool
+		list, hasOlder, hasNewer, anchor, found, err = a.archivedAround(r.Context(), groupID, at, limit, topic, q)
+		jump = map[string]any{"anchor": anchor, "found": found || at.message == 0}
+	} else {
+		list, hasOlder, hasNewer, err = a.archivedPage(r.Context(), groupID, before, after, limit, topic, q)
+	}
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "message archive query failed")
 		return
@@ -293,6 +389,7 @@ func (a *App) handleArchivedMessages(w http.ResponseWriter, r *http.Request) {
 		"messages": list, "hasOlder": hasOlder, "hasNewer": hasNewer,
 		"total": total, "deleted": deleted, "firstDate": first.Int64, "lastDate": last.Int64,
 		"enabled": archiveMessagesOn(cfg, groupID), "topics": a.archiveTopics(r.Context(), groupID),
+		"jump": jump,
 	})
 }
 

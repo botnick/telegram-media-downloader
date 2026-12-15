@@ -377,6 +377,7 @@ func (a *App) initializeHistory(ctx context.Context, id, accountID string, dialo
 	added := false
 	if group == nil {
 		group = manualGroup(dialog)
+		applyNewChatDefaults(cfg, group)
 		groups, _ := cfg["groups"].([]any)
 		cfg["groups"] = append(groups, group)
 		j.GroupID = dialog.ID

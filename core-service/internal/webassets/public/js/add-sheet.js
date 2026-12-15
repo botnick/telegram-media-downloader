@@ -10,7 +10,8 @@
 // else goes to GET /api/chats/lookup.
 //
 // Turning Monitor on for a chat that isn't configured yet adds it with
-// photos + videos only and says so, with a "Customize" link to its chat
+// the "Defaults for new chats" (Settings → Dashboard; photos + videos when
+// none are saved) and says so, with a "Customize" link to its chat
 // details page — no settings dialog in the way.
 
 import { api } from './api.js';
@@ -20,18 +21,26 @@ import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { openSheet } from './sheet.js';
 import { navigate } from './router.js';
 import { accessBadgeHtml, accessFor, isBlockedAccess, openLeaveChatSheet } from './chat-access.js';
+import {
+    BUILTIN_NEW_CHAT_FILTERS,
+    getNewChatDefaults,
+    loadDashboardPrefs,
+    newChatDefaultsSaved,
+} from './dashboard-prefs.js';
 
-/** Media types a chat gets when it's added from a row or the Add sheet. */
-export const NEW_CHAT_FILTERS = {
-    photos: true,
-    videos: true,
-    files: false,
-    links: false,
-    voice: false,
-    gifs: false,
-    stickers: false,
-    urls: false,
-};
+/** Media types a chat gets when no "Defaults for new chats" are saved. */
+export const NEW_CHAT_FILTERS = BUILTIN_NEW_CHAT_FILTERS;
+
+/**
+ * Media filters for a chat being added now: the saved "Defaults for new
+ * chats" (config.newChatDefaults). Sent explicitly so the entry matches
+ * what the row says; message archiving is left to the server, which
+ * applies the default when the request doesn't mention it.
+ */
+export async function newChatFilters() {
+    await loadDashboardPrefs();
+    return { ...getNewChatDefaults().filters };
+}
 
 /** This instance's config entry for a chat (not a cluster peer's copy). */
 export function findConfigGroup(id) {
@@ -79,7 +88,7 @@ export async function saveChatConfig(id, body) {
     return merged;
 }
 
-/** Monitor on/off. A chat that isn't configured yet is added (photos + videos). */
+/** Monitor on/off. A chat that isn't configured yet is added with the new-chat defaults. */
 export async function setChatMonitoring(chat, on) {
     if (on && (isBlockedAccess(accessFor(chat.id, chat)) || chat.dmDisabled || chat.suspended)) {
         throw new Error(i18nT('access.backfill_off', "This chat can't be reached"));
@@ -90,7 +99,7 @@ export async function setChatMonitoring(chat, on) {
     return saveChatConfig(chat.id, {
         name: chat.name,
         enabled: on,
-        filters: { ...NEW_CHAT_FILTERS },
+        filters: await newChatFilters(),
     });
 }
 
@@ -258,7 +267,7 @@ export function wireChatResultRows(container, opts = {}) {
             const btn = e.target.closest('[data-cr-backfill]');
             const chat = getChat(row);
             if (btn.disabled || isBlockedAccess(accessFor(id, chat)) || chat.dmDisabled || chat.suspended) return;
-            // Not configured yet: add it (paused, photos + videos) so the
+            // Not configured yet: add it (paused, new-chat defaults) so the
             // backfill downloads what the row promised.
             if (!findConfigGroup(id) && !chat.inConfig) {
                 btn.disabled = true;
@@ -266,7 +275,7 @@ export function wireChatResultRows(container, opts = {}) {
                     await saveChatConfig(id, {
                         name: chat.name,
                         enabled: false,
-                        filters: { ...NEW_CHAT_FILTERS },
+                        filters: await newChatFilters(),
                     });
                 } catch (err) {
                     showToast(err?.data?.error || err?.message || 'Failed', 'error');
@@ -299,7 +308,11 @@ export function wireChatResultRows(container, opts = {}) {
                 const note = row.querySelector('[data-cr-note]');
                 if (note && wasNew && next) {
                     note.innerHTML = `<i class="ri-check-line" aria-hidden="true"></i>
-                        <span>${escapeHtml(i18nT('add.row.monitoring_now', 'Monitoring photos and videos.'))}</span>
+                        <span>${escapeHtml(
+                            newChatDefaultsSaved()
+                                ? i18nT('add.row.monitoring_defaults', 'Monitoring with your defaults for new chats.')
+                                : i18nT('add.row.monitoring_now', 'Monitoring photos and videos.'),
+                        )}</span>
                         <button type="button" class="cr-link" data-cr-customize>${escapeHtml(i18nT('add.row.customize', 'Customize'))}</button>`;
                     note.classList.remove('hidden');
                 } else if (note) {

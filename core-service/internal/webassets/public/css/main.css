@@ -9570,6 +9570,50 @@ html.theme-light .access-badge[data-access="migrated"] {
     display: flex;
     gap: 6px;
 }
+.cv-jump {
+    display: flex;
+    gap: 6px;
+}
+.cv-date {
+    position: relative;
+    cursor: pointer;
+}
+.cv-date input {
+    width: 8.5em;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    color-scheme: dark;
+}
+html.theme-light .cv-date input {
+    color-scheme: light;
+}
+.cv-date input:focus {
+    outline: none;
+}
+.cv-date:focus-within {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+}
+.cv-svc.is-flash span {
+    background: color-mix(in srgb, var(--tg-blue) 30%, var(--tg-panel));
+}
+/* Icon-only Oldest / Newest (titled) so the sticky toolbar stays one row. */
+.cv-jump .cv-btn > span {
+    display: none;
+}
+@media (max-width: 640px) {
+    /* Phones: the date control is a calendar button; the (invisible)
+       native input covers it, so a tap opens the system date picker. */
+    .cv-date input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        opacity: 0;
+    }
+}
 .cv-summary {
     margin: 4px 2px 8px;
     font-size: 13px;

@@ -9,6 +9,7 @@ import { ws } from './ws.js';
 import { renderTextInto, renderCodeInto, renderMarkdownInto, langFromExt } from './viewer-text.js';
 import { renderArchiveInto } from './viewer-archive.js';
 import { mountTgs } from './tgs.js';
+import { navigate } from './router.js';
 
 // ---- Seekbar feature flag — lazy, module-scoped --------------------------
 //
@@ -837,6 +838,7 @@ export function openMediaViewer(index) {
     _setTypeChip(file);
 
     _syncPinButton(file);
+    _syncConversationButton(file);
 
     const wasHidden = modal.classList.contains('hidden');
     modal.classList.remove('hidden');
@@ -2685,6 +2687,45 @@ export function closeMediaViewer() {
     document.getElementById('viewer-review-bar')?.classList.add('hidden');
     document.getElementById('viewer-review-actions')?.classList.add('hidden');
     document.getElementById('viewer-review-meta')?.classList.add('hidden');
+}
+
+// "Show in conversation" (#143): opens the archived message this file came
+// from. Only local files that know their message id; admin only, like the
+// conversation page itself. Per-chat gallery rows carry no groupId (the
+// open chat is the group); cross-chat rows do.
+function _syncConversationButton(file) {
+    let btn = document.getElementById('modal-conversation');
+    if (!btn) {
+        const pin = document.getElementById('modal-pin');
+        if (!pin?.parentElement) return;
+        const label = i18nT('viewer.show_in_conversation', 'Show in conversation');
+        btn = document.createElement('button');
+        btn.id = 'modal-conversation';
+        btn.type = 'button';
+        btn.dataset.adminOnly = '';
+        btn.className =
+            'hidden min-w-[44px] min-h-[40px] justify-center px-2.5 sm:px-4 py-1.5 sm:py-2 bg-tg-panel hover:bg-tg-hover rounded-lg text-xs sm:text-sm text-tg-text items-center font-medium transition';
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        btn.dataset.i18nTitle = 'viewer.show_in_conversation';
+        btn.dataset.i18nAriaLabel = 'viewer.show_in_conversation';
+        btn.innerHTML = `<i class="ri-chat-quote-line sm:mr-1.5" aria-hidden="true"></i><span class="hidden sm:inline" data-i18n="viewer.show_in_conversation"></span>`;
+        btn.querySelector('span').textContent = label;
+        btn.addEventListener('click', () => {
+            const { gid, mid } = btn.dataset;
+            if (!gid || !mid) return;
+            closeMediaViewer();
+            navigate(`#/messages/${encodeURIComponent(gid)}?msg=${encodeURIComponent(mid)}`);
+        });
+        pin.parentElement.insertBefore(btn, pin);
+    }
+    const mid = Number(file?.messageId) || 0;
+    const gid = mid ? String(file.groupId || file.group_id || state.currentGroupId || '') : '';
+    const show = !!(mid && gid && !isPeerRow(file) && state.role === 'admin');
+    btn.classList.toggle('hidden', !show);
+    btn.classList.toggle('flex', show);
+    btn.dataset.gid = show ? gid : '';
+    btn.dataset.mid = show ? String(mid) : '';
 }
 
 // Pin / unpin from the viewer's action bar — same endpoint + tile update

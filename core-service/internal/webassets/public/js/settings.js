@@ -133,6 +133,12 @@ export async function loadSettings() {
             config = await api.get('/api/config');
         }
         _forwardingConfig = config.forwarding || {};
+        // Settings → Dashboard cards (#143) save on their own.
+        if (!isGuest) {
+            import('./dashboard-prefs.js')
+                .then((m) => m.renderDashboardSettings())
+                .catch((e) => console.warn('[settings] dashboard prefs', e));
+        }
 
         // Defensive: ensure the font picker is populated every time the
         // user opens the Settings page. The boot-time wire in app.js

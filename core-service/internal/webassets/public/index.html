@@ -776,6 +776,10 @@
                             <i class="ri-download-line" aria-hidden="true"></i>
                             <span data-i18n="settings.download">Download</span>
                         </button>
+                        <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-dashboard" aria-selected="false">
+                            <i class="ri-layout-left-line" aria-hidden="true"></i>
+                            <span data-i18n="settings.dashboard.title">Dashboard</span>
+                        </button>
                         <button type="button" role="tab" class="settings-chip" data-chip="card-appearance" aria-selected="false">
                             <i class="ri-palette-line" aria-hidden="true"></i>
                             <span data-i18n="settings.appearance">Appearance</span>
@@ -1383,6 +1387,67 @@
                          first-run; rare revisitors never used them. The
                          applyPreset(slug) function remains in settings.js for
                          programmatic callers, but no UI surface invokes it. -->
+                    </section>
+
+                    <!-- Dashboard behaviour (#143, js/dashboard-prefs.js): start page,
+                         how chats open, custom sidebar folders and the
+                         defaults a newly added chat gets. Saved straight to
+                         config.dashboard / config.newChatDefaults (ids are
+                         not setting-* so the page autosave leaves them alone). -->
+                    <section id="settings-dashboard" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
+                    <div id="settings-card-dashboard" data-settings-section="card-dashboard" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only>
+                        <h3 class="text-tg-text font-medium mb-4 flex items-center gap-2">
+                            <i class="ri-layout-left-line text-tg-blue" aria-hidden="true"></i>
+                            <span data-i18n="settings.dashboard.title">Dashboard</span>
+                        </h3>
+                        <label for="dash-start-page" class="text-tg-text text-sm block mb-2" data-i18n="settings.dashboard.start_page">Open on start</label>
+                        <select id="dash-start-page" class="tg-input w-full text-sm mb-1">
+                            <option value="viewer" data-i18n="settings.dashboard.start_viewer">All media</option>
+                            <option value="groups" data-i18n="settings.dashboard.start_groups">Chats</option>
+                            <option value="queue" data-i18n="settings.dashboard.start_queue">Queue</option>
+                            <option value="last" data-i18n="settings.dashboard.start_last">Last opened page</option>
+                        </select>
+                        <p class="text-xs text-tg-textSecondary mb-4" data-i18n="settings.dashboard.start_page_help">Used when you open the dashboard address without a page. Guests always start on All media.</p>
+                        <label for="dash-chat-view" class="text-tg-text text-sm block mb-2" data-i18n="settings.dashboard.chat_view">Open chats in</label>
+                        <select id="dash-chat-view" class="tg-input w-full text-sm mb-1">
+                            <option value="media" data-i18n="settings.dashboard.chat_view_media">Media</option>
+                            <option value="conversation" data-i18n="settings.dashboard.chat_view_conversation">Conversation</option>
+                        </select>
+                        <p class="text-xs text-tg-textSecondary" data-i18n="settings.dashboard.chat_view_help">Conversation is used only for chats with “Save all messages” on. Each chat can override this on its page.</p>
+                    </div>
+
+                    <div id="settings-card-chat-folders" data-settings-section="card-chat-folders" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only>
+                        <h3 class="text-tg-text font-medium mb-2 flex items-center gap-2">
+                            <i class="ri-folder-user-line text-tg-blue" aria-hidden="true"></i>
+                            <span data-i18n="settings.dashboard.folders_title">Chat folders</span>
+                        </h3>
+                        <p class="text-xs text-tg-textSecondary mb-3" data-i18n="settings.dashboard.folders_help">Your own groups of chats, shown at the top of the sidebar. Add chats to a folder from the chat's page.</p>
+                        <div id="dash-folders-list" class="space-y-2 mb-3"></div>
+                        <button type="button" id="dash-folder-add" class="tg-btn-secondary text-sm px-3 py-2 rounded-lg inline-flex items-center gap-2">
+                            <i class="ri-add-line" aria-hidden="true"></i><span data-i18n="settings.dashboard.folder_add">New folder</span>
+                        </button>
+                        <label class="cd-topic-option mt-3"><input id="dash-hide-foldered" type="checkbox" class="cd-checkbox-input"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name" data-i18n="settings.dashboard.hide_foldered">Hide foldered chats from the type sections</span></label>
+                    </div>
+
+                    <div id="settings-card-new-chat-defaults" data-settings-section="card-new-chat-defaults" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only>
+                        <h3 class="text-tg-text font-medium mb-2 flex items-center gap-2">
+                            <i class="ri-chat-new-line text-tg-blue" aria-hidden="true"></i>
+                            <span data-i18n="settings.dashboard.new_chat_title">Defaults for new chats</span>
+                        </h3>
+                        <p class="text-xs text-tg-textSecondary mb-3" data-i18n="settings.dashboard.new_chat_help">Applies to chats added from now on; existing chats keep their settings.</p>
+                        <div class="cd-topic-list mb-3" role="group">
+                            <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-new-chat-filter="photos"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name" data-i18n="group.filter.photos">Photos</span></label>
+                            <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-new-chat-filter="videos"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name" data-i18n="group.filter.videos">Videos</span></label>
+                            <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-new-chat-filter="files"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name" data-i18n="group.filter.files">Files / Documents</span></label>
+                            <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-new-chat-filter="audio"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name" data-i18n="group.filter.audio">Audio / Music</span></label>
+                            <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-new-chat-filter="voice"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name" data-i18n="group.filter.voice">Voice Messages</span></label>
+                            <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-new-chat-filter="gifs"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name" data-i18n="group.filter.gifs">GIFs</span></label>
+                            <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-new-chat-filter="stickers"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name" data-i18n="group.filter.stickers">Stickers</span></label>
+                            <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-new-chat-filter="links"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name" data-i18n="group.filter.links">Links</span></label>
+                            <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-new-chat-filter="urls"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name" data-i18n="group.filter.urls">URLs in Text</span></label>
+                        </div>
+                        <label class="cd-topic-option"><input id="dash-new-archive" type="checkbox" class="cd-checkbox-input"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name" data-i18n="chat.archive_messages.label">Save all messages</span></label>
+                    </div>
                     </section>
 
                     <section id="settings-appearance" role="tabpanel" class="settings-section space-y-4 mb-6">
