@@ -177,6 +177,91 @@ Saved text of chats with `archiveMessages` on (see
 | `GET` | `/api/chats/{id}/messages` | Admin | Saved messages, oldest first in the page. Query: `limit` (1–200, default 60), `before` / `after` (message ID), `topic` (forum topic ID), `q` (search text). Jump instead of paging with `around=<message id>` (page centred on it), `date=<unix seconds>` (first message at or after it) or `oldest=1`; these add `jump: {anchor, found}`, where `found` is false when that message was never saved. Returns `messages`, `hasOlder`, `hasNewer`, `total`, `deleted`, `firstDate`, `lastDate`, `enabled` and the chat's `topics`. Each message carries its `media` (downloaded files with `id`, `fullPath`, `type`, `storage`) and a short `reply` preview. |
 | `GET` | `/api/chats/{id}/messages/export?format=json\|html` | Admin | Download the whole archive of one chat, oldest first. |
 
+### Unseen content badges (#148)
+
+The dashboard remembers, per chat, how far it has looked at downloaded files
+and at archived messages. Anything that arrived after that point is "new".
+This is dashboard state stored in the database (`tgdl_chat_seen`); it
+survives restarts and is shared by every admin browser. Telegram's own read
+status is never read or changed.
+
+All three routes are **admin only** (guests get 403).
+
+Counting rules:
+
+| Field | What counts |
+|---|---|
+| `photos` | new files of type photo, image, sticker |
+| `videos` | new files of type video |
+| `audio` | new files of type audio (voice included) |
+| `files` | every other new file (documents, stories, ...) |
+| `messages` | new archived messages (chats with "Save all messages") that are not deleted, not service messages, and have no downloaded file |
+| `total` | `messages + photos + videos + audio + files` |
+
+A message whose file was downloaded is counted once, as its file. Only files
+that are on disk or in an archive location count (the same rule as the
+sidebar file count). Backfilled content counts as new: it is new to the
+library.
+
+Cursors: media uses `downloads.id`, messages use `tgdl_chat_messages.archived_at`
+(unix ms). Both only move forward. On upgrade the migration records the
+current end of the library as the baseline, so existing content is not
+flagged. Chats without their own row use that baseline, so a chat added
+later starts counting from its first download.
+
+#### GET /api/chats/unseen
+
+Only chats with something new are listed.
+
+```json
+{
+  "groups": {
+    "-1001234567890": { "messages": 2, "photos": 3, "videos": 1, "audio": 0, "files": 1, "total": 7 }
+  },
+  "cursor": { "media": 18234, "messages": 1765958400123 }
+}
+```
+
+`cursor` is the end of the library at the time of the read. Pass it back as
+`upTo` when marking seen so content that arrived after the page was drawn
+stays new.
+
+#### POST /api/chats/{id}/seen
+
+Body (optional, defaults to `{"scope":"all"}`):
+
+```json
+{ "scope": "media" | "messages" | "all", "upTo": { "media": 18234, "messages": 1765958400123 } }
+```
+
+`media` clears photos, videos, audio and files; `messages` clears the
+message count; `all` clears both. `upTo` is clamped to the current end of the
+library; omitted or 0 means "everything so far". A chat marked for the first
+time starts from the baseline for the other scope.
+
+`400` for an unknown scope or an empty/oversized id. Response:
+`{"success": true, "groupId": "...", "scope": "all"}`.
+
+#### POST /api/chats/seen-all
+
+Same body as above (`id` not needed). Moves every chat's cursor, and the
+baseline for chats without a row, to `upTo` / the current end. Response:
+`{"success": true, "scope": "all"}`.
+
+#### WebSocket: `unseen_changed` (admin sessions)
+
+`{"type":"unseen_changed","payload":{...}}`, sent
+
+- when a chat (or all chats) is marked seen: payload `{"groupId": "<id or empty for all>", "scope": "..."}`;
+- when archived messages were stored: payload `{"reason": "new"}`, coalesced to at most one per second.
+
+New downloads are already announced by `download_complete`; the dashboard
+re-reads the counts on either event (debounced ~1.5 s).
+
+#### Dashboard preference
+
+`config.dashboard.unseenBadges`: `"unified"` (default) | `"separate"` | `"both"` | `"none"` — how the sidebar shows the counts (Settings → Dashboard → New content badges). The "New only" sidebar filter is a per-browser setting (`localStorage tgdl.sidebar.unseenOnly`).
+
 ## Downloads and library
 
 | Method | Path | Access | Notes |
@@ -203,6 +288,125 @@ Saved text of chats with `archiveMessages` on (see
 |---|---|---|---|
 | `GET`, `HEAD` | `/files/{path}` | Guest, or file token | A file from the downloads folder (`TGDL_DOWNLOADS_DIR` if set). Supports range requests. Instead of a cookie, `?token=<value from /api/files/token>` works too, which is useful for external players. The token opens `/files/` and nothing else. |
 | `GET` | `/photos/{id}` | Guest | Cached profile photo from `data/photos/`. |
+
+### Message media actions (#147)
+
+Contextual actions for one message's media, used by the gallery tile menu,
+the media viewer and the conversation view. Both routes are **admin only**
+(guests get 403).
+
+#### `POST /api/messages/download`
+
+Downloads, or downloads again, the media of archived/catalogued messages
+from Telegram. Each message goes through the same durable queue as a pasted
+message link (`POST /api/download/url`), keyed by chat + message, so:
+
+- the result lands on the message's own catalog entry
+  (`UNIQUE(group_id, message_id)`): the entry keeps its id, pin, tags, NSFW
+  marks and other metadata; nothing is duplicated;
+- a redownload writes the new copy under a new file name and the old file is
+  removed only after the entry points at the new one (download first, swap
+  second);
+- the same message requested twice while it waits in the queue is queued
+  once.
+
+Body:
+
+```json
+{ "items": [{ "groupId": "-1001234567890", "messageId": 42 }], "redownload": false }
+```
+
+`{ "groupId": "...", "messageId": 42, "redownload": true }` (one item) is
+accepted too. At most 50 items per request; `groupId` may be a string or a
+number.
+
+- `redownload: false` (Download from Telegram): a message whose file is on
+  disk is answered `present` and not queued.
+- `redownload: true` (Redownload from Telegram): the file is checked first,
+  exactly like `POST /api/downloads/{id}/verify`. An intact file (stored
+  SHA-256 matches, or no SHA-256 on record and the size equals Telegram's
+  reported size) is answered `intact` with `hashChecked` and is **not**
+  queued. Only a missing, empty, wrong-size or hash-mismatched file (or an
+  entry with no local file) is queued; the result then carries `verify`
+  with that check's status. The downloader drops the old file as a reuse
+  candidate (cached hash cleared, size and SHA-256 compared) and fetches a
+  fresh copy.
+
+Response `200`:
+
+```json
+{ "success": true, "results": [
+  { "groupId": "-1001234567890", "messageId": 42, "ok": true, "status": "queued", "id": 815, "mediaType": "videos" }
+] }
+```
+
+| `status` | Meaning |
+|---|---|
+| `queued` | Added to the download queue. A `download_complete` WebSocket event with the same `groupId` + `messageId` follows when it lands. |
+| `already_queued` | Already waiting in the queue; nothing added. |
+| `present` | Download only: the file is already on disk (`id` is its entry). |
+| `intact` | Redownload only: the file checked out, nothing queued. `hashChecked: true` = SHA-256 matched; `false` = no SHA-256 on record, size matches Telegram's. |
+| `error` | Not queued; see `error` and `code`. |
+
+Error `code`s: `NOT_LINKED` (message id ≤ 0 or not a message id),
+`STORY` (story entries), `DUPLICATE` (same message twice in one request),
+`ARCHIVED` (entry moved to an archive location: restore it from Storage),
+`REMOTE` (cluster peer's copy), `UNREADABLE` (redownload: the current
+file could not be read — check the disk first), `CHAT_UNREACHABLE` (the chat cannot be
+reached). Telegram errors (message deleted, no media, account access) come
+back as `error` text. When Telegram is not set up at all the response is
+`500` (no API credentials) or `409` (no account) with `error` and the
+per-item `results`.
+
+#### `POST /api/downloads/{id}/verify`
+
+Checks the local file of one catalog entry. Read only: nothing is pruned,
+rewritten or re-hashed into the catalog.
+
+Checks, in order: the entry has a local path; the file exists; it is not
+empty; its size equals Telegram's reported size (`telegram_media_size`, or
+the catalog `file_size` when Telegram's is unknown); and, when the catalog
+has a SHA-256 (`file_hash`), the file hashes to it.
+
+Response `200`:
+
+```json
+{ "id": 815, "groupId": "-1001234567890", "messageId": 42, "status": "hash_mismatch", "ok": false,
+  "size": 1048576, "expectedSize": 1048576, "hashChecked": true, "canRedownload": true,
+  "telegramLink": "https://t.me/c/1234567890/42" }
+```
+
+| `status` | Meaning |
+|---|---|
+| `ok` | Intact. `hashChecked: false` means only the size could be checked (no SHA-256 on record). |
+| `missing` | No file at the catalog path. |
+| `not_local` | The entry has no local file path. |
+| `empty` | 0 bytes. |
+| `size_mismatch` | Size differs from `expectedSize` (probably incomplete). |
+| `hash_mismatch` | Bytes differ from the catalog SHA-256 (probably corrupt). |
+| `unreadable` | The disk refused to read it (`error` has the reason). |
+| `archived` | Moved to an archive location. |
+| `remote` | A cluster peer's copy. |
+
+`canRedownload` is true for `missing`, `not_local`, `empty`,
+`size_mismatch` and `hash_mismatch` when the entry is linked to a real
+Telegram message (not a story, message id > 0). `404` for an unknown id.
+
+#### `telegramLink` on gallery items and archived messages
+
+`GET /api/downloads/all|search|{groupId}` items that carry `messageId`
+(`messageLink: "linked"`) and the messages of `GET /api/chats/{id}/messages`
+now include `telegramLink`, the t.me address of the original message:
+
+- `https://t.me/<username>/<message>` when the chat's public username is
+  saved in its settings,
+- otherwise `https://t.me/c/<channel id>/<message>` (opens for members),
+- `/<topic>/` is inserted for forum topics other than General (archived
+  messages only).
+
+Only channels and supergroups (marked `-100…` IDs) have message links; the
+field is absent for private chats, basic groups, stories, unlinked entries
+and cluster peers' items.
 
 ## Queue and jobs
 
@@ -243,6 +447,66 @@ A change applies to jobs already queued; running downloads continue. Priority
 and schedule changes send `queue_changed` with `op` `priority`, `schedule` or
 `batch` (`action: "priority"`); reload the snapshot for the new order.
 
+### Queue: finished history, low-disk pause, download order (#147)
+
+#### GET /api/queue/snapshot (changed)
+
+- `recent` still holds the 100 most recently finished jobs, and now also **every failed job** up to 1000 (newest first). Older failed jobs are read with `GET /api/queue/finished`.
+- New fields:
+  - `finishedTotals`: `{ "failed": n, "cancelled": n, "done": n }`. These are the true counts in the durable queue (`cancelled` = stored `skipped`, `done` = `completed`).
+  - `disk`: the low-disk guard, same shape as `GET /api/queue/disk`.
+  - `schedule`: the active download order, `{ "policy": "order|smallest|largest|threshold", "thresholdMB": 50, "maxWaitMin": 120 }`.
+
+#### GET /api/queue/finished (session)
+
+Lists finished jobs of one status, newest first (by finish time). Works while the engine is stopped.
+
+| Query | Default | Notes |
+|---|---|---|
+| `status` | `failed` | `failed`, `cancelled` or `done` |
+| `offset` | `0` | non-negative integer |
+| `limit` | `200` | 1 to 500 |
+
+Response: `{ "status", "items": [queue rows, same shape as snapshot.recent], "total", "offset", "limit", "hasMore" }`. Invalid parameters return 400.
+
+#### GET /api/queue/disk (session)
+
+The guard's last measurement. It is not re-measured on this call.
+
+```json
+{ "enabled": true, "paused": false, "reason": "", "freeBytes": 0, "minFreeBytes": 1073741824,
+  "resumeBytes": 1181116006, "override": false, "checkedAt": 0, "error": "" }
+```
+
+- `reason`: `low_disk` means free space is below `download.minFreeGB`. `disk_full` means a download failed with ENOSPC, or on Windows ERROR_DISK_FULL / ERROR_HANDLE_DISK_FULL.
+- `resumeBytes`: the free space at which claiming resumes on its own. It is the larger of the threshold and the size of the file that hit a full disk, plus a hysteresis of a tenth of that amount, kept between 64 MiB and 1 GiB.
+- `override`: "Resume anyway" is in effect. It stays on until free space recovers or a download hits a full disk again.
+- The downloads folder path is never included.
+
+#### POST /api/queue/disk/recheck (admin)
+
+The body is optional: `{ "force": false }`.
+- Without force ("Check again"), it measures now. If there is room, the queue resumes. This also ends the 30 s minimum hold that follows a disk-full error.
+- With `force: true` ("Resume anyway"), the queue resumes even when free space is below the threshold.
+
+Response: the updated disk status. A `queue_disk_status` WS event is broadcast as well.
+
+#### WS event `queue_disk_status` (new)
+
+`{ "type": "queue_disk_status", "payload": <disk status> }`. It is sent to all sessions whenever the guard pauses or resumes, and after every recheck.
+
+#### Config `download.minFreeGB` (new)
+
+- A number from 0 to 1048576, in GiB (decimals allowed). The default is 1 when the key is missing. 0 turns the threshold off; a disk-full error still pauses claiming.
+- `POST /api/config` returns 400 for anything else, including null, a string or a negative value.
+- It takes effect on save, without a restart.
+
+#### Behaviour
+
+- Workers check free space before claiming, at most every 5 s. Idle workers poll every second, so the queue resumes on its own after space is freed.
+- While the guard is paused, jobs stay `pending`. This is separate from the operator's queue pause (`globalPaused`).
+- A download that fails with a disk-full error goes back to `pending` with its attempt refunded (the same path as a FLOOD_WAIT). It never counts toward `download.retries`.
+
 ## Forward queue
 
 Durable forward jobs (3.5.0 and later); how they move between states is in
@@ -272,6 +536,53 @@ announced with the `forward_queue_changed` WebSocket event.
 | `POST` | `/api/history/{jobId}/cancel` | Admin | Cancel it. |
 | `DELETE` | `/api/history/{jobId}` | Admin | Remove a finished job from the list. |
 | `DELETE` | `/api/history` | Admin | Clear finished jobs. |
+
+### Backfill and processing history (#147)
+
+#### `POST /api/history` (changed)
+
+New / changed body fields:
+
+| Field | Type | Notes |
+|---|---|---|
+| `mode` | `pull-older` \| `catch-up` \| `rescan` | Omitted or empty: `advanced.history.defaultMode` (default `pull-older`). Any other value: `400`. A bare `offsetId > 0` with no `mode` still means `rescan` (old contract). |
+| `startFrom` (alias `startLink`) | number or string | "Start from message": a message ID (`77`, `"#77"`) or a message link (`https://t.me/c/<id>/<msg>`, `t.me/<username>/<msg>`, `tg://privatepost?...`, `tg://resolve?...`). The walk includes that message and goes older from it. Works with every mode; with `pull-older` it replaces the "below the oldest download" start. |
+| `offsetId` | number or string | Still a number (exclusive Telegram offset). A non-numeric string is read as `startFrom`. |
+
+Start-link checks:
+- Private (`/c/`) links must name the same chat as `groupId` (marked `-100…` and the legacy unsigned form are the same chat), else `400 {"code":"START_OTHER_CHAT"}`.
+- `@username` links: matched against configured groups' `username`; a username of another configured group, or one that differs from this group's stored username, is `400 START_OTHER_CHAT`. If it cannot be decided from config, the worker resolves it before the first page and ends the job with error "This message link is from a different chat than the one being backfilled" (not auto-retried).
+- Unparseable input: `400 {"code":"BAD_START"}`.
+
+Response adds `startId` when a start message was given. Job objects (`GET /api/history`, `/api/history/jobs`, WS payloads that carry the job) add `startId` and `requeuedFailed`.
+
+Failed downloads (all modes): when a job starts, every `failed` queue row of the chat that still holds its message is put back to `pending` (attempts reset; `live` rows become `history` rows so the jobs-only pool claims them); the count is `requeuedFailed`. While walking, a message whose last download failed is requeued even outside `rescan` (counted in `downloaded`). Completed/skipped messages are still re-checked only by `rescan`.
+
+#### `GET /api/history/defaults` (new, admin)
+
+`200 {"defaultMode":"pull-older","modes":["pull-older","catch-up","rescan"],"maxLimit":50000}`
+
+#### Config key `advanced.history.defaultMode` (new)
+
+`pull-older` | `catch-up` | `rescan`, default `pull-older`. Saving any other value stores `pull-older`. Settings → Advanced → history: "Default backfill mode".
+
+#### `GET /api/maintenance/processing-history` (changed)
+
+New query parameters (all optional, combinable with `groupId`, `limit`, `offset`):
+
+| Param | Notes |
+|---|---|
+| `outcome` | Comma list of `downloaded`, `reused`, `duplicate` (alias `duplicate_skipped`, `skipped`), `failed`, `interrupted`, `processing`. Unknown value: `400`. Filters `items` and `total` only; `stats` keep the breakdown of the other filters. |
+| `q` | Up to 200 chars. Matches file name or chat name (substring, case-insensitive for ASCII), exact chat ID, or exact message ID (`123` or `#123`). |
+| `since`, `until` | `created_at >= since`, `created_at < until`. Unix ms, unix seconds, `YYYY-MM-DD` (UTC midnight) or RFC 3339. Bad value: `400`. |
+
+#### `POST /api/maintenance/processing-history/retry` (new, admin)
+
+Body: `{"items":[{"groupId":"-100…","messageId":123}, …]}` — 1 to 500 items (duplicates folded). Missing `groupId`/`messageId`: `400`.
+
+For each item: a `failed` queue row that still holds its message is requeued directly (`via:"queue"`, no Telegram call). Otherwise the message is read again from Telegram and queued exactly like `POST /api/download/url` (repair, so a completed file is re-checked; `via:"telegram"`). Story rows (message ID outside 1..2147483647) can only use the queue path.
+
+`200 {"success":true,"queued":N,"results":[{"groupId","messageId","ok":true,"via":"queue"|"telegram","alreadyQueued"?:true}|{"groupId","messageId","ok":false,"error":"…","code"?:"CHAT_UNREACHABLE"}]}`
 
 ## Stories and URL downloads
 

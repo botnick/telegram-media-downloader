@@ -25,6 +25,7 @@ import { initReauthModal } from './reauth-modal.js';
 import { initShortcuts } from './shortcuts.js';
 import * as router from './router.js';
 import * as DashPrefs from './dashboard-prefs.js';
+import * as SidebarUnseen from './sidebar-unseen.js'; // unseen badges (#148)
 import * as Nav from './nav.js';
 import { getGroup as getToolGroup } from './tools-catalog.js';
 import {
@@ -441,6 +442,12 @@ async function init() {
     DashPrefs.onDashboardPrefsChange(() => {
         // Only once the sidebar has its first list (no empty-state flash).
         if (renderGroupsList._lastHtml != null) renderGroupsList();
+    });
+    // ---- Unseen badges (#148): counts, filter, mark seen (sidebar-unseen.js)
+    SidebarUnseen.initSidebarUnseen({
+        rerender: () => {
+            if (renderGroupsList._lastHtml != null) renderGroupsList();
+        },
     });
     // Successful re-auth from the modal: refresh state.role + body
     // attribute so admin-only items become visible again WITHOUT a
@@ -1668,6 +1675,18 @@ function _buildGroupRow(g) {
         : cfgGroup?.suspended === true
           ? { label: i18nT('groups.status.suspended', 'Suspended'), kind: 'suspended' }
           : null;
+    // ---- Unseen badges (#148): prepended to the row's meta column.
+    const unseenHtml = isForeign ? '' : SidebarUnseen.badgeHtml(id);
+    const rowPill = unseenHtml
+        ? {
+              html:
+                  unseenHtml +
+                  (sidebarPill?.html ||
+                      (sidebarPill
+                          ? `<span class="status-pill status-pill-${sidebarPill.kind}">${escapeHtml(sidebarPill.label)}</span>`
+                          : '')),
+          }
+        : sidebarPill;
     return renderChatRow({
         id,
         name: canonical,
@@ -1677,7 +1696,7 @@ function _buildGroupRow(g) {
         avatarDot: ring ? 'monitor' : null,
         time: g.lastDownloadAt ? formatRelativeTime(g.lastDownloadAt) : '',
         selected: _sidebarChatId() === id,
-        statusPill: sidebarPill,
+        statusPill: rowPill,
         cog: !isForeign && state.role === 'admin',
         monitorEnabled,
         peerId: g.peerId || null,
@@ -1889,6 +1908,8 @@ function renderGroupsList() {
         const cat = _classifyGroupType(g);
         g._sectionType = cat;
         if (hideFoldered && folderedIds.has(String(g.downloadId || g.id))) continue;
+        // Unseen badges (#148): "New only" sidebar filter.
+        if (SidebarUnseen.unseenFilterActive() && (g.peerId || !SidebarUnseen.showInFilter(g.downloadId || g.id))) continue;
         if (!buckets[cat]) buckets[cat] = [];
         buckets[cat].push(g);
     }
@@ -1898,7 +1919,11 @@ function renderGroupsList() {
     }
     const customSections = customFolders.map((f) => ({
         sec: { key: `custom:${f.id}`, icon: 'ri-folder-user-line', label: f.name },
-        items: f.chats.map((c) => byId.get(c)).filter(Boolean),
+        items: f.chats
+            .map((c) => byId.get(c))
+            .filter(Boolean)
+            // Unseen badges (#148): "New only" sidebar filter.
+            .filter((g) => !SidebarUnseen.unseenFilterActive() || SidebarUnseen.showInFilter(g.downloadId || g.id)),
     }));
 
     // Sort within each section: monitored first, then by totalFiles desc
@@ -1923,7 +1948,7 @@ function renderGroupsList() {
     ];
     for (const { sec, items } of sections) {
         // Custom folders always show (even empty) so they can be found.
-        if (!items || (items.length === 0 && !sec.key.startsWith('custom:'))) continue;
+        if (!items || (items.length === 0 && (!sec.key.startsWith('custom:') || SidebarUnseen.unseenFilterActive()))) continue;
         const monitored = items.filter((g) => _monitorScore(g) === 0).length;
         const collapsed = _isCollapsed(sec.key);
         parts.push(_renderSectionHeader(sec, monitored, items.length, collapsed));
@@ -1950,7 +1975,9 @@ function renderGroupsList() {
         }
     }
 
-    const html = parts.join('');
+    // Unseen badges (#148): the "New only" filter left nothing to show.
+    const html =
+        parts.length || !SidebarUnseen.unseenFilterActive() ? parts.join('') : SidebarUnseen.emptyFilterHtml();
 
     if (renderGroupsList._lastHtml !== html) {
         renderGroupsList._lastHtml = html;

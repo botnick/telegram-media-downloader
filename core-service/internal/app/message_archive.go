@@ -399,6 +399,7 @@ func (a *App) archiveMessages(ctx context.Context, accountID string, list []tg.M
 		a.logf("message archive: %v", err)
 		return 0
 	}
+	a.notifyUnseen() // unseen badges (#148)
 	return len(rows)
 }
 

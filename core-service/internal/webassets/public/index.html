@@ -985,6 +985,16 @@
                                         <input id="setting-adv-history-retries" type="number" min="0" max="1000" class="tg-input w-full text-sm" placeholder="5">
                                         <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.history_retries_help">A backfill that stops on an error starts again from where it stopped, after 1, 2, 4, 8, then 15 minutes. This many failures in a row without progress end it. 0 turns it off.</p>
                                     </div>
+                                    <!-- #147 backfill default mode (agent backfill hook) -->
+                                    <div>
+                                        <label for="setting-adv-history-default-mode" class="text-tg-text text-xs block mb-1" data-i18n="settings.advanced.history_default_mode">Default backfill mode</label>
+                                        <select id="setting-adv-history-default-mode" class="tg-input w-full text-sm">
+                                            <option value="pull-older" data-i18n="backfill.mode.pull_older">Pull older</option>
+                                            <option value="catch-up" data-i18n="backfill.mode.catch_up">Catch up</option>
+                                            <option value="rescan" data-i18n="backfill.mode.rescan">Rescan</option>
+                                        </select>
+                                        <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.history_default_mode_help">Preselected when you start a backfill. You can still pick another mode for one run; that does not change this setting.</p>
+                                    </div>
                                     <div>
                                         <label for="setting-adv-short-break" class="text-tg-text text-xs block mb-1" data-i18n="settings.advanced.short_break">Short break every N msgs</label>
                                         <input id="setting-adv-short-break" type="number" min="0" max="100000" class="tg-input w-full text-sm" placeholder="100">
@@ -1247,6 +1257,12 @@
                                 </div>
                                 <p class="text-xs text-tg-textSecondary mt-1" data-i18n="settings.download.schedule_help">Which queued file starts next. Self-destructing media always goes first, then files marked high priority on the Queue page, then live messages, then history backfills, then files marked low priority. The size orders apply inside each of these groups. A file that has waited longer than the limit goes first, so small files cannot hold a large one back for ever (0 = no limit). Changes apply to files already queued; running downloads continue.</p>
                             </div>
+                            <!-- #147 low-disk pause: download.minFreeGB (js/settings.js bindMinFreeGB). -->
+                            <div>
+                                <label for="setting-min-free-gb" class="block text-tg-text text-sm mb-1" data-i18n="settings.download.min_free">Minimum free disk space (GB)</label>
+                                <input id="setting-min-free-gb" type="number" min="0" max="1048576" step="any" inputmode="decimal" class="tg-input w-28 text-sm" aria-describedby="setting-min-free-gb-help">
+                                <p id="setting-min-free-gb-help" class="text-xs text-tg-textSecondary mt-1" data-i18n="settings.download.min_free_help">When the download folder's disk has less free space than this, new downloads wait in the queue and start again by themselves once space is freed. A download that fails because the disk is full goes back to the queue without using a retry. 0 turns the check off.</p>
+                            </div>
                             <!-- Download folder field retired in v2.9: it
                                  was read-only and changing it required CLI
                                  anyway, so it leaked information without
@@ -1405,6 +1421,15 @@
                             <option value="conversation" data-i18n="settings.dashboard.chat_view_conversation">Conversation</option>
                         </select>
                         <p class="text-xs text-tg-textSecondary" data-i18n="settings.dashboard.chat_view_help">Conversation is used only for chats with “Save all messages” on. Each chat can override this on its page.</p>
+                        <!-- Unseen badges (#148), sidebar-unseen.js -->
+                        <label for="dash-unseen-badges" class="text-tg-text text-sm block mb-2 mt-4" data-i18n="settings.dashboard.unseen_badges">New content badges</label>
+                        <select id="dash-unseen-badges" class="tg-input w-full text-sm mb-1">
+                            <option value="unified" data-i18n="settings.dashboard.unseen_unified">One total</option>
+                            <option value="separate" data-i18n="settings.dashboard.unseen_separate">One per type</option>
+                            <option value="both" data-i18n="settings.dashboard.unseen_both">Per type and total</option>
+                            <option value="none" data-i18n="settings.dashboard.unseen_none">Off</option>
+                        </select>
+                        <p class="text-xs text-tg-textSecondary" data-i18n="settings.dashboard.unseen_help">Sidebar counts of messages, photos, videos, audio and files that arrived since you last opened the chat here. Telegram's own read status is never changed.</p>
                     </div>
 
                     <div id="settings-card-chat-folders" data-settings-section="card-chat-folders" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only>
@@ -1851,6 +1876,30 @@
                     <section class="bg-tg-panel rounded-xl p-3 mb-3">
                         <div id="queue-chips" class="queue-chip-row" role="toolbar" data-i18n-aria-label="queue.chips_label" aria-label="Filter queue jobs"></div>
                     </section>
+                    <!-- #147 low-disk pause banner (js/queue.js renderDiskBanner). -->
+                    <section id="queue-disk-banner" class="hidden rounded-xl p-3 mb-3 border border-yellow-500/30 bg-yellow-500/10" role="status" aria-live="polite">
+                        <div class="flex items-start gap-3 flex-wrap">
+                            <i class="ri-hard-drive-2-line text-xl text-amber-400 shrink-0" aria-hidden="true"></i>
+                            <div class="flex-1 min-w-[12rem]">
+                                <p id="queue-disk-title" class="text-sm text-tg-text font-medium" data-i18n="queue.disk.title">Downloads paused: the disk is almost full</p>
+                                <p id="queue-disk-body" class="text-xs text-tg-textSecondary mt-0.5"></p>
+                            </div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <button id="queue-disk-recheck" type="button" data-admin-only
+                                    class="px-3 min-h-[40px] text-xs rounded-lg bg-tg-bg/60 hover:bg-tg-hover text-tg-text flex items-center gap-1.5">
+                                    <i class="ri-refresh-line" aria-hidden="true"></i><span data-i18n="queue.disk.recheck">Check again</span>
+                                </button>
+                                <button id="queue-disk-force" type="button" data-admin-only
+                                    class="px-3 min-h-[40px] text-xs rounded-lg bg-tg-bg/60 hover:bg-tg-hover text-tg-text flex items-center gap-1.5">
+                                    <i class="ri-play-line" aria-hidden="true"></i><span data-i18n="queue.disk.force">Resume anyway</span>
+                                </button>
+                                <a id="queue-disk-settings" href="#/settings/card-download" data-admin-only
+                                    class="px-3 min-h-[40px] text-xs rounded-lg text-tg-blue hover:bg-tg-hover flex items-center gap-1.5">
+                                    <i class="ri-settings-3-line" aria-hidden="true"></i><span data-i18n="queue.disk.settings">Settings</span>
+                                </a>
+                            </div>
+                        </div>
+                    </section>
                     <!-- Top toolbar — status chips (one scrollable row; the default
                          "Active" view shows downloading + queued + paused), then
                          search, sort and the ⋮ menu (speed limit, and the global
@@ -2004,6 +2053,24 @@
                                         </div>
                                         <input id="queue-forward-interval" type="number" min="0" max="3600" step="1" value="1" class="tg-input w-24 text-sm" aria-describedby="queue-forward-interval-help">
                                         <p id="queue-forward-interval-help" class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.forward_interval_help">Minimum gap between forward starts across all workers. 0 means no added delay.</p>
+                                    </div>
+                                    <!-- #147 download order: changes which job the engine starts
+                                         next (download.schedule), unlike "Sort by" above. -->
+                                    <div id="queue-schedule" class="queue-throttle border-t border-tg-border/50 pt-2" role="group" aria-labelledby="queue-schedule-label" data-admin-only>
+                                        <label id="queue-schedule-label" for="queue-schedule-policy" class="text-xs text-tg-textSecondary flex items-center gap-1.5 mb-1">
+                                            <i class="ri-list-ordered" aria-hidden="true"></i><span data-i18n="queue.schedule.label">Download order</span>
+                                        </label>
+                                        <select id="queue-schedule-policy" class="tg-input w-full text-sm" aria-describedby="queue-schedule-help">
+                                            <option value="order" data-i18n="settings.download.schedule.order">Queue order (default)</option>
+                                            <option value="smallest" data-i18n="settings.download.schedule.smallest">Smallest files first</option>
+                                            <option value="largest" data-i18n="settings.download.schedule.largest">Largest files first</option>
+                                            <option value="threshold" data-i18n="settings.download.schedule.threshold">Files below a size first</option>
+                                        </select>
+                                        <div id="queue-schedule-threshold-wrap" class="hidden mt-2">
+                                            <label for="queue-schedule-threshold" class="text-xs text-tg-textSecondary" data-i18n="settings.download.schedule.threshold_mb">Size limit (MB)</label>
+                                            <input id="queue-schedule-threshold" type="number" min="1" max="1048576" step="any" inputmode="decimal" class="tg-input w-28 text-sm mt-1 block">
+                                        </div>
+                                        <p id="queue-schedule-help" class="text-[10px] text-tg-textSecondary mt-1" data-i18n="queue.schedule.help">Changes which queued file the downloader starts next. "Sort by" only changes how this list is shown.</p>
                                     </div>
                                 </div>
                             </div>

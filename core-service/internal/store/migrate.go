@@ -476,6 +476,26 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_media_facts ON downloads(file_type, media_duration_ms, media_width, media_height) WHERE media_width IS NOT NULL OR media_duration_ms IS NOT NULL`); err != nil {
 		return 0, err
 	}
+	// Unseen badges (#148): per chat, how far the dashboard has looked.
+	// media_seen_id is a downloads.id cursor, messages_seen_at an
+	// archived_at (unix ms) cursor; both only move forward. The row with
+	// group_id '' is the baseline for chats without a row of their own.
+	// It is written once, at the current end of the library, so an
+	// upgrade starts with no badges instead of flagging every old file.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_chat_seen (
+			group_id TEXT PRIMARY KEY NOT NULL, media_seen_id INTEGER NOT NULL DEFAULT 0,
+			messages_seen_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)`,
+		`INSERT OR IGNORE INTO tgdl_chat_seen(group_id, media_seen_id, messages_seen_at, updated_at) VALUES ('',
+			(SELECT COALESCE(MAX(id),0) FROM downloads),
+			MAX((SELECT COALESCE(MAX(archived_at),0) FROM tgdl_chat_messages), CAST(strftime('%s','now') AS INTEGER)*1000),
+			CAST(strftime('%s','now') AS INTEGER)*1000)`,
+		`CREATE INDEX IF NOT EXISTS idx_chat_messages_archived ON tgdl_chat_messages(archived_at)`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("unseen badge schema: %w", err)
+		}
+	}
 	var version int
 	// The old runtime placed stories in the message ID namespace. Relocate
 	// only positively identified story rows; keep row IDs, files and metadata.

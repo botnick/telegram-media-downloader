@@ -10,6 +10,8 @@ import { renderTextInto, renderCodeInto, renderMarkdownInto, langFromExt } from 
 import { renderArchiveInto } from './viewer-archive.js';
 import { mountTgs } from './tgs.js';
 import { navigate } from './router.js';
+import { telegramTarget, telegramMenuItems } from './media-actions.js';
+import { openActionMenu, closeTileMenu, actionMenuOwner } from './gallery-tile-menu.js';
 
 // ---- Seekbar feature flag — lazy, module-scoped --------------------------
 //
@@ -897,6 +899,7 @@ export function openMediaViewer(index) {
 
     _syncPinButton(file);
     _syncConversationButton(file);
+    _syncTelegramButton(file);
 
     const wasHidden = modal.classList.contains('hidden');
     modal.classList.remove('hidden');
@@ -2705,6 +2708,7 @@ class VideoPlayer {
 // ============================================================================
 
 export function closeMediaViewer() {
+    if (actionMenuOwner()?.id === 'modal-telegram') closeTileMenu();
     const modal = document.getElementById('media-modal');
     // If the user is closing while a video is mid-playback, hand off to
     // the mini-player BEFORE we tear the modal video down so playback
@@ -2799,6 +2803,40 @@ function _syncConversationButton(file) {
     btn.dataset.i18nTitle = btn.dataset.i18nAriaLabel = unlinked ? 'viewer.not_linked' : 'viewer.show_in_conversation';
     btn.dataset.gid = show ? gid : '';
     btn.dataset.mid = show ? String(mid) : '';
+}
+
+// Telegram actions (#147): open / copy the original message's link,
+// download / redownload it from Telegram, verify the local file. One
+// button opening the shared action menu keeps the bar short on phones.
+function _syncTelegramButton(file) {
+    let btn = document.getElementById('modal-telegram');
+    if (!btn) {
+        const pin = document.getElementById('modal-pin');
+        if (!pin?.parentElement) return;
+        const label = i18nT('media_actions.menu', 'Telegram actions');
+        btn = document.createElement('button');
+        btn.id = 'modal-telegram';
+        btn.type = 'button';
+        btn.dataset.actionMenu = '';
+        btn.setAttribute('aria-haspopup', 'menu');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.className =
+            'hidden min-w-[44px] min-h-[40px] justify-center px-2.5 sm:px-4 py-1.5 sm:py-2 bg-tg-panel hover:bg-tg-hover rounded-lg text-xs sm:text-sm text-tg-text items-center font-medium transition';
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        btn.innerHTML = `<i class="ri-telegram-line sm:mr-1.5" aria-hidden="true"></i><span class="hidden sm:inline">Telegram</span>`;
+        btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (actionMenuOwner() === btn) return void closeTileMenu();
+            const current = state.files[state.currentFileIndex];
+            const items = telegramMenuItems(telegramTarget(current));
+            openActionMenu(items, { anchor: btn, label: current?.name || '' });
+        });
+        pin.parentElement.insertBefore(btn, pin);
+    }
+    const visible = telegramMenuItems(telegramTarget(file)).length > 0;
+    btn.classList.toggle('hidden', !visible);
+    btn.classList.toggle('flex', visible);
 }
 
 // Pin / unpin from the viewer's action bar — same endpoint + tile update

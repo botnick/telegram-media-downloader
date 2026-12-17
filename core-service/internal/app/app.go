@@ -56,6 +56,7 @@ type Config struct {
 }
 type App struct {
 	historyNotifyPending atomic.Bool
+	unseenNotifyPending  atomic.Bool // unseen badges (#148)
 	restart              func()
 	bootID               string
 	fullBackups          fullBackupDownloads
@@ -357,6 +358,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerFullBackupRoutes(mux, a)
 	registerArchiveLocationRoutes(mux, a)
 	registerMessageArchiveRoutes(mux, a)
+	registerUnseenRoutes(mux, a) // unseen badges (#148)
 	registerImportRoutes(mux, a)
 	registerRelinkRoutes(mux, a)
 	registerShareRoutes(mux, a)

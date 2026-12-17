@@ -4,7 +4,8 @@
 //
 // Server contract:
 //   GET  /api/history/jobs               → { active: [...], past: [...] }
-//   POST /api/history { groupId, limit } → { jobId, ... }
+//   GET  /api/history/defaults           → { defaultMode, modes }
+//   POST /api/history { groupId, limit, mode, minDate, offsetDate, startFrom } → { jobId, ... }
 //   POST /api/history/:jobId/cancel
 //
 // WS events consumed:
@@ -44,8 +45,6 @@ const PRESETS = [
 const activeJobs = new Map(); // jobId → { id, group, groupId, processed, downloaded, limit, startedAt, ... }
 let recentJobs = []; // server-provided list of finished jobs
 let selectedGroupId = null;
-let selectedLimit = 100;
-let customLimitTouched = false;
 let initialised = false;
 let elapsedTimer = null;
 
@@ -58,8 +57,7 @@ export function initBackfillPage() {
     initialised = true;
 
     setupGroupPicker();
-    setupPresetRow();
-    setupCustomLimit();
+    setupPageOptions();
     setupStartButton();
 
     // Recent backfills "Clear all" — wired once, button stays hidden until
@@ -94,7 +92,7 @@ export function initBackfillPage() {
  */
 export async function showBackfillPage(params = {}) {
     initBackfillPage();
-    await refreshFromServer();
+    await Promise.all([refreshFromServer(), applyDefaultMode(pageOpts)]);
     if (params.groupId) preselectGroup(params.groupId);
     renderAll();
     startElapsedTimer();
@@ -107,10 +105,7 @@ export async function showBackfillPage(params = {}) {
  */
 export function deepLinkFromModal(groupId, limit) {
     selectedGroupId = String(groupId);
-    selectedLimit = limit === 0 || limit === '0' ? 0 : parseInt(limit, 10) || 100;
-    customLimitTouched = false;
-    const customInput = document.getElementById('backfill-custom-limit');
-    if (customInput) customInput.value = '';
+    Object.assign(pageOpts, newBackfillOptions(limit === 0 || limit === '0' ? 0 : parseInt(limit, 10) || 100));
     // Hand off to the router — the route handler calls showBackfillPage()
     // which renders everything in the right order.
     // The Group Settings modal was just closed, which steps back over its
@@ -127,12 +122,200 @@ export function deepLinkFromModal(groupId, limit) {
 // page keeps the full picture (every running job + history).
 // ────────────────────────────────────────────────────────────────────
 
-const SHEET_PRESETS = [
-    { value: 100, key: 'backfill.preset.last_100', fallback: 'Last 100' },
-    { value: 1000, key: 'backfill.preset.last_1k', fallback: 'Last 1k' },
-    { value: 10000, key: 'backfill.preset.last_10k', fallback: 'Last 10k' },
-    { value: 0, key: 'backfill.preset.all', fallback: 'All' },
+// ────────────────────────────────────────────────────────────────────
+// Shared backfill options (#147) — one renderer for the per-chat sheet
+// and the Backfill page: mode, how many messages, optional date window
+// and an optional "start from message" (ID or t.me link).
+// ────────────────────────────────────────────────────────────────────
+
+const MODES = [
+    {
+        value: 'pull-older',
+        key: 'backfill.mode.pull_older',
+        fallback: 'Pull older',
+        helpKey: 'backfill.mode.pull_older_help',
+        help: 'Continue further back from the oldest message already downloaded.',
+    },
+    {
+        value: 'catch-up',
+        key: 'backfill.mode.catch_up',
+        fallback: 'Catch up',
+        helpKey: 'backfill.mode.catch_up_help',
+        help: 'Get messages sent after the newest one already downloaded.',
+    },
+    {
+        value: 'rescan',
+        key: 'backfill.mode.rescan',
+        fallback: 'Rescan',
+        helpKey: 'backfill.mode.rescan_help',
+        help: 'Go through messages again and re-check files already downloaded.',
+    },
 ];
+
+function modeLabel(mode) {
+    const m = MODES.find((x) => x.value === mode);
+    return m ? i18nT(m.key, m.fallback) : '';
+}
+
+/** Fresh form state. mode null = not chosen yet (the default fills it). */
+function newBackfillOptions(limit = 100) {
+    const preset = PRESETS.some((p) => p.value === limit);
+    return {
+        mode: null,
+        modeTouched: false,
+        limit: preset ? limit : 100,
+        custom: preset ? '' : String(limit),
+        fromDate: '',
+        toDate: '',
+        start: '',
+    };
+}
+
+// Server default (Settings → Advanced → history.defaultMode). A run's own
+// choice never changes the setting.
+async function applyDefaultMode(st) {
+    let mode = 'pull-older';
+    try {
+        const r = await api.get('/api/history/defaults');
+        if (MODES.some((m) => m.value === r?.defaultMode)) mode = r.defaultMode;
+    } catch {}
+    if (!st.modeTouched) st.mode = mode;
+    return mode;
+}
+
+function optionsLimit(st) {
+    if (st.custom.trim()) {
+        const v = parseInt(st.custom, 10);
+        if (!Number.isFinite(v) || v < 1) return null;
+        return Math.min(50000, v);
+    }
+    return st.limit;
+}
+
+function backfillOptionsHtml(st, p) {
+    const lim = optionsLimit(st);
+    const mode = st.mode || 'pull-older';
+    const more = !!(st.moreOpen || st.fromDate || st.toDate || st.start.trim());
+    return `
+        <div class="bf-label" id="${p}-mode-label">${escapeHtml(i18nT('backfill.mode.label', 'What to fetch'))}</div>
+        <div class="flex flex-col gap-1" role="radiogroup" aria-labelledby="${p}-mode-label">
+            ${MODES.map(
+                (m) => `<label class="flex items-start gap-2 p-2 rounded-lg border cursor-pointer ${m.value === mode ? 'border-tg-blue' : 'border-tg-border'}" data-bf-mode-row="${m.value}">
+                    <input type="radio" name="${p}-mode" value="${m.value}" class="accent-tg-blue mt-1" data-bf-mode ${m.value === mode ? 'checked' : ''}>
+                    <span class="min-w-0"><span class="block text-sm text-tg-text">${escapeHtml(i18nT(m.key, m.fallback))}</span><span class="bf-help block">${escapeHtml(i18nT(m.helpKey, m.help))}</span></span>
+                </label>`,
+            ).join('')}
+        </div>
+        <div class="bf-label" id="${p}-limit-label">${escapeHtml(i18nT('backfill.sheet.how_far', 'How far back?'))}</div>
+        <div class="gf-seg" role="radiogroup" aria-labelledby="${p}-limit-label">
+            ${PRESETS.map(
+                (x) => `<button type="button" role="radio" class="gf-seg-btn bf-preset" data-bf-limit="${x.value}"
+                    aria-checked="${!st.custom.trim() && x.value === st.limit ? 'true' : 'false'}"><span>${escapeHtml(i18nT(x.key, x.fallback))}</span></button>`,
+            ).join('')}
+        </div>
+        <label class="bf-custom">
+            <span class="sr-only">${escapeHtml(i18nT('backfill.start.custom_limit_placeholder', 'Custom limit (1–50,000)'))}</span>
+            <input type="number" inputmode="numeric" min="1" max="50000" class="tg-input bf-custom-input w-full"
+                data-bf-custom value="${escapeHtml(st.custom)}"
+                placeholder="${escapeHtml(i18nT('backfill.sheet.custom_placeholder', 'Or type a number of messages (1–50,000)'))}">
+        </label>
+        <p class="bf-warn ${lim === 0 ? '' : 'hidden'}" data-bf-warn>
+            <i class="ri-error-warning-line" aria-hidden="true"></i>
+            <span>${escapeHtml(i18nT('backfill.start.warn_all', 'Pulling all history may download tens of thousands of files and take hours.'))}</span>
+        </p>
+        <details data-bf-more ${more ? 'open' : ''}>
+            <summary class="text-sm text-tg-blue cursor-pointer">${escapeHtml(i18nT('backfill.options.more', 'More options'))}</summary>
+            <div class="bf-label mt-2" id="${p}-dates-label">${escapeHtml(i18nT('backfill.sheet.dates', 'Sent between (optional)'))}</div>
+            <div class="grid grid-cols-2 gap-2 mt-2" role="group" aria-labelledby="${p}-dates-label">
+                <label>
+                    <span class="bf-help">${escapeHtml(i18nT('backfill.sheet.date_from', 'From'))}</span>
+                    <input type="date" class="tg-input bf-custom-input w-full" data-bf-from value="${escapeHtml(st.fromDate)}">
+                </label>
+                <label>
+                    <span class="bf-help">${escapeHtml(i18nT('backfill.sheet.date_to', 'To'))}</span>
+                    <input type="date" class="tg-input bf-custom-input w-full" data-bf-to value="${escapeHtml(st.toDate)}">
+                </label>
+            </div>
+            <label class="block mt-2">
+                <span class="bf-label block mb-2">${escapeHtml(i18nT('backfill.options.start', 'Start from message (optional)'))}</span>
+                <input type="text" inputmode="url" autocomplete="off" spellcheck="false" class="tg-input bf-custom-input w-full" data-bf-start-from
+                    value="${escapeHtml(st.start)}"
+                    placeholder="${escapeHtml(i18nT('backfill.options.start_placeholder', 'Message ID or t.me link'))}">
+                <span class="bf-help block">${escapeHtml(i18nT('backfill.options.start_help', 'Begins at this message instead of the newest one and goes older. A link must be from this chat.'))}</span>
+            </label>
+        </details>`;
+}
+
+// Delegated handlers — return true when the caller should re-render.
+function onOptionsClick(e, st) {
+    const preset = e.target.closest('[data-bf-limit]');
+    if (!preset) return false;
+    // The caller re-renders the form; keep "More options" as the user left it.
+    st.moreOpen = !!e.currentTarget?.querySelector?.('[data-bf-more]')?.open;
+    st.limit = parseInt(preset.dataset.bfLimit, 10);
+    st.custom = '';
+    return true;
+}
+
+function onOptionsInput(e, st, host) {
+    const t = e.target;
+    if (t.matches('[data-bf-mode]')) {
+        st.mode = t.value;
+        st.modeTouched = true;
+        host.querySelectorAll('[data-bf-mode-row]').forEach((row) => {
+            const on = row.dataset.bfModeRow === st.mode;
+            row.classList.toggle('border-tg-blue', on);
+            row.classList.toggle('border-tg-border', !on);
+        });
+    } else if (t.matches('[data-bf-from]')) st.fromDate = t.value;
+    else if (t.matches('[data-bf-to]')) st.toDate = t.value;
+    else if (t.matches('[data-bf-start-from]')) st.start = t.value;
+    else if (t.matches('[data-bf-custom]')) {
+        st.custom = t.value;
+        host.querySelectorAll('[data-bf-limit]').forEach((b) =>
+            b.setAttribute(
+                'aria-checked',
+                !st.custom.trim() && Number(b.dataset.bfLimit) === st.limit ? 'true' : 'false',
+            ),
+        );
+    } else return;
+    host.querySelector('[data-bf-warn]')?.classList.toggle('hidden', optionsLimit(st) !== 0);
+}
+
+/** Request fields for POST /api/history, or { error }. */
+function optionsBody(st) {
+    const limit = optionsLimit(st);
+    if (limit === null) return { error: i18nT('backfill.start.warn_limit', 'Enter a valid limit.') };
+    // Local-day window → unix seconds: minDate is the start of the first
+    // day, offsetDate (Telegram's "sent before") the start of the day
+    // after the last one.
+    const dayStart = (ymd, plusDays = 0) => {
+        const [y, m, d] = ymd.split('-').map(Number);
+        return Math.floor(new Date(y, m - 1, d + plusDays).getTime() / 1000);
+    };
+    const body = { limit, mode: st.mode || 'pull-older' };
+    if (st.fromDate) body.minDate = dayStart(st.fromDate);
+    if (st.toDate) body.offsetDate = dayStart(st.toDate, 1);
+    if (body.minDate && body.offsetDate && body.minDate >= body.offsetDate) {
+        return { error: i18nT('backfill.sheet.dates_invalid', 'The start date must not be after the end date.') };
+    }
+    const start = st.start.trim();
+    if (start) {
+        if (/^#?\d+$/.test(start) && !(Number(start.replace('#', '')) <= 2147483647)) {
+            return { error: i18nT('backfill.options.start_invalid', 'Enter a message ID or a t.me link to a message.') };
+        }
+        body.startFrom = start;
+    }
+    return { body, limit };
+}
+
+// Unix seconds → local YYYY-MM-DD (for "Run again").
+function ymd(sec, minusDays = 0) {
+    const d = new Date(sec * 1000);
+    d.setDate(d.getDate() - minusDays);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
 /**
  * @param {string} groupId
@@ -142,11 +325,11 @@ export function openBackfillSheet(groupId, opts = {}) {
     const gid = String(groupId);
     const groupName = getGroupName(gid, { fallback: gid });
     const initial = Number.isFinite(Number(opts.limit)) ? Number(opts.limit) : 100;
-    let limit = SHEET_PRESETS.some((p) => p.value === initial) ? initial : 100;
-    let custom = SHEET_PRESETS.some((p) => p.value === initial) ? '' : String(initial);
-    // Optional date window (YYYY-MM-DD, local days, both inclusive).
-    let fromDate = '';
-    let toDate = '';
+    const st = newBackfillOptions(initial);
+    if (opts.mode) {
+        st.mode = opts.mode;
+        st.modeTouched = true;
+    }
     let jobId = null;
     let job = null; // { processed, downloaded, limit, state, error, startedAt }
     let timer = null;
@@ -164,14 +347,7 @@ export function openBackfillSheet(groupId, opts = {}) {
         },
     });
 
-    const effective = () => {
-        if (custom.trim()) {
-            const v = parseInt(custom, 10);
-            if (!Number.isFinite(v) || v < 1) return null;
-            return Math.min(50000, v);
-        }
-        return limit;
-    };
+    const effective = () => optionsLimit(st);
 
     const targetLabel = (lim) =>
         lim === null || lim === 0
@@ -188,36 +364,7 @@ export function openBackfillSheet(groupId, opts = {}) {
                     <div class="bf-help">${escapeHtml(i18nT('backfill.sheet.help', 'Download photos, videos and files from messages sent before monitoring started. They go through the download queue.'))}</div>
                 </div>
             </div>
-            <div class="bf-label" id="bf-limit-label">${escapeHtml(i18nT('backfill.sheet.how_far', 'How far back?'))}</div>
-            <div class="gf-seg" role="radiogroup" aria-labelledby="bf-limit-label">
-                ${SHEET_PRESETS.map(
-                    (
-                        p,
-                    ) => `<button type="button" role="radio" class="gf-seg-btn bf-preset" data-bf-limit="${p.value}"
-                        aria-checked="${!custom.trim() && p.value === limit ? 'true' : 'false'}"><span>${escapeHtml(i18nT(p.key, p.fallback))}</span></button>`,
-                ).join('')}
-            </div>
-            <label class="bf-custom">
-                <span class="sr-only">${escapeHtml(i18nT('backfill.start.custom_limit_placeholder', 'Custom limit (1–50,000)'))}</span>
-                <input type="number" inputmode="numeric" min="1" max="50000" class="tg-input bf-custom-input"
-                    data-bf-custom value="${escapeHtml(custom)}"
-                    placeholder="${escapeHtml(i18nT('backfill.sheet.custom_placeholder', 'Or type a number of messages (1–50,000)'))}">
-            </label>
-            <div class="bf-label" id="bf-dates-label">${escapeHtml(i18nT('backfill.sheet.dates', 'Sent between (optional)'))}</div>
-            <div class="grid grid-cols-2 gap-2" role="group" aria-labelledby="bf-dates-label">
-                <label>
-                    <span class="bf-help">${escapeHtml(i18nT('backfill.sheet.date_from', 'From'))}</span>
-                    <input type="date" class="tg-input bf-custom-input w-full" data-bf-from value="${escapeHtml(fromDate)}">
-                </label>
-                <label>
-                    <span class="bf-help">${escapeHtml(i18nT('backfill.sheet.date_to', 'To'))}</span>
-                    <input type="date" class="tg-input bf-custom-input w-full" data-bf-to value="${escapeHtml(toDate)}">
-                </label>
-            </div>
-            <p class="bf-warn ${lim === 0 ? '' : 'hidden'}" data-bf-warn>
-                <i class="ri-error-warning-line" aria-hidden="true"></i>
-                <span>${escapeHtml(i18nT('backfill.start.warn_all', 'Pulling all history may download tens of thousands of files and take hours.'))}</span>
-            </p>
+            ${backfillOptionsHtml(st, 'bf-sheet')}
             ${message ? `<p class="bf-error" role="alert">${escapeHtml(message)}</p>` : ''}
             <button type="button" class="tg-btn bf-start" data-bf-start ${lim === null ? 'disabled' : ''}>
                 <i class="ri-download-2-line" aria-hidden="true"></i>
@@ -282,7 +429,7 @@ export function openBackfillSheet(groupId, opts = {}) {
                 <i class="${icon}" aria-hidden="true"></i>
                 <div class="min-w-0">
                     <div class="bf-status-title">${escapeHtml(title)}</div>
-                    <div class="bf-help">${escapeHtml(groupName)} · ${escapeHtml(targetLabel(j.limit))}</div>
+                    <div class="bf-help">${escapeHtml(groupName)} · ${escapeHtml(targetLabel(j.limit))}${j.mode ? ` · ${escapeHtml(modeLabel(j.mode))}` : ''}</div>
                 </div>
             </div>
             <div class="bf-bar" aria-hidden="true"><div class="bf-bar-fill ${pct === null && st === 'running' ? 'is-indeterminate' : ''}" style="width:${pct === null ? (st === 'running' ? 30 : 100) : pct}%"></div></div>
@@ -329,25 +476,13 @@ export function openBackfillSheet(groupId, opts = {}) {
             return;
         }
         if ((state.allDialogs || []).find((d) => String(d.id) === String(gid))?.dmDisabled) return;
-        const lim = effective();
-        if (lim === null) {
-            renderForm(i18nT('backfill.start.warn_limit', 'Enter a valid limit.'));
+        const built = optionsBody(st);
+        if (built.error) {
+            renderForm(built.error);
             return;
         }
-        // Local-day window → unix seconds: minDate is the start of the
-        // first day, offsetDate (Telegram's "sent before") the start of
-        // the day after the last one.
-        const dayStart = (ymd, plusDays = 0) => {
-            const [y, m, d] = ymd.split('-').map(Number);
-            return Math.floor(new Date(y, m - 1, d + plusDays).getTime() / 1000);
-        };
-        const body = { groupId: gid, limit: lim };
-        if (fromDate) body.minDate = dayStart(fromDate);
-        if (toDate) body.offsetDate = dayStart(toDate, 1);
-        if (body.minDate && body.offsetDate && body.minDate >= body.offsetDate) {
-            renderForm(i18nT('backfill.sheet.dates_invalid', 'The start date must not be after the end date.'));
-            return;
-        }
+        const lim = built.limit;
+        const body = { groupId: gid, ...built.body };
         const btn = root.querySelector('[data-bf-start]');
         if (btn) {
             btn.disabled = true;
@@ -361,6 +496,7 @@ export function openBackfillSheet(groupId, opts = {}) {
                 processed: 0,
                 downloaded: 0,
                 limit: lim === 0 ? null : lim,
+                mode: r?.mode || body.mode,
                 state: 'running',
                 startedAt: Date.now(),
             };
@@ -445,12 +581,9 @@ export function openBackfillSheet(groupId, opts = {}) {
     }
 
     root.addEventListener('click', async (e) => {
-        const preset = e.target.closest('[data-bf-limit]');
-        if (preset) {
-            limit = parseInt(preset.dataset.bfLimit, 10);
-            custom = '';
+        if (onOptionsClick(e, st)) {
             renderForm();
-            root.querySelector(`[data-bf-limit="${limit}"]`)?.focus();
+            root.querySelector(`[data-bf-limit="${st.limit}"]`)?.focus();
             return;
         }
         if (e.target.closest('[data-bf-start]')) {
@@ -508,24 +641,15 @@ export function openBackfillSheet(groupId, opts = {}) {
             }
         }
     });
-    root.addEventListener('input', (e) => {
-        if (e.target.matches('[data-bf-from]')) fromDate = e.target.value;
-        if (e.target.matches('[data-bf-to]')) toDate = e.target.value;
-        if (!e.target.matches('[data-bf-custom]')) return;
-        custom = e.target.value;
-        const lim = effective();
-        root.querySelectorAll('[data-bf-limit]').forEach((b) =>
-            b.setAttribute(
-                'aria-checked',
-                !custom.trim() && Number(b.dataset.bfLimit) === limit ? 'true' : 'false',
-            ),
-        );
-        root.querySelector('[data-bf-warn]')?.classList.toggle('hidden', lim !== 0);
+    const onInput = (e) => {
+        onOptionsInput(e, st, root);
         const startBtn = root.querySelector('[data-bf-start]');
-        if (startBtn) startBtn.disabled = lim === null;
-    });
+        if (startBtn) startBtn.disabled = effective() === null;
+    };
+    root.addEventListener('input', onInput);
+    root.addEventListener('change', onInput);
     root.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && e.target.matches('[data-bf-custom]')) {
+        if (e.key === 'Enter' && e.target.matches('[data-bf-custom],[data-bf-start-from]')) {
             e.preventDefault();
             start();
         }
@@ -533,7 +657,19 @@ export function openBackfillSheet(groupId, opts = {}) {
 
     const access = accessFor(gid);
     if (isBlockedAccess(access)) renderRefusal(access);
-    else renderForm();
+    else {
+        renderForm();
+        // Preselect Settings' default mode unless the user already chose.
+        applyDefaultMode(st).then(() => {
+            if (jobId || st.modeTouched || !root.querySelector('[data-bf-start]')) return;
+            const radio = root.querySelector(`[data-bf-mode][value="${st.mode}"]`);
+            if (radio && !radio.checked) {
+                radio.checked = true;
+                radio.dispatchEvent(new Event('change', { bubbles: true }));
+                st.modeTouched = false;
+            }
+        });
+    }
     return handle;
 }
 
@@ -835,7 +971,7 @@ function renderActiveRow(job) {
                         ${escapeHtml(groupName)}
                     </a>
                     <div class="text-xs text-tg-textSecondary mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
-                        <span class="inline-flex items-center gap-1"><i class="ri-target-line"></i> ${escapeHtml(target)}</span>
+                        <span class="inline-flex items-center gap-1"><i class="ri-target-line"></i> ${escapeHtml(target)}${job.mode ? ` · ${escapeHtml(modeLabel(job.mode))}` : ''}</span>
                         <span class="inline-flex items-center gap-1"><i class="ri-file-list-line"></i> <span data-row-processed>${escapeHtml(i18nTf('backfill.row.processed', { n: processed }, `${processed} processed`))}</span></span>
                         <span class="inline-flex items-center gap-1"><i class="ri-download-line"></i> <span data-row-downloaded>${escapeHtml(i18nTf('backfill.row.downloaded', { n: downloaded }, `${downloaded} downloaded`))}</span></span>
                         <span class="inline-flex items-center gap-1" data-elapsed="${job.startedAt || ''}"><i class="ri-time-line"></i><span data-elapsed-text>${escapeHtml(i18nTf('backfill.row.elapsed', { t: elapsed }, `elapsed ${elapsed}`))}</span></span>
@@ -962,69 +1098,46 @@ function renderSelectedGroup() {
     wrap.classList.add('flex');
 }
 
-function setupPresetRow() {
+// The page's "Start a new backfill" card uses the same options renderer as
+// the per-chat sheet; the static limit block in index.html is its host.
+const pageOpts = newBackfillOptions(100);
+
+function setupPageOptions() {
     const row = document.getElementById('backfill-preset-row');
-    if (!row) return;
-    row.innerHTML = PRESETS.map(
-        (p) => `
-        <button type="button" data-preset-limit="${p.value}"
-            class="px-3 py-1.5 rounded-full text-xs border transition-colors"
-            data-i18n="${p.key}">${escapeHtml(p.fallback)}</button>
-    `,
-    ).join('');
-    row.querySelectorAll('[data-preset-limit]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            selectedLimit = parseInt(btn.dataset.presetLimit, 10);
-            customLimitTouched = false;
-            const custom = document.getElementById('backfill-custom-limit');
-            if (custom) custom.value = '';
-            renderPresetSelection();
-            renderStartWarn();
-        });
+    const block = row?.parentElement;
+    if (!block) return;
+    block.id = 'backfill-options';
+    block.className = 'bf-sheet';
+    // The card's own warning is replaced by the one inside the options.
+    document.getElementById('backfill-start-warn')?.remove();
+    block.addEventListener('click', (e) => {
+        if (onOptionsClick(e, pageOpts)) {
+            renderPageOptions();
+            block.querySelector(`[data-bf-limit="${pageOpts.limit}"]`)?.focus();
+        }
     });
-    renderPresetSelection();
-}
-
-function renderPresetSelection() {
-    const row = document.getElementById('backfill-preset-row');
-    if (!row) return;
-    const effective = customLimitTouched ? -1 : selectedLimit;
-    row.querySelectorAll('[data-preset-limit]').forEach((btn) => {
-        const val = parseInt(btn.dataset.presetLimit, 10);
-        const active = val === effective;
-        btn.classList.toggle('bg-tg-blue', active);
-        btn.classList.toggle('text-white', active);
-        btn.classList.toggle('border-tg-blue', active);
-        btn.classList.toggle('text-tg-textSecondary', !active);
-        btn.classList.toggle('border-tg-border', !active);
-        btn.classList.toggle('hover:text-tg-text', !active);
+    const onInput = (e) => onOptionsInput(e, pageOpts, block);
+    block.addEventListener('input', onInput);
+    block.addEventListener('change', onInput);
+    block.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.matches('[data-bf-custom],[data-bf-start-from]')) {
+            e.preventDefault();
+            startBackfill();
+        }
     });
+    renderPageOptions();
 }
 
-function setupCustomLimit() {
-    const input = document.getElementById('backfill-custom-limit');
-    if (!input) return;
-    input.addEventListener('input', () => {
-        customLimitTouched = !!input.value.trim();
-        renderPresetSelection();
-        renderStartWarn();
-    });
-}
-
-function renderStartWarn() {
-    const warn = document.getElementById('backfill-start-warn');
-    if (!warn) return;
-    const lim = effectiveLimit();
-    warn.classList.toggle('hidden', lim !== 0);
-}
-
-function effectiveLimit() {
-    if (customLimitTouched) {
-        const v = parseInt(document.getElementById('backfill-custom-limit')?.value, 10);
-        if (!Number.isFinite(v) || v < 1) return null; // invalid
-        return Math.min(50000, Math.max(1, v));
-    }
-    return selectedLimit;
+function renderPageOptions() {
+    const block = document.getElementById('backfill-options');
+    if (!block) return;
+    // Keep focus/caret when re-rendering under the user's fingers.
+    const focused = document.activeElement && block.contains(document.activeElement) ? document.activeElement : null;
+    const focusSel = focused?.matches('[data-bf-limit]')
+        ? `[data-bf-limit="${focused.dataset.bfLimit}"]`
+        : null;
+    block.innerHTML = backfillOptionsHtml(pageOpts, 'bf-page');
+    if (focusSel) block.querySelector(focusSel)?.focus();
 }
 
 function setupStartButton() {
@@ -1035,15 +1148,16 @@ function setupStartButton() {
 
 async function startBackfill() {
     const btn = document.getElementById('backfill-start-btn');
-    const lim = effectiveLimit();
     if (!selectedGroupId) {
         showToast(i18nT('backfill.start.warn_pick', 'Pick a chat first'), 'warning');
         return;
     }
-    if (lim === null) {
-        showToast(i18nT('backfill.start.warn_limit', 'Enter a valid limit'), 'warning');
+    const built = optionsBody(pageOpts);
+    if (built.error) {
+        showToast(built.error, 'warning');
         return;
     }
+    const lim = built.limit;
     if (isBlockedAccess(accessFor(selectedGroupId)) || (state.allDialogs || []).find((d) => String(d.id) === String(selectedGroupId))?.dmDisabled) {
         showToast(i18nT('access.backfill_off', "This chat can't be reached"), 'warning');
         return;
@@ -1072,7 +1186,7 @@ async function startBackfill() {
         if (span) span.textContent = i18nT('backfill.start.button_running', 'Starting…');
     }
     try {
-        const r = await api.post('/api/history', { groupId: selectedGroupId, limit: lim });
+        const r = await api.post('/api/history', { groupId: selectedGroupId, ...built.body });
         showToast(i18nT('toast.backfill_started', 'Backfill started'), 'success');
         // Optimistically seed the active row so the user sees instant
         // feedback even if the first WS event takes a beat.
@@ -1082,6 +1196,7 @@ async function startBackfill() {
                 group: groupName,
                 groupId: selectedGroupId,
                 limit: lim === 0 ? null : lim,
+                mode: r.mode || built.body.mode,
                 processed: 0,
                 downloaded: 0,
                 startedAt: Date.now(),
@@ -1107,8 +1222,9 @@ async function startBackfill() {
                 8000,
             );
         } else {
+            const msg = e?.data?.error || e.message;
             showToast(
-                i18nTf('group.backfill.failed', { msg: e.message }, `History failed: ${e.message}`),
+                i18nTf('group.backfill.failed', { msg }, `History failed: ${msg}`),
                 'error',
             );
         }
@@ -1217,7 +1333,8 @@ function renderRecentRow(job, attempts = 1) {
                         ${attemptsBadge}
                     </div>
                     <div class="text-xs text-tg-textSecondary mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
-                        <span><i class="ri-target-line"></i> ${escapeHtml(target)}</span>
+                        <span><i class="ri-target-line"></i> ${escapeHtml(target)}${job.mode ? ` · ${escapeHtml(modeLabel(job.mode))}` : ''}</span>
+                        ${job.requeuedFailed ? `<span><i class="ri-restart-line"></i> ${escapeHtml(i18nTf('backfill.row.requeued_failed', { n: job.requeuedFailed }, `${job.requeuedFailed} failed retried`))}</span>` : ''}
                         <span><i class="ri-file-list-line"></i> ${escapeHtml(i18nTf('backfill.row.processed', { n: job.processed || 0 }, `${job.processed || 0} processed`))}</span>
                         <span><i class="ri-download-line"></i> ${escapeHtml(i18nTf('backfill.row.downloaded', { n: job.downloaded || 0 }, `${job.downloaded || 0} downloaded`))}</span>
                         <span><i class="ri-time-line"></i> ${escapeHtml(when)}</span>
@@ -1301,13 +1418,17 @@ async function rerunFromRecent(jobId) {
     const job = recentJobs.find((j) => String(j.id) === String(jobId));
     if (!job) return;
     selectedGroupId = String(job.groupId);
-    selectedLimit = job.limit === null || job.limit === 0 ? 0 : job.limit || 100;
-    customLimitTouched = false;
-    const customInput = document.getElementById('backfill-custom-limit');
-    if (customInput) customInput.value = '';
+    // Same options as that run: mode, count, date window, start message.
+    Object.assign(pageOpts, newBackfillOptions(job.limit === null || job.limit === 0 ? 0 : job.limit || 100));
+    if (job.mode) {
+        pageOpts.mode = job.mode;
+        pageOpts.modeTouched = true;
+    }
+    if (job.minDate) pageOpts.fromDate = ymd(job.minDate);
+    if (job.offsetDate) pageOpts.toDate = ymd(job.offsetDate, 1);
+    if (job.startId) pageOpts.start = String(job.startId);
     renderSelectedGroup();
-    renderPresetSelection();
-    renderStartWarn();
+    renderPageOptions();
     await startBackfill();
 }
 
@@ -1319,8 +1440,9 @@ function renderAll() {
     renderActive();
     renderRecent();
     renderSelectedGroup();
-    renderPresetSelection();
-    renderStartWarn();
+    // Job events re-render the page; don't yank a field the user is typing in.
+    const opts = document.getElementById('backfill-options');
+    if (!opts?.contains(document.activeElement)) renderPageOptions();
     // Re-translate any fresh DOM that we just injected.
     const root = document.getElementById('page-backfill');
     if (root) applyI18n(root);

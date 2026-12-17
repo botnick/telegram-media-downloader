@@ -232,6 +232,9 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 				// Lets the viewer open the archived message this file came from.
 				item["messageId"] = messageID.Int64
 				item["messageLink"] = "linked"
+				if link := telegramMessageLink(groupID.String, toString(groups[groupID.String]["username"]), messageID.Int64, 0); link != "" {
+					item["telegramLink"] = link // #147
+				}
 			} else {
 				// Reindexed files whose name has no message number get a
 				// placeholder id; Recovery → Relink finds the real one.

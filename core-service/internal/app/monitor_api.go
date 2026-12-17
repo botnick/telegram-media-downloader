@@ -107,6 +107,7 @@ func (a *App) applyDownloadSettings(cfg map[string]any) {
 	}
 	a.monitor.SetMaxSpeed(int64(n))
 	a.monitor.SetSchedule(scheduleFromConfig(download))
+	a.applyDiskGuard(download) // #147 low-disk pause (disk_guard.go)
 }
 
 // scheduleFromConfig reads download.schedule (#140). Missing or invalid

@@ -36,8 +36,16 @@ type historyJob struct {
 	OffsetDate int64   `json:"offsetDate,omitempty"` // unix seconds: only messages sent before
 	MinDate    int64   `json:"minDate,omitempty"`    // unix seconds: stop at messages sent before
 	// Retry is set while a failed run waits to start again by itself (#134).
-	Retry       *historyRetry `json:"retry,omitempty"`
-	accountID   string
+	Retry *historyRetry `json:"retry,omitempty"`
+	// StartID is the newest message the walk began at ("start from
+	// message", #147); RequeuedFailed counts earlier failed downloads of the
+	// chat this run put back in the queue.
+	StartID        int `json:"startId,omitempty"`
+	RequeuedFailed int `json:"requeuedFailed,omitempty"`
+	accountID      string
+	// startChat is a start link's @username that could not be matched to
+	// the group from config; the worker resolves and compares it.
+	startChat   string
 	query       string
 	cursor      int
 	minID       int
@@ -58,16 +66,18 @@ type historyRecord struct {
 	Cursor      int        `json:"cursor"`
 	MinID       int        `json:"minId"`
 	Initialized bool       `json:"initialized"`
+	StartChat   string     `json:"startChat,omitempty"`
 }
 
 func historyBytes(j historyJob) ([]byte, error) {
-	return json.Marshal(historyRecord{j, j.accountID, j.query, j.cursor, j.minID, j.initialized})
+	return json.Marshal(historyRecord{j, j.accountID, j.query, j.cursor, j.minID, j.initialized, j.startChat})
 }
 
 func registerHistoryRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("POST /api/history", a.requireAdmin(http.HandlerFunc(a.handleHistoryStart)))
 	mux.Handle("GET /api/history", a.requireAdmin(http.HandlerFunc(a.handleHistoryLive)))
 	mux.Handle("GET /api/history/jobs", a.requireAdmin(http.HandlerFunc(a.handleHistoryJobs)))
+	mux.Handle("GET /api/history/defaults", a.requireAdmin(http.HandlerFunc(a.handleHistoryDefaults)))
 	mux.Handle("GET /api/history/{jobId}", a.requireAdmin(http.HandlerFunc(a.handleHistoryGet)))
 	mux.Handle("POST /api/history/{jobId}/cancel", a.requireAdmin(http.HandlerFunc(a.handleHistoryCancel)))
 	mux.Handle("DELETE /api/history/{jobId}", a.requireAdmin(http.HandlerFunc(a.handleHistoryDelete)))
@@ -94,7 +104,7 @@ func (a *App) recoverHistoryJobs(ctx context.Context) error {
 			return err
 		}
 		j := record.Job
-		j.accountID, j.query, j.cursor, j.minID, j.initialized = record.AccountID, record.Query, record.Cursor, record.MinID, record.Initialized
+		j.accountID, j.query, j.cursor, j.minID, j.initialized, j.startChat = record.AccountID, record.Query, record.Cursor, record.MinID, record.Initialized, record.StartChat
 		if j.ID == "" || j.GroupID == "" || j.State != "running" {
 			rows.Close()
 			return errors.New("invalid persisted history job")
@@ -131,6 +141,11 @@ func (a *App) handleHistoryStart(w http.ResponseWriter, r *http.Request) {
 		// offset_date (messages sent before it); minDate ends the walk.
 		OffsetDate any `json:"offsetDate"`
 		MinDate    any `json:"minDate"`
+		// StartFrom (alias startLink): a message ID or a t.me / tg://
+		// message link of this chat. The walk includes that message and
+		// goes older from it (#147).
+		StartFrom any `json:"startFrom"`
+		StartLink any `json:"startLink"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
 		writeJSONError(w, 400, "Invalid JSON body")
@@ -153,6 +168,27 @@ func (a *App) handleHistoryStart(w http.ResponseWriter, r *http.Request) {
 	}
 	if offsetDate > 0 && minDate >= offsetDate {
 		writeJSONError(w, 400, "minDate must be earlier than offsetDate")
+		return
+	}
+	if body.Mode != "" && !validHistoryMode(body.Mode) {
+		writeJSONError(w, 400, "mode must be pull-older, catch-up or rescan")
+		return
+	}
+	startRaw := body.StartFrom
+	if startRaw == nil || toString(startRaw) == "" {
+		startRaw = body.StartLink
+	}
+	// offsetId historically took only a number; a link there is a start too.
+	if s, ok := body.OffsetID.(string); ok && strings.TrimSpace(s) != "" && !isDecimal(strings.TrimSpace(s)) && (startRaw == nil || toString(startRaw) == "") {
+		startRaw, body.OffsetID = s, nil
+	}
+	startID, startChat, err := parseHistoryStart(startRaw, id)
+	if err != nil {
+		code := "BAD_START"
+		if errors.Is(err, errHistoryStartChat) {
+			code = "START_OTHER_CHAT"
+		}
+		writeJSON(w, 400, map[string]any{"error": err.Error(), "code": code})
 		return
 	}
 	a.historyMu.Lock()
@@ -205,20 +241,41 @@ func (a *App) handleHistoryStart(w http.ResponseWriter, r *http.Request) {
 	if limit != 0 {
 		limit = max(1, min(50000, limit))
 	}
+	if startChat != "" {
+		// A @username start link: match it against the configured groups.
+		// Unknown usernames are compared by the worker after it resolves.
+		if g := urlGroup(cfg, startChat); g != nil {
+			if !historySameChat(toString(g["id"]), id) {
+				writeJSON(w, 400, map[string]any{"error": errHistoryStartChat.Error(), "code": "START_OTHER_CHAT"})
+				return
+			}
+			startChat = ""
+		} else if g := urlGroup(cfg, id); g != nil {
+			if name := strings.TrimPrefix(toString(g["username"]), "@"); name != "" && !strings.EqualFold(name, strings.TrimPrefix(startChat, "@")) {
+				writeJSON(w, 400, map[string]any{"error": errHistoryStartChat.Error(), "code": "START_OTHER_CHAT"})
+				return
+			}
+		}
+	}
 	mode := body.Mode
-	if mode != "catch-up" && mode != "rescan" {
-		mode = "pull-older"
+	if mode == "" {
+		mode = historyDefaultMode(cfg)
 	}
 	offset := max(0, int(number(body.OffsetID, 0)))
-	if offset > 0 {
+	if offset > 0 && body.Mode == "" {
+		// Legacy contract: a bare offsetId re-checks from that point.
 		mode = "rescan"
+	}
+	if startID > 0 {
+		// offset_id is exclusive; start one above so the message itself counts.
+		offset = startID + 1
 	}
 	buf := make([]byte, 6)
 	if _, err = rand.Read(buf); err != nil {
 		writeJSONError(w, 500, err.Error())
 		return
 	}
-	j := &historyJob{ID: hex.EncodeToString(buf), State: "running", Group: id, GroupID: id, StartedAt: time.Now().UnixMilli(), Mode: mode, OffsetDate: offsetDate, MinDate: minDate, query: id, cursor: offset}
+	j := &historyJob{ID: hex.EncodeToString(buf), State: "running", Group: id, GroupID: id, StartedAt: time.Now().UnixMilli(), Mode: mode, OffsetDate: offsetDate, MinDate: minDate, query: id, cursor: offset, StartID: startID, startChat: startChat}
 	if limit != 0 {
 		j.Limit = &limit
 	}
@@ -262,9 +319,116 @@ func (a *App) handleHistoryStart(w http.ResponseWriter, r *http.Request) {
 	if j.MinDate > 0 {
 		response["minDate"] = j.MinDate
 	}
+	if j.StartID > 0 {
+		response["startId"] = j.StartID
+	}
 	a.historyMu.Unlock()
 	a.startHistoryWorker(jobID)
 	writeJSON(w, 200, response)
+}
+
+var historyModes = []string{"pull-older", "catch-up", "rescan"}
+
+func validHistoryMode(mode string) bool {
+	for _, m := range historyModes {
+		if m == mode {
+			return true
+		}
+	}
+	return false
+}
+
+// historyDefaultMode is advanced.history.defaultMode (#147): the mode a
+// backfill request without one uses.
+func historyDefaultMode(cfg map[string]any) string {
+	if mode := toString(objectAt(cfg, "advanced", "history")["defaultMode"]); validHistoryMode(mode) {
+		return mode
+	}
+	return "pull-older"
+}
+
+func (a *App) handleHistoryDefaults(w http.ResponseWriter, r *http.Request) {
+	cfg, err := a.config.Load(r.Context())
+	if err != nil {
+		writeJSONError(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"defaultMode": historyDefaultMode(cfg), "modes": historyModes, "maxLimit": 50000})
+}
+
+var errHistoryStartChat = errors.New("This message link is from a different chat than the one being backfilled")
+
+func isDecimal(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// parseHistoryStart reads "start from message": a message ID or a message
+// link. A numeric private link must name groupID; a @username link that
+// cannot be checked here is returned for the caller to verify.
+func parseHistoryStart(value any, groupID string) (int, string, error) {
+	var text string
+	switch v := value.(type) {
+	case nil:
+		return 0, "", nil
+	case float64:
+		if v == 0 {
+			return 0, "", nil
+		}
+		if v < 1 || v > math.MaxInt32 || v != math.Trunc(v) {
+			return 0, "", errors.New("Start message must be a message ID between 1 and 2147483647 or a Telegram message link")
+		}
+		return int(v), "", nil
+	case string:
+		text = strings.TrimSpace(v)
+	default:
+		return 0, "", errors.New("Start message must be a message ID or a Telegram message link")
+	}
+	if text == "" {
+		return 0, "", nil
+	}
+	text = strings.TrimPrefix(text, "#")
+	if isDecimal(text) {
+		n, err := strconv.ParseInt(text, 10, 64)
+		if err == nil && n == 0 {
+			return 0, "", nil // 0 = no start message, like an absent one
+		}
+		if err != nil || n < 1 || n > math.MaxInt32 {
+			return 0, "", errors.New("Start message must be a message ID between 1 and 2147483647 or a Telegram message link")
+		}
+		return int(n), "", nil
+	}
+	link, err := telegram.ParseMessageLink(text)
+	if err != nil {
+		return 0, "", fmt.Errorf("Start message: %s", err.Error())
+	}
+	if strings.HasPrefix(link.ChatRef, "@") {
+		return link.MessageID, link.ChatRef, nil
+	}
+	if !historySameChat(link.ChatRef, groupID) {
+		return 0, "", errHistoryStartChat
+	}
+	return link.MessageID, "", nil
+}
+
+// historySameChat compares two numeric chat IDs, treating a channel's marked
+// ID (-100…) and the unsigned form older configs stored as one chat.
+func historySameChat(a, b string) bool {
+	norm := func(s string) string {
+		s = strings.TrimSpace(s)
+		if n, err := strconv.ParseInt(s, 10, 64); err == nil && n < -1000000000000 {
+			return strconv.FormatInt(-1000000000000-n, 10)
+		}
+		return s
+	}
+	return a != "" && norm(a) == norm(b)
 }
 
 // historyDateBound reads a backfill date bound as unix seconds; absent or

@@ -6,6 +6,7 @@
 //       chatView:  'media' | 'conversation',                  // sidebar chat click
 //       folders:   [{ id, name, chats: [groupId, …] }],       // custom sidebar folders
 //       hideFolderedChats: bool,                              // drop them from type sections
+//       unseenBadges: 'separate' | 'unified' | 'both' | 'none', // sidebar new-content badges (#148)
 //   }
 //   config.newChatDefaults = { filters: {photos: bool, …}, archiveMessages: bool }
 //
@@ -108,6 +109,14 @@ export function getChatView() {
 
 export function hideFolderedChats() {
     return _dashboard.hideFolderedChats === true;
+}
+
+// Sidebar badges for new, unseen content (#148): one count per type,
+// one total, both, or none. The seen state itself lives on the server
+// (sidebar-unseen.js); this is only how it is shown.
+export const UNSEEN_BADGE_MODES = ['separate', 'unified', 'both', 'none'];
+export function getUnseenBadges() {
+    return UNSEEN_BADGE_MODES.includes(_dashboard.unseenBadges) ? _dashboard.unseenBadges : 'unified';
 }
 
 /** Custom folders, sanitised: [{id, name, chats: [string]}]. */
@@ -324,6 +333,8 @@ function _paintDashboardSettings() {
     if (cv) cv.value = getChatView();
     const hide = document.getElementById('dash-hide-foldered');
     if (hide) hide.checked = hideFolderedChats();
+    const ub = document.getElementById('dash-unseen-badges');
+    if (ub) ub.value = getUnseenBadges();
     const nd = getNewChatDefaults();
     for (const el of document.querySelectorAll('[data-new-chat-filter]')) {
         el.checked = nd.filters[el.dataset.newChatFilter] === true;
@@ -417,6 +428,12 @@ function _wireDashboardSettings() {
                 const v = t.value === 'conversation' ? 'conversation' : 'media';
                 await updateDashboard((d) => {
                     d.chatView = v;
+                });
+                _saved();
+            } else if (t.id === 'dash-unseen-badges') {
+                const v = UNSEEN_BADGE_MODES.includes(t.value) ? t.value : 'unified';
+                await updateDashboard((d) => {
+                    d.unseenBadges = v;
                 });
                 _saved();
             } else if (t.id === 'dash-hide-foldered') {

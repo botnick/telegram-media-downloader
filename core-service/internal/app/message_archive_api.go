@@ -21,6 +21,7 @@ func registerMessageArchiveRoutes(mux *http.ServeMux, a *App) {
 	admin := func(h http.HandlerFunc) http.Handler { return a.requireAdmin(h) }
 	mux.Handle("GET /api/chats/{id}/messages", admin(a.handleArchivedMessages))
 	mux.Handle("GET /api/chats/{id}/messages/export", admin(a.handleArchivedExport))
+	registerMessageMediaRoutes(mux, a) // #147 per-message media actions
 }
 
 type archivedMedia struct {
@@ -52,6 +53,9 @@ type archivedView struct {
 	Deleted    bool            `json:"deleted,omitempty"`
 	DeletedAt  int64           `json:"deletedAt,omitempty"`
 	Media      []archivedMedia `json:"media,omitempty"`
+	// TelegramLink is the message's t.me address; empty for chats that have
+	// none (basic groups, private chats). Set by the conversation view only.
+	TelegramLink string `json:"telegramLink,omitempty"`
 }
 
 type archivedReply struct {
@@ -384,6 +388,12 @@ func (a *App) handleArchivedMessages(w http.ResponseWriter, r *http.Request) {
 	cfg, _ := a.config.Load(r.Context())
 	if list == nil {
 		list = []archivedView{}
+	}
+	username := chatUsername(cfg, groupID)
+	for i := range list {
+		if len(list[i].Service) == 0 {
+			list[i].TelegramLink = telegramMessageLink(groupID, username, int64(list[i].ID), int64(list[i].TopicID))
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"messages": list, "hasOlder": hasOlder, "hasNewer": hasNewer,

@@ -185,6 +185,7 @@ export async function loadSettings() {
         bind('setting-folder-layout', ['chat_type', 'chat_topic_type', 'chat_type_topic'].includes(dl.folderLayout) ? dl.folderLayout : 'chat_type');
         bind('setting-prevent-sleep', ['off', 'jobs', 'always'].includes(dl.preventSleep) ? dl.preventSleep : 'off');
         bindSchedule(dl.schedule);
+        bindMinFreeGB(dl.minFreeGB); // #147
         loadPowerStatus();
         bind('setting-path', dl.path || './data/downloads');
 
@@ -1103,6 +1104,8 @@ export function loadAdvanced(config) {
     set('setting-adv-backpressure', h.backpressureCap);
     set('setting-adv-backpressure-wait', h.backpressureMaxWaitMs);
     set('setting-adv-history-retries', Number.isFinite(h.autoRetries) ? h.autoRetries : 5);
+    // #147 backfill default mode (agent backfill hook).
+    set('setting-adv-history-default-mode', h.defaultMode || 'pull-older');
     set('setting-adv-short-break', h.shortBreakEveryN);
     set('setting-adv-long-break', h.longBreakEveryN);
     set('setting-adv-auto-first-limit', Number.isFinite(h.autoFirstLimit) ? h.autoFirstLimit : 100);
@@ -1293,6 +1296,8 @@ function gatherAdvanced() {
                 ADVANCED_DEFAULTS.history.backpressureMaxWaitMs,
             ),
             autoRetries: num('setting-adv-history-retries', ADVANCED_DEFAULTS.history.autoRetries),
+            // #147 backfill default mode (agent backfill hook).
+            defaultMode: get('setting-adv-history-default-mode') || 'pull-older',
             shortBreakEveryN: num(
                 'setting-adv-short-break',
                 ADVANCED_DEFAULTS.history.shortBreakEveryN,
@@ -1730,6 +1735,7 @@ function _gatherSettingsPayload() {
             folderLayout: get('setting-folder-layout') || 'chat_type',
             preventSleep: get('setting-prevent-sleep') || 'off',
             schedule: readSchedule(),
+            minFreeGB: readMinFreeGB(), // #147
         },
         diskManagement: {
             maxTotalSize: combineDiskCap(
@@ -1857,6 +1863,7 @@ export async function saveSettings() {
             folderLayout: get('setting-folder-layout') || 'chat_type',
             preventSleep: get('setting-prevent-sleep') || 'off',
             schedule: readSchedule(),
+            minFreeGB: readMinFreeGB(), // #147
         },
         diskManagement: {
             maxTotalSize: combineDiskCap(
@@ -3723,6 +3730,22 @@ function bindSchedule(raw) {
     if (maxWait) maxWait.value = Number.isInteger(w) && w >= 0 ? String(w) : '120';
     syncScheduleFields();
 }
+
+// ---- #147 low-disk pause: download.minFreeGB (GB, default 1, 0 = off) ----
+function bindMinFreeGB(raw) {
+    const el = document.getElementById('setting-min-free-gb');
+    if (!el) return;
+    const n = Number(raw);
+    el.value = raw == null || !Number.isFinite(n) || n < 0 ? '1' : String(n);
+}
+
+function readMinFreeGB() {
+    const raw = document.getElementById('setting-min-free-gb')?.value;
+    const n = Number(raw);
+    if (raw == null || raw === '' || !Number.isFinite(n) || n < 0) return 1;
+    return Math.min(n, 1048576);
+}
+// ---- end #147 ----
 
 function readSchedule() {
     const policy = document.getElementById('setting-schedule-policy')?.value;

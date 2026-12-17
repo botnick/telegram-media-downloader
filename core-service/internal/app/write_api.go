@@ -101,6 +101,13 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// #147 low-disk pause threshold (disk_guard.go).
+		if value, present := raw["minFreeGB"]; present {
+			if msg := validateMinFreeGB(value); msg != "" {
+				writeJSONError(w, http.StatusBadRequest, msg)
+				return
+			}
+		}
 		if value, present := raw["preventSleep"]; present && !validPreventSleep(value) {
 			writeJSONError(w, http.StatusBadRequest, "download.preventSleep must be off, jobs or always")
 			return

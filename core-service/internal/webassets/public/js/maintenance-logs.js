@@ -86,6 +86,21 @@ const _lines = []; // ring buffer of {ts,source,level,msg}
 let _historyOffset = 0;
 let _historyWired = false;
 let _historyRefreshTimer = null;
+// #147 — filters, selection and retry for the processing history.
+const _historyFilter = { outcome: '', q: '', since: '', until: '' };
+const _historySelected = new Map(); // "groupId_messageId" → { groupId, messageId }
+let _historyRows = new Map(); // same key → row item, for the rows on screen
+let _historySearchTimer = null;
+let _historyLoadSeq = 0;
+const _HISTORY_OUTCOMES = [
+    ['', 'maintenance.logs.history.filter.all', 'All'],
+    ['failed', 'maintenance.logs.history.status.failed', 'Failed'],
+    ['interrupted', 'maintenance.logs.history.filter.interrupted', 'Interrupted'],
+    ['downloaded', 'maintenance.logs.history.status.downloaded', 'Downloaded'],
+    ['reused', 'maintenance.logs.history.filter.reused', 'Reused'],
+    ['duplicate', 'maintenance.logs.history.filter.duplicate', 'Duplicate'],
+    ['processing', 'maintenance.logs.history.status.processing', 'Processing'],
+];
 
 // Track every unique source we see. If a new one appears, re-render
 // the chip group + bump the count badge. Cheap (Set.has is O(1)).
@@ -425,12 +440,103 @@ function _wireWs() {
     });
 }
 
+const _historyKey = (item) => `${item.groupId}_${item.messageId}`;
+// Story rows carry a synthetic key, not a Telegram message ID.
+const _isMessageId = (id) => Number.isInteger(Number(id)) && Number(id) >= 1 && Number(id) <= 2147483647;
+
+// Toolbar (chips, search, dates, Retry selected) and the extra table
+// columns are added here so the static page markup stays as it was.
+function _ensureHistoryToolbar() {
+    const table = $('processing-history-rows')?.closest('table');
+    const scroller = table?.parentElement;
+    if (!table || !scroller || $('processing-history-toolbar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'processing-history-toolbar';
+    bar.className = 'flex flex-col gap-2 mb-3';
+    bar.innerHTML = `
+        <div class="flex flex-wrap gap-1" role="group" aria-label="${escapeHtml(i18nT('maintenance.logs.history.filter.label', 'Filter by result'))}">
+            ${_HISTORY_OUTCOMES.map(([value, key, fallback]) => `<button type="button" data-history-outcome="${value}" aria-pressed="${value === _historyFilter.outcome}"
+                class="text-xs px-3 py-1 rounded-full border transition-colors">${escapeHtml(i18nT(key, fallback))}</button>`).join('')}
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <input id="processing-history-search" type="search" autocomplete="off" class="tg-input text-sm flex-1 min-w-0"
+                placeholder="${escapeHtml(i18nT('maintenance.logs.history.search', 'Search file, chat or message ID'))}"
+                aria-label="${escapeHtml(i18nT('maintenance.logs.history.search', 'Search file, chat or message ID'))}">
+            <label class="text-xs text-tg-textSecondary inline-flex items-center gap-1"><span>${escapeHtml(i18nT('maintenance.logs.history.since', 'From'))}</span>
+                <input id="processing-history-since" type="date" class="tg-input text-sm py-1"></label>
+            <label class="text-xs text-tg-textSecondary inline-flex items-center gap-1"><span>${escapeHtml(i18nT('maintenance.logs.history.until', 'To'))}</span>
+                <input id="processing-history-until" type="date" class="tg-input text-sm py-1"></label>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <button id="processing-history-retry-selected" type="button" class="tg-btn text-xs px-3 py-1.5 inline-flex items-center gap-1" disabled>
+                <i class="ri-restart-line" aria-hidden="true"></i><span></span>
+            </button>
+            <button id="processing-history-clear-selection" type="button" class="tg-btn-secondary text-xs px-3 py-1.5 hidden">${escapeHtml(i18nT('maintenance.logs.history.clear_selection', 'Clear selection'))}</button>
+        </div>`;
+    scroller.parentElement.insertBefore(bar, scroller);
+    const headRow = table.querySelector('thead tr');
+    if (headRow) {
+        headRow.insertAdjacentHTML('afterbegin', `<th class="py-2 pr-2 w-8"><input type="checkbox" id="processing-history-select-all" class="accent-tg-blue"
+            aria-label="${escapeHtml(i18nT('maintenance.logs.history.select_all', 'Select all shown'))}"></th>`);
+        headRow.insertAdjacentHTML('beforeend', `<th class="py-2 pl-3"><span class="sr-only">${escapeHtml(i18nT('maintenance.logs.history.actions', 'Actions'))}</span></th>`);
+    }
+    _renderOutcomeChips();
+    _renderSelectionBar();
+}
+
+function _renderOutcomeChips() {
+    document.querySelectorAll('[data-history-outcome]').forEach((btn) => {
+        const on = btn.dataset.historyOutcome === _historyFilter.outcome;
+        btn.setAttribute('aria-pressed', String(on));
+        btn.classList.toggle('bg-tg-blue', on);
+        btn.classList.toggle('text-white', on);
+        btn.classList.toggle('border-tg-blue', on);
+        btn.classList.toggle('border-tg-border', !on);
+        btn.classList.toggle('text-tg-textSecondary', !on);
+    });
+}
+
+function _renderSelectionBar() {
+    const n = _historySelected.size;
+    const btn = $('processing-history-retry-selected');
+    if (btn) {
+        btn.disabled = n === 0;
+        const label = btn.querySelector('span');
+        if (label) label.textContent = n
+            ? i18nT('maintenance.logs.history.retry_selected_n', 'Retry selected ({n})').replace('{n}', n.toLocaleString())
+            : i18nT('maintenance.logs.history.retry_selected', 'Retry selected');
+    }
+    $('processing-history-clear-selection')?.classList.toggle('hidden', n === 0);
+    const all = $('processing-history-select-all');
+    if (all) {
+        const shown = [..._historyRows.keys()];
+        const picked = shown.filter((k) => _historySelected.has(k)).length;
+        all.checked = shown.length > 0 && picked === shown.length;
+        all.indeterminate = picked > 0 && picked < shown.length;
+    }
+}
+
+function _localDayMs(ymd, plusDays = 0) {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Date(y, m - 1, d + plusDays).getTime();
+}
+
 async function _loadProcessingHistory(append = false) {
+    _ensureHistoryToolbar();
     const groupId = $('processing-history-group')?.value || '';
-    const query = new URLSearchParams({ limit: '100', offset: String(append ? _historyOffset : 0) });
+    // A refresh reloads everything already on screen (up to the server's
+    // 500-row page) so "Load more" and the selection survive it.
+    const size = append ? 100 : Math.min(500, Math.max(100, _historyOffset));
+    const query = new URLSearchParams({ limit: String(size), offset: String(append ? _historyOffset : 0) });
     if (groupId) query.set('groupId', groupId);
+    if (_historyFilter.outcome) query.set('outcome', _historyFilter.outcome);
+    if (_historyFilter.q.trim()) query.set('q', _historyFilter.q.trim());
+    if (_historyFilter.since) query.set('since', String(_localDayMs(_historyFilter.since)));
+    if (_historyFilter.until) query.set('until', String(_localDayMs(_historyFilter.until, 1)));
+    const seq = ++_historyLoadSeq;
     try {
         const data = await api.get(`/api/maintenance/processing-history?${query}`);
+        if (seq !== _historyLoadSeq) return; // a newer filter won
         const stats = data.stats || {};
         for (const [key, id] of Object.entries({
             attempts: 'history-stat-attempts', downloaded: 'history-stat-downloaded', reused: 'history-stat-reused',
@@ -451,8 +557,13 @@ async function _loadProcessingHistory(append = false) {
             select.value = selected;
         }
         const body = $('processing-history-rows');
-        if (!append && body) body.innerHTML = '';
+        if (!append) {
+            if (body) body.innerHTML = '';
+            _historyRows = new Map();
+        }
         const rows = (data.items || []).map((item) => {
+            const key = _historyKey(item);
+            _historyRows.set(key, item);
             const time = new Date(item.createdAt).toLocaleString();
             const outcome = ({
                 downloaded: i18nT('maintenance.logs.history.status.downloaded', 'Downloaded'),
@@ -482,12 +593,26 @@ async function _loadProcessingHistory(append = false) {
                 pending: i18nT('maintenance.logs.history.status.pending', 'Pending'),
                 not_performed: i18nT('maintenance.logs.history.status.not_performed', 'Not performed'),
             })[item.deleteStatus] || item.deleteStatus;
-            return `<tr class="border-t border-tg-border/40"><td class="py-2 pr-3 whitespace-nowrap">${escapeHtml(time)}</td>
-                <td class="py-2 pr-3">${escapeHtml(item.groupName || item.groupId)}<div class="text-tg-textSecondary">#${escapeHtml(item.messageId)}</div></td>
+            const gid = encodeURIComponent(String(item.groupId));
+            const isMsg = _isMessageId(item.messageId);
+            const chatName = escapeHtml(item.groupName || item.groupId);
+            const retryLabel = i18nT('maintenance.logs.history.retry', 'Retry');
+            const msgLabel = i18nT('maintenance.logs.history.open_message', 'Show message in conversation');
+            return `<tr class="border-t border-tg-border/40" data-history-row="${escapeHtml(key)}">
+                <td class="py-2 pr-2 align-top"><input type="checkbox" class="accent-tg-blue" data-history-pick="${escapeHtml(key)}" ${_historySelected.has(key) ? 'checked' : ''}
+                    aria-label="${escapeHtml(i18nT('maintenance.logs.history.select_row', 'Select'))} ${escapeHtml(item.fileName || '')} #${escapeHtml(item.messageId)}"></td>
+                <td class="py-2 pr-3 whitespace-nowrap">${escapeHtml(time)}</td>
+                <td class="py-2 pr-3"><a href="#/viewer/${gid}" class="text-tg-text hover:text-tg-blue hover:underline" title="${escapeHtml(i18nT('maintenance.logs.history.open_chat', 'Open chat'))}">${chatName}</a>
+                    <div class="text-tg-textSecondary">${isMsg ? `<a href="#/messages/${gid}?msg=${encodeURIComponent(item.messageId)}" class="hover:text-tg-blue hover:underline" title="${escapeHtml(msgLabel)}">#${escapeHtml(item.messageId)}</a>` : `#${escapeHtml(item.messageId)}`}</div></td>
                 <td class="py-2 pr-3">${escapeHtml(item.fileName || '—')}</td>
                 <td class="py-2 pr-3" title="${escapeHtml(result)}">${escapeHtml(result)}</td>
                 <td class="py-2 pr-3">${escapeHtml(forward)}${item.forwardReason ? `<div class="text-tg-textSecondary max-w-56 truncate" title="${escapeHtml(item.forwardReason)}">${escapeHtml(item.forwardReason)}</div>` : ''}</td>
-                <td class="py-2" title="${escapeHtml(item.deleteReason || '')}">${escapeHtml(deleteStatus || (item.localDeleted ? i18nT('maintenance.logs.history.status.deleted', 'Deleted after forward') : i18nT('maintenance.logs.history.status.retained', 'Retained')))}</td></tr>`;
+                <td class="py-2" title="${escapeHtml(item.deleteReason || '')}">${escapeHtml(deleteStatus || (item.localDeleted ? i18nT('maintenance.logs.history.status.deleted', 'Deleted after forward') : i18nT('maintenance.logs.history.status.retained', 'Retained')))}</td>
+                <td class="py-2 pl-3 whitespace-nowrap">
+                    ${item.outcome === 'processing' ? '' : `<button type="button" class="text-xs px-2 py-1 rounded-md border border-tg-border text-tg-textSecondary hover:text-tg-blue hover:border-tg-blue inline-flex items-center gap-1"
+                        data-history-retry="${escapeHtml(key)}" title="${escapeHtml(i18nT('maintenance.logs.history.retry_help', 'Download this message again'))}"><i class="ri-restart-line" aria-hidden="true"></i>${escapeHtml(retryLabel)}</button>`}
+                    ${isMsg ? `<a href="#/messages/${gid}?msg=${encodeURIComponent(item.messageId)}" class="text-tg-textSecondary hover:text-tg-blue ml-1" aria-label="${escapeHtml(msgLabel)}" title="${escapeHtml(msgLabel)}"><i class="ri-chat-quote-line" aria-hidden="true"></i></a>` : ''}
+                </td></tr>`;
         });
         if (body) body.insertAdjacentHTML('beforeend', rows.join(''));
         _historyOffset = Number(data.offset || 0) + (data.items || []).length;
@@ -495,29 +620,134 @@ async function _loadProcessingHistory(append = false) {
         if (count) count.textContent = `${_historyOffset.toLocaleString()} ${i18nT('maintenance.logs.history.of', 'of')} ${Number(data.total || 0).toLocaleString()} ${i18nT('maintenance.logs.history.attempts', 'attempts')}`;
         const more = $('processing-history-more');
         if (more) more.classList.toggle('hidden', _historyOffset >= Number(data.total || 0));
+        _renderSelectionBar();
     } catch (e) {
         showToast(e?.data?.error || e.message || 'Failed to load processing history', 'error');
+    }
+}
+
+async function _retryHistory(items, button) {
+    if (!items.length) return;
+    if (button) button.disabled = true;
+    try {
+        const r = await api.post('/api/maintenance/processing-history/retry', { items });
+        const results = r?.results || [];
+        const failed = results.filter((x) => !x.ok);
+        for (const x of results) if (x.ok) _historySelected.delete(`${x.groupId}_${x.messageId}`);
+        const queued = Number(r?.queued || 0);
+        if (failed.length) {
+            const first = failed[0]?.error || '';
+            showToast(
+                i18nT('maintenance.logs.history.retry_partial', '{ok} queued, {bad} could not be retried: {msg}')
+                    .replace('{ok}', queued.toLocaleString()).replace('{bad}', failed.length.toLocaleString()).replace('{msg}', first),
+                queued ? 'warning' : 'error', 8000,
+            );
+        } else {
+            showToast(
+                queued
+                    ? i18nT('maintenance.logs.history.retry_done', '{n} queued for download').replace('{n}', queued.toLocaleString())
+                    : i18nT('maintenance.logs.history.retry_already', 'Already waiting in the queue'),
+                'success',
+            );
+        }
+        _renderSelectionBar();
+    } catch (e) {
+        showToast(e?.data?.error || e.message || 'Retry failed', 'error');
+    } finally {
+        if (button) button.disabled = button.id === 'processing-history-retry-selected' ? _historySelected.size === 0 : false;
     }
 }
 
 function _wireProcessingHistory() {
     if (_historyWired) return;
     _historyWired = true;
-    $('processing-history-group')?.addEventListener('change', () => _loadProcessingHistory());
+    _ensureHistoryToolbar();
+    const section = $('processing-history-rows')?.closest('section');
+    $('processing-history-group')?.addEventListener('change', () => {
+        _historyOffset = 0;
+        _loadProcessingHistory();
+    });
     $('processing-history-more')?.addEventListener('click', () => _loadProcessingHistory(true));
+    section?.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-history-outcome]');
+        if (chip) {
+            _historyFilter.outcome = chip.dataset.historyOutcome;
+            _renderOutcomeChips();
+            _historyOffset = 0;
+            _loadProcessingHistory();
+            return;
+        }
+        const retry = e.target.closest('[data-history-retry]');
+        if (retry) {
+            const item = _historyRows.get(retry.dataset.historyRetry);
+            if (item) _retryHistory([{ groupId: item.groupId, messageId: item.messageId }], retry);
+            return;
+        }
+        if (e.target.closest('#processing-history-retry-selected')) {
+            _retryHistory([..._historySelected.values()].slice(0, 500), e.target.closest('button'));
+            return;
+        }
+        if (e.target.closest('#processing-history-clear-selection')) {
+            _historySelected.clear();
+            section.querySelectorAll('[data-history-pick]').forEach((box) => { box.checked = false; });
+            _renderSelectionBar();
+        }
+    });
+    section?.addEventListener('change', (e) => {
+        const pick = e.target.closest('[data-history-pick]');
+        if (pick) {
+            const item = _historyRows.get(pick.dataset.historyPick);
+            if (pick.checked && item && _historySelected.size < 500) {
+                _historySelected.set(pick.dataset.historyPick, { groupId: item.groupId, messageId: item.messageId });
+            } else {
+                pick.checked = false;
+                _historySelected.delete(pick.dataset.historyPick);
+            }
+            _renderSelectionBar();
+            return;
+        }
+        if (e.target.id === 'processing-history-select-all') {
+            const on = e.target.checked;
+            for (const [key, item] of _historyRows) {
+                if (on && _historySelected.size < 500) _historySelected.set(key, { groupId: item.groupId, messageId: item.messageId });
+                else if (!on) _historySelected.delete(key);
+            }
+            section.querySelectorAll('[data-history-pick]').forEach((box) => { box.checked = _historySelected.has(box.dataset.historyPick); });
+            _renderSelectionBar();
+            return;
+        }
+        if (e.target.id === 'processing-history-since' || e.target.id === 'processing-history-until') {
+            _historyFilter.since = $('processing-history-since')?.value || '';
+            _historyFilter.until = $('processing-history-until')?.value || '';
+            _historyOffset = 0;
+            _loadProcessingHistory();
+        }
+    });
+    $('processing-history-search')?.addEventListener('input', (e) => {
+        _historyFilter.q = e.target.value;
+        clearTimeout(_historySearchTimer);
+        _historySearchTimer = setTimeout(() => {
+            _historyOffset = 0;
+            _loadProcessingHistory();
+        }, 300);
+    });
     for (const event of [
         'download_complete', 'forward_error', 'file_deleted', 'processing_history_changed',
         'group_purged', 'group_files_deleted', 'purge_all',
     ]) {
         // Throttled, and only while the Logs page is on screen: each refresh
         // counts the whole history table, and downloads fire these events
-        // continuously.
+        // continuously. Selection lives in _historySelected, so a refresh
+        // re-checks the same rows.
         ws.on(event, () => {
             if (_historyRefreshTimer) return;
             _historyRefreshTimer = setTimeout(() => {
                 _historyRefreshTimer = null;
                 const panel = $('processing-history-more')?.closest('section');
                 if (document.hidden || !panel || panel.offsetParent === null) return;
+                // Don't pull a focused checkbox or button out from under a
+                // keyboard user; the next event refreshes.
+                if ($('processing-history-rows')?.contains(document.activeElement)) return;
                 _loadProcessingHistory();
             }, 3000);
         });

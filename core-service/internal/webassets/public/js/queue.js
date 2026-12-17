@@ -132,6 +132,22 @@ let forwardQueueData = {};
 let forwardQueuePage = 1;
 let monitorCounts = { queue: 0, active: 0 };
 let forwardOnly = false;
+// #147: the snapshot carries the newest finished rows (every failed one up
+// to a cap) and the true totals. `finishedHidden` is how many rows of each
+// finished status exist on the server but are not in the store; the chips
+// add them, and the Failed / Done views page them in from
+// GET /api/queue/finished as the list is scrolled.
+const finishedHidden = { failed: 0, done: 0, cancelled: 0 };
+let finishedTotals = null;
+// Rows read from /api/queue/finished, kept across snapshot rebuilds.
+const _pagedRows = new Map();
+const _pageLoading = new Set();
+const PAGED_STATUS = { failed: 'failed', done: 'done' };
+const FINISHED_PAGE_SIZE = 200;
+// #147 low-disk pause, from the snapshot and `queue_disk_status`.
+let diskStatus = null;
+// #147 download order (download.schedule), from the snapshot.
+let scheduleConfig = null;
 
 // View state — survives across navigations to the same page.
 const view = {
@@ -215,7 +231,9 @@ function scheduleStructuralRender() {
 function bumpStatus(status, delta) {
     if (!status) return;
     _storeVersion++;
-    if (status === 'done' || status === 'failed') {
+    // Only done rows are pruned: failed rows stay until retried or
+    // dismissed, so the Failed view never loses one (#147).
+    if (status === 'done') {
         _finishedCount = Math.max(0, _finishedCount + delta);
     }
     const cur = statusCounts.get(status) || 0;
@@ -244,13 +262,22 @@ function upsert(entry) {
 // MAX_FINISHED. Runs in batches (the +50 slack above) so the sort isn't
 // paid on every completion.
 function _pruneFinished() {
+    // Done rows the operator paged in from the server stay while they are
+    // loaded; pruning them would make the next page fetch them again.
+    for (const j of _pagedRows.values()) if (j.status === 'done') return;
     const finished = [];
     for (const j of store.values()) {
-        if (j.status === 'done' || j.status === 'failed') finished.push(j);
+        if (j.status === 'done') finished.push(j);
     }
     if (finished.length <= MAX_FINISHED) return;
     finished.sort((a, b) => (a.finishedAt || a.addedAt || 0) - (b.finishedAt || b.addedAt || 0));
-    for (let i = 0; i < finished.length - MAX_FINISHED; i++) remove(finished[i].key);
+    const drop = finished.length - MAX_FINISHED;
+    for (let i = 0; i < drop; i++) {
+        _pagedRows.delete(finished[i].key);
+        remove(finished[i].key);
+    }
+    // Still on the server: the Done chip keeps counting them.
+    finishedHidden.done += drop;
     scheduleStructuralRender();
 }
 
@@ -260,6 +287,7 @@ function remove(key) {
     bumpStatus(prev.status, -1);
     _storeVersion++;
     store.delete(key);
+    _pagedRows.delete(key);
     // A removed row can never be acted on again — drop it from the
     // selection so the floating-bar count and "select all" tri-state
     // stay accurate even when the underlying list churns.
@@ -567,10 +595,260 @@ function applySnapshot(snap) {
     for (const j of snap.active || []) upsert({ ...j });
     for (const j of snap.queued || []) upsert({ ...j });
     for (const j of snap.recent || []) upsert({ ...j });
+    // Older finished rows read page by page survive the rebuild while the
+    // server still has more of that status than the snapshot carried.
+    const carried = _finishedCounts(snap.recent || []);
+    for (const [k, j] of _pagedRows) {
+        const total = snap.finishedTotals?.[j.status];
+        if (store.has(k) || total == null || total <= (carried[j.status] || 0)) {
+            if (!store.has(k)) _pagedRows.delete(k);
+            continue;
+        }
+        upsert({ ...j });
+    }
+    applySnapshotExtras(snap);
     renderForwardQueue(snap.forwardQueue || {});
     renderChips();
     view.booted = true;
     scheduleStructuralRender();
+}
+
+// #147: finished totals, the low-disk pause and the download order ride on
+// every snapshot.
+function _finishedCounts(rows) {
+    const out = { failed: 0, done: 0, cancelled: 0 };
+    for (const j of rows) if (j.status in out) out[j.status] += 1;
+    return out;
+}
+function _recountHidden() {
+    if (!finishedTotals) return;
+    for (const s of Object.keys(finishedHidden)) {
+        finishedHidden[s] = Math.max(0, Number(finishedTotals[s] || 0) - (statusCounts.get(s) || 0));
+    }
+}
+function applySnapshotExtras(snap) {
+    if (snap.finishedTotals && typeof snap.finishedTotals === 'object') {
+        finishedTotals = snap.finishedTotals;
+        _recountHidden();
+    }
+    if (snap.disk && typeof snap.disk === 'object') {
+        diskStatus = snap.disk;
+        renderDiskBanner();
+    }
+    if (snap.schedule && typeof snap.schedule === 'object') {
+        scheduleConfig = snap.schedule;
+        syncScheduleControl();
+    }
+}
+
+// Older finished rows of the Failed / Done views (#147). Offsets count the
+// rows of that status already in the store: the store always holds the
+// newest ones (live events add new rows, pruning drops the oldest).
+function _pagedStatusForView() {
+    if (forwardOnly) return null;
+    return PAGED_STATUS[view.filter] || null;
+}
+function _hasOlderOnServer() {
+    const status = _pagedStatusForView();
+    return !!status && finishedHidden[status] > 0;
+}
+async function loadOlderFinished(status) {
+    if (_pageLoading.has(status)) return false;
+    _pageLoading.add(status);
+    try {
+        let offset = statusCounts.get(status) || 0;
+        let added = 0;
+        let r = null;
+        // A page of rows the store already has (it missed a live event)
+        // moves on to the next page instead of stopping.
+        for (let tries = 0; tries < 5 && !added; tries++) {
+            r = await api.get(
+                `/api/queue/finished?status=${encodeURIComponent(status)}&offset=${offset}&limit=${FINISHED_PAGE_SIZE}`,
+            );
+            const items = r?.items || [];
+            for (const j of items) {
+                if (store.has(j.key)) continue;
+                upsert({ ...j });
+                _pagedRows.set(j.key, { ...j });
+                added += 1;
+            }
+            if (!items.length || !r?.hasMore) break;
+            offset += items.length;
+        }
+        if (finishedTotals) finishedTotals = { ...finishedTotals, [status]: Number(r?.total ?? 0) };
+        _recountHidden();
+        if (!added) finishedHidden[status] = 0; // nothing more to fetch
+        return added > 0;
+    } catch (e) {
+        showToast(
+            i18nTf('queue.toast.snapshot_failed', { msg: e.message }, `Failed to load queue: ${e.message}`),
+            'error',
+        );
+        return false;
+    } finally {
+        _pageLoading.delete(status);
+    }
+}
+// Fetch the next server page for the current view, then rebuild the list
+// keeping the rows already on screen and the scroll position.
+async function appendOlderFinished() {
+    const status = _pagedStatusForView();
+    if (!status || _pageLoading.has(status)) return;
+    const added = await loadOlderFinished(status);
+    if (_pagedStatusForView() !== status) return;
+    if (!added) {
+        _toggleSentinel(view.rendered < getFilteredSorted().length);
+        renderChips();
+        return;
+    }
+    invalidateFilterCache();
+    const vp = document.getElementById('queue-viewport');
+    const top = vp ? vp.scrollTop : 0;
+    const want = view.rendered;
+    renderRows();
+    const total = getFilteredSorted().length;
+    while (view.rendered < Math.min(want + PAGE_SIZE, total)) {
+        const before = view.rendered;
+        appendNextPage();
+        if (view.rendered === before) break;
+    }
+    if (vp) vp.scrollTop = top;
+    renderChips();
+    renderToolbarState();
+    // The sentinel may have stayed in view through the rebuild; the
+    // observer only fires on a change, so re-observe to get a fresh entry
+    // (otherwise the list stops until the user scrolls up and back down).
+    _rearmLoadMore();
+}
+
+function _rearmLoadMore() {
+    const sentinel = document.getElementById('queue-load-more');
+    if (!_loadMoreObserver || !sentinel || sentinel.classList.contains('hidden')) return;
+    _loadMoreObserver.unobserve(sentinel);
+    _loadMoreObserver.observe(sentinel);
+}
+
+// ============ Low-disk banner (#147) ============
+function renderDiskBanner() {
+    const el = document.getElementById('queue-disk-banner');
+    if (!el) return;
+    const st = diskStatus;
+    const show = !!st?.paused;
+    el.classList.toggle('hidden', !show);
+    if (!show) return;
+    const title = document.getElementById('queue-disk-title');
+    const body = document.getElementById('queue-disk-body');
+    const free = formatBytes(Number(st.freeBytes) || 0);
+    const need = formatBytes(Number(st.resumeBytes || st.minFreeBytes) || 0);
+    if (title) {
+        title.textContent =
+            st.reason === 'disk_full'
+                ? i18nT('queue.disk.title_full', 'Downloads paused: the disk is full')
+                : i18nT('queue.disk.title', 'Downloads paused: the disk is almost full');
+    }
+    if (body) {
+        body.textContent = i18nTf(
+            'queue.disk.body',
+            { free, need },
+            `${free} free; downloads start again by themselves at ${need} free. Queued downloads are kept and no retries are used.`,
+        );
+    }
+}
+async function runDiskRecheck(force) {
+    try {
+        const st = await api.post('/api/queue/disk/recheck', force ? { force: true } : {});
+        diskStatus = st;
+        renderDiskBanner();
+        if (st?.paused) {
+            showToast(i18nT('queue.disk.still_low', 'Still not enough free space'), 'info');
+        } else {
+            showToast(i18nT('queue.disk.resumed', 'Downloads resumed'), 'success');
+        }
+    } catch (e) {
+        showToast(
+            i18nTf('queue.toast.action_failed', { msg: e.message }, `Action failed: ${e.message}`),
+            'error',
+        );
+    }
+}
+function bindDiskBanner() {
+    const recheck = document.getElementById('queue-disk-recheck');
+    if (recheck && recheck.dataset.wired !== '1') {
+        recheck.dataset.wired = '1';
+        recheck.addEventListener('click', () => void runDiskRecheck(false));
+    }
+    const force = document.getElementById('queue-disk-force');
+    if (force && force.dataset.wired !== '1') {
+        force.dataset.wired = '1';
+        force.addEventListener('click', async () => {
+            const ok = await confirmSheet({
+                title: i18nT('queue.disk.force_title', 'Resume with little free space?'),
+                message: i18nT(
+                    'queue.disk.force_body',
+                    'Downloads start again now. If the disk fills up they pause again by themselves; no retries are used.',
+                ),
+                confirmLabel: i18nT('queue.disk.force', 'Resume anyway'),
+            });
+            if (ok) void runDiskRecheck(true);
+        });
+    }
+}
+
+// ============ Download order (#147) ============
+// download.schedule decides which queued job the engine claims next. This
+// is not the list sort (#queue-sort), which only orders what is shown.
+const SCHEDULE_POLICIES = ['order', 'smallest', 'largest', 'threshold'];
+function syncScheduleControl() {
+    const sel = document.getElementById('queue-schedule-policy');
+    const thr = document.getElementById('queue-schedule-threshold');
+    const wrap = document.getElementById('queue-schedule-threshold-wrap');
+    if (!sel) return;
+    const sch = scheduleConfig || {};
+    const policy = SCHEDULE_POLICIES.includes(sch.policy) ? sch.policy : 'order';
+    if (document.activeElement !== sel) sel.value = policy;
+    const t = Number(sch.thresholdMB);
+    if (thr && document.activeElement !== thr) {
+        thr.value = Number.isFinite(t) && t > 0 ? String(Math.round(t * 100) / 100) : '50';
+    }
+    if (wrap) wrap.classList.toggle('hidden', sel.value !== 'threshold');
+}
+async function saveSchedule() {
+    const sel = document.getElementById('queue-schedule-policy');
+    const thr = document.getElementById('queue-schedule-threshold');
+    if (!sel) return;
+    const policy = SCHEDULE_POLICIES.includes(sel.value) ? sel.value : 'order';
+    const t = Number(thr?.value);
+    const w = Number(scheduleConfig?.maxWaitMin);
+    const schedule = {
+        policy,
+        thresholdMB: Number.isFinite(t) && t > 0 ? Math.min(t, 1048576) : 50,
+        maxWaitMin: Number.isFinite(w) && w >= 0 ? Math.min(Math.round(w), 10080) : 120,
+    };
+    try {
+        await api.post('/api/config', { download: { schedule } });
+        scheduleConfig = schedule;
+        showToast(i18nT('queue.schedule.saved', 'Download order updated'), 'success');
+    } catch (e) {
+        showToast(
+            i18nTf('queue.toast.action_failed', { msg: e.message }, `Action failed: ${e.message}`),
+            'error',
+        );
+    }
+    syncScheduleControl();
+}
+function bindScheduleControl() {
+    const sel = document.getElementById('queue-schedule-policy');
+    const thr = document.getElementById('queue-schedule-threshold');
+    if (!sel || sel.dataset.wired === '1') return;
+    sel.dataset.wired = '1';
+    syncScheduleControl();
+    sel.addEventListener('change', () => {
+        document
+            .getElementById('queue-schedule-threshold-wrap')
+            ?.classList.toggle('hidden', sel.value !== 'threshold');
+        void saveSchedule();
+    });
+    thr?.addEventListener('change', () => void saveSchedule());
 }
 
 // ============ Reconcile ============
@@ -627,6 +905,7 @@ async function reconcileSnapshot() {
         invalidateFilterCache();
         scheduleStructuralRender();
     }
+    applySnapshotExtras(snap);
     renderForwardQueue(snap.forwardQueue || {});
     scheduleRender();
 }
@@ -885,6 +1164,11 @@ function handleWs(msg) {
         }
         return;
     }
+    if (msg.type === 'queue_disk_status') {
+        diskStatus = msg.payload || null;
+        renderDiskBanner();
+        return;
+    }
     if (msg.type === 'queue_changed') {
         const p = msg.payload || {};
         if (p.op === 'download-pause' || p.op === 'download-resume') {
@@ -911,8 +1195,21 @@ function handleWs(msg) {
             return;
         }
         if (p.op === 'clear-finished') {
-            for (const [k, v] of store) if (v.status === 'done' || v.status === 'failed') remove(k);
+            for (const [k, v] of store) {
+                if (v.status === 'done' || v.status === 'failed' || v.status === 'cancelled') remove(k);
+            }
+            _pagedRows.clear();
+            for (const s of Object.keys(finishedHidden)) finishedHidden[s] = 0;
+            if (finishedTotals) finishedTotals = { failed: 0, done: 0, cancelled: 0 };
             scheduleStructuralRender();
+            return;
+        }
+        if (p.op === 'retry-all') {
+            // Every failed job went back to the queue, also those not loaded.
+            finishedHidden.failed = 0;
+            if (finishedTotals) finishedTotals = { ...finishedTotals, failed: 0 };
+            requestResync();
+            scheduleRender();
             return;
         }
         // A chat that can't be reached any more: its queued jobs were
@@ -1354,15 +1651,16 @@ function _chipCounts() {
     }
     const active = monitorCounts.active;
     const queued = monitorCounts.queue;
+    const hidden = finishedHidden.failed + finishedHidden.done + finishedHidden.cancelled;
     return {
         current: active + queued,
-        all: store.size,
+        all: store.size + hidden,
         active,
         queued,
         forwarding: Number(forwardQueueData.pending || 0) + Number(forwardQueueData.active || 0) + Number(forwardQueueData.failed || 0) + Number(forwardQueueData.interrupted || 0),
         paused: statusCounts.get('paused') || 0,
-        failed: statusCounts.get('failed') || 0,
-        done,
+        failed: (statusCounts.get('failed') || 0) + finishedHidden.failed,
+        done: done + finishedHidden.done,
         dupe,
     };
 }
@@ -1542,6 +1840,8 @@ function renderRows() {
         _renderEmpty();
         if (empty) empty.classList.remove('hidden');
         if (sentinel) sentinel.classList.add('hidden');
+        // Older failed / done rows not loaded yet (#147).
+        if (_hasOlderOnServer()) void appendOlderFinished();
         return;
     }
     if (empty) empty.classList.add('hidden');
@@ -1552,7 +1852,7 @@ function renderRows() {
     for (const j of slice) _renderedKeys.add(j.key);
     view.rendered = initial;
 
-    _toggleSentinel(rows.length > view.rendered);
+    _toggleSentinel(rows.length > view.rendered || _hasOlderOnServer());
     _ensureLoadMoreObserver();
 
     // Wire per-row interaction via event delegation. Doing it on the host
@@ -1670,7 +1970,9 @@ function appendNextPage() {
     if (!rowsHost) return;
     const rows = getFilteredSorted();
     if (view.rendered >= rows.length) {
-        _toggleSentinel(false);
+        // The store is exhausted; the server may hold older rows (#147).
+        if (_hasOlderOnServer()) void appendOlderFinished();
+        else _toggleSentinel(false);
         return;
     }
     const slice = rows.slice(view.rendered, view.rendered + PAGE_SIZE);
@@ -1695,7 +1997,7 @@ function appendNextPage() {
         if (k) _renderedKeys.delete(k);
         first.remove();
     }
-    _toggleSentinel(view.rendered < rows.length);
+    _toggleSentinel(view.rendered < rows.length || _hasOlderOnServer());
 }
 
 function _toggleSentinel(show) {
@@ -1716,7 +2018,12 @@ function _ensureLoadMoreObserver() {
         (entries) => {
             for (const e of entries) {
                 if (e.isIntersecting) {
+                    const before = view.rendered;
                     appendNextPage();
+                    // Still at the bottom after the append (the window
+                    // dropped as many rows above as it added below): ask
+                    // again, the observer reports changes only.
+                    if (view.rendered > before) requestAnimationFrame(_rearmLoadMore);
                     break;
                 }
             }
@@ -2118,7 +2425,7 @@ function _fmtDuration(ms) {
 function renderToolbarState() {
     const btn = document.getElementById('queue-retry-all');
     if (!btn) return;
-    const failed = statusCounts.get('failed') || 0;
+    const failed = (statusCounts.get('failed') || 0) + finishedHidden.failed;
     btn.disabled = failed === 0;
 }
 
@@ -2411,6 +2718,9 @@ export async function showQueuePage(params = {}) {
     wireOnce();
     bindThrottleSlider();
     bindForwardIntervalControl();
+    bindDiskBanner();
+    bindScheduleControl();
+    renderDiskBanner();
     renderChips();
     renderAggregate();
     renderRows();

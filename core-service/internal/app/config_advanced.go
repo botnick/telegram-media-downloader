@@ -53,6 +53,10 @@ func sanitizeAdvancedConfig(a map[string]any) {
 	h["autoCatchUpThreshold"] = clampConfigInt(h["autoCatchUpThreshold"], 1, 100000, 5)
 	h["batchInsertSize"] = clampConfigInt(h["batchInsertSize"], 1, 500, 50)
 	h["batchInsertMaxAgeMs"] = clampConfigInt(h["batchInsertMaxAgeMs"], 100, 60000, 1000)
+	// #147 backfill default mode (agent backfill hook).
+	if mode, _ := h["defaultMode"].(string); !validHistoryMode(mode) {
+		h["defaultMode"] = "pull-older"
+	}
 
 	dr := configBlock(a, "diskRotator")
 	dr["sweepBatch"] = clampConfigInt(dr["sweepBatch"], 1, 1000, 50)

@@ -1,14 +1,16 @@
 // Gallery tile action menu (#144). Right-click a tile (desktop), its ⋮
 // button (touch, where long-press already starts multi-select) or the
 // ContextMenu key / Shift+F10 on a focused tile. Every action reuses what
-// the tile or the viewer already does; nothing here talks to a new
-// endpoint.
+// the tile or the viewer already does; the Telegram actions (#147) come
+// from media-actions.js. openActionMenu() is the same menu for other
+// surfaces (viewer, conversation).
 
 import { state } from './store.js';
 import { t as i18nT } from './i18n.js';
 import { escapeHtml } from './utils.js';
 import { getDownloadUrl, isPeerRow } from './media-url.js';
 import { navigate } from './router.js';
+import { telegramTarget, telegramMenuItems } from './media-actions.js';
 
 let _menu = null; // open menu element
 let _returnFocus = null;
@@ -72,6 +74,8 @@ function _items(tile, file) {
             },
         });
     }
+    // Telegram: download / redownload / verify / open / copy link (#147).
+    items.push(...telegramMenuItems(telegramTarget(file)));
     if (admin && local) {
         items.push({
             icon: 'ri-share-line',
@@ -85,6 +89,11 @@ function _items(tile, file) {
     return items;
 }
 
+// The element whose menu is open (its ⋮ / action button), or null.
+export function actionMenuOwner() {
+    return _menu ? _returnFocus : null;
+}
+
 export function closeTileMenu({ restoreFocus = false } = {}) {
     if (!_menu) return;
     _menu.remove();
@@ -96,14 +105,14 @@ export function closeTileMenu({ restoreFocus = false } = {}) {
     window.removeEventListener('blur', _onClose);
     const back = _returnFocus;
     _returnFocus = null;
-    if (back?.matches?.('[data-tile-menu]')) back.setAttribute('aria-expanded', 'false');
+    if (back?.matches?.('[data-tile-menu], [data-action-menu]')) back.setAttribute('aria-expanded', 'false');
     if (restoreFocus && back?.isConnected) back.focus({ preventScroll: true });
 }
 
 function _onOutside(ev) {
     if (!_menu || _menu.contains(ev.target)) return;
     // A press on the ⋮ that opened it: its click toggles the menu shut.
-    if (_returnFocus?.matches?.('[data-tile-menu]') && _returnFocus.contains(ev.target)) return;
+    if (_returnFocus?.matches?.('[data-tile-menu], [data-action-menu]') && _returnFocus.contains(ev.target)) return;
     closeTileMenu();
 }
 function _onScroll(ev) {
@@ -159,11 +168,19 @@ export function openTileMenu(tile, { x, y, anchor } = {}) {
     closeTileMenu();
     const file = _fileFor(tile);
     if (!file) return;
-    const items = _items(tile, file);
+    openActionMenu(_items(tile, file), { x, y, anchor, label: file.name || '', returnFocus: anchor || tile });
+}
+
+// Opens the tile menu's popup with any list of { icon, label, run, reason }
+// entries, at a point or under an anchor. Used by the viewer and the
+// conversation view for their media actions.
+export function openActionMenu(items, { x = 0, y = 0, anchor = null, label = '', returnFocus = null } = {}) {
+    closeTileMenu();
+    if (!items?.length) return;
     const menu = document.createElement('div');
     menu.className = 'tile-menu';
     menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', file.name || '');
+    menu.setAttribute('aria-label', label);
     menu.innerHTML = items
         .map(
             (it, i) =>
@@ -189,8 +206,8 @@ export function openTileMenu(tile, { x, y, anchor } = {}) {
     document.body.appendChild(menu);
     _menu = menu;
     _openedAt = Date.now();
-    _returnFocus = anchor || tile;
-    if (anchor?.matches('[data-tile-menu]')) anchor.setAttribute('aria-expanded', 'true');
+    _returnFocus = returnFocus || anchor;
+    if (anchor?.matches('[data-tile-menu], [data-action-menu]')) anchor.setAttribute('aria-expanded', 'true');
 
     // Place it, then keep it inside the viewport (flip up / left).
     const pad = 8;

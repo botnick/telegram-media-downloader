@@ -94,7 +94,7 @@ func (a *App) runHistoryRetrying(ctx context.Context, id string, run func(contex
 // historyRetryable: errors that a later run can get past. A removed,
 // suspended or re-pinned chat needs the user.
 func historyRetryable(err error) bool {
-	for _, permanent := range []string{"history group was removed", "history group is suspended", "history group is pinned to another account", "history account changed", "history job missing", "history job no longer exists"} {
+	for _, permanent := range []string{errHistoryStartChat.Error(), "history group was removed", "history group is suspended", "history group is pinned to another account", "history account changed", "history job missing", "history job no longer exists"} {
 		if err.Error() == permanent {
 			return false
 		}
@@ -167,8 +167,21 @@ func (a *App) runHistory(ctx context.Context, id string) error {
 			return err
 		}
 	}
+	if !j.initialized && j.startChat != "" {
+		// A @username start link the request could not match from config.
+		other, err := session.Resolve(j.startChat)
+		if err != nil {
+			return err
+		}
+		if other.ID != dialog.ID {
+			return errHistoryStartChat
+		}
+	}
 	if err = a.initializeHistory(ctx, id, session.AccountID, dialog); err != nil {
 		return err
+	}
+	if current, e := a.historyCopy(id); e == nil && !j.initialized && current.RequeuedFailed > 0 {
+		session.Wake(0)
 	}
 	cfg, err := a.config.Load(ctx)
 	if err != nil {
@@ -393,9 +406,10 @@ func (a *App) initializeHistory(ctx context.Context, id, accountID string, dialo
 	j.query = dialog.ID
 	if !j.initialized {
 		switch {
-		case j.Mode == "pull-older" && (j.OffsetDate > 0 || j.MinDate > 0):
-			// A date window is walked whole; files already downloaded in
-			// it are recognised by the library and not fetched again.
+		case j.Mode == "pull-older" && (j.OffsetDate > 0 || j.MinDate > 0 || j.cursor > 0):
+			// A date window or an explicit start message is walked whole;
+			// files already downloaded in it are recognised by the library
+			// and not fetched again.
 		case j.Mode == "pull-older":
 			err = a.db.Reader.QueryRowContext(ctx, `SELECT COALESCE(MIN(message_id),0) FROM downloads WHERE group_id=? AND message_id BETWEEN 1 AND 2147483647 AND file_type IS NOT 'stories'`, j.GroupID).Scan(&j.cursor)
 		case j.Mode == "catch-up":
@@ -404,13 +418,20 @@ func (a *App) initializeHistory(ctx context.Context, id, accountID string, dialo
 		if err != nil {
 			return err
 		}
-		j.initialized = true
 	}
 	tx, err := a.db.Writer.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if !j.initialized {
+		// Every mode recovers the chat's earlier failed downloads (#147);
+		// completed ones are only re-checked by a rescan's walk.
+		if j.RequeuedFailed, err = engine.RequeueFailedTx(ctx, tx, j.GroupID); err != nil {
+			return err
+		}
+		j.initialized = true
+	}
 	if added {
 		encoded, e := json.Marshal(cfg)
 		if e != nil {
@@ -487,7 +508,15 @@ func (a *App) checkpointHistory(ctx context.Context, id string, session *engine.
 		}
 		if !directOnly {
 			var changed bool
-			workID, changed, err = session.QueueTx(ctx, tx, target, message, j.Mode == "rescan")
+			repair := j.Mode == "rescan"
+			if !repair {
+				// A message whose earlier download failed is fetched again
+				// by every mode, not only by a rescan.
+				if repair, err = engine.FailedTx(ctx, tx, target.ID, int64(message.ID)); err != nil {
+					return err
+				}
+			}
+			workID, changed, err = session.QueueTx(ctx, tx, target, message, repair)
 			if err != nil {
 				return err
 			}

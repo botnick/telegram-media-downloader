@@ -103,6 +103,7 @@ type Controller struct {
 	scaling        Scaling
 	archiver       MessageArchiver
 	jobObserver    JobObserver
+	disk           diskGuard // free-space pause of new claims (#147)
 }
 
 // LiveRoute runs after filtering and before download enqueue. It must persist
@@ -1090,6 +1091,17 @@ func (c *Controller) worker(run *running, index int) {
 			}
 			continue
 		}
+		if !c.disk.allow() {
+			// Low disk space: leave the jobs pending; the guard re-measures
+			// and resumes on its own (#147).
+			select {
+			case <-run.ctx.Done():
+				return
+			case <-run.wake:
+			case <-tick.C:
+			}
+			continue
+		}
 		work, err := c.work.Claim(run.ctx, run.unthrottled(), time.Now(), !run.observing.Load())
 		if err != nil {
 			if run.ctx.Err() == nil {
@@ -1192,22 +1204,28 @@ func (c *Controller) worker(run *running, index int) {
 		delete(run.progress, work.ID)
 		run.mu.Unlock()
 		retry := time.Time{}
-		flooded := false
+		refunded := false
 		if d, ok := tgerr.AsFloodWait(err); ok && !wasCancelled {
 			// Telegram asked this account to wait: reschedule after the wait
 			// without spending one of the item's retry attempts.
-			retry, flooded = time.Now().Add(d+time.Second), true
+			retry, refunded = time.Now().Add(d+time.Second), true
+		} else if err != nil && !wasCancelled && IsDiskFull(err) {
+			// The disk is full, not the job broken: put it back in the
+			// queue with its attempt refunded and pause new claims until
+			// there is room again (#147).
+			c.disk.markFull(work.FileSize)
+			refunded = true
 		} else if err != nil && !errors.Is(err, errFiltered) && !wasCancelled && work.Attempts < run.maxAttempts {
 			retry = time.Now().Add(time.Second * time.Duration(1<<min(work.Attempts-1, 8)))
 		}
 		finishCtx, stop := context.WithTimeout(context.Background(), 10*time.Second)
-		finishErr := c.work.Finish(finishCtx, work, err, wasCancelled || flooded, retry)
+		finishErr := c.work.Finish(finishCtx, work, err, wasCancelled || refunded, retry)
 		stop()
 		if finishErr != nil {
 			run.cancel(fmt.Errorf("finish work: %w", finishErr))
 			return
 		}
-		c.emitFinished(work, err, wasCancelled || flooded || !retry.IsZero())
+		c.emitFinished(work, err, wasCancelled || refunded || !retry.IsZero())
 	}
 }
 

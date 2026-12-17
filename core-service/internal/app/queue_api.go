@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/engine"
@@ -23,6 +24,47 @@ func registerQueueRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("POST /api/queue/{key}/retry", a.requireAdmin(http.HandlerFunc(a.handleQueueRetry)))
 	mux.Handle("POST /api/queue/batch", a.requireAdmin(http.HandlerFunc(a.handleQueueBatch)))
 	mux.Handle("POST /api/queue/retry-all", a.requireAdmin(http.HandlerFunc(a.handleQueueRetryAll)))
+	mux.Handle("GET /api/queue/finished", a.requireSession(http.HandlerFunc(a.handleQueueFinished)))
+	registerDiskGuardRoutes(mux, a)
+}
+
+// handleQueueFinished pages finished jobs of one status, newest first:
+// ?status=failed|cancelled|done&offset=0&limit=200 (limit <= 500). The
+// snapshot carries only recent finished rows; the Queue page reads older
+// ones from here (#147).
+func (a *App) handleQueueFinished(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	status := q.Get("status")
+	if status == "" {
+		status = "failed"
+	}
+	if !engine.ValidFinishedStatus(status) {
+		writeJSONError(w, http.StatusBadRequest, "status must be failed, cancelled or done")
+		return
+	}
+	offset, err := queueQueryInt(q.Get("offset"), 0)
+	if err != nil || offset < 0 {
+		writeJSONError(w, http.StatusBadRequest, "offset must be a non-negative integer")
+		return
+	}
+	limit, err := queueQueryInt(q.Get("limit"), 200)
+	if err != nil || limit < 1 || limit > 500 {
+		writeJSONError(w, http.StatusBadRequest, "limit must be an integer from 1 to 500")
+		return
+	}
+	items, total, err := a.monitor.FinishedPage(r.Context(), status, offset, limit)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "queue read failed")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": status, "items": items, "total": total, "offset": offset, "limit": limit, "hasMore": offset+len(items) < total})
+}
+
+func queueQueryInt(raw string, fallback int) (int, error) {
+	if raw == "" {
+		return fallback, nil
+	}
+	return strconv.Atoi(raw)
 }
 
 func (a *App) handleDownloadQueuePause(w http.ResponseWriter, r *http.Request) {

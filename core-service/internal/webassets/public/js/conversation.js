@@ -8,6 +8,8 @@ import { escapeHtml, showToast, formatBytes } from './utils.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { navigate, getActiveRoute } from './router.js';
 import { getThumbUrl } from './media-url.js';
+import { telegramTarget, telegramMenuItems, queueTelegramDownload } from './media-actions.js';
+import { openActionMenu, closeTileMenu, actionMenuOwner } from './gallery-tile-menu.js';
 
 let cur = null; // { groupId, name, messages, hasOlder, hasNewer, total, deleted, enabled, topics, q, topic, firstDate, lastDate }
 let busy = false; // a page fetch (older / newer / jump) is in flight
@@ -182,24 +184,58 @@ const KIND_ICON = {
     dice: 'ri-dice-line',
 };
 
+// Media kinds the archive records that have no file to download.
+const NO_FILE_KINDS = new Set(['poll', 'location', 'contact', 'dice', 'other']);
+// Messages whose media was queued from this page and has not landed yet,
+// as "groupId:messageId".
+const queuedDownloads = new Set();
+const qKey = (messageId, groupId = cur?.groupId) => `${groupId}:${Number(messageId)}`;
+
+function dlButtonHtml(messageId, redownload = false) {
+    const queued = queuedDownloads.has(qKey(messageId));
+    const label = queued
+        ? i18nT('media_actions.already_queued', 'Already waiting in the download queue')
+        : redownload
+          ? i18nT('media_actions.redownload', 'Redownload from Telegram')
+          : i18nT('media_actions.download', 'Download from Telegram');
+    return `<button type="button" class="cv-dl" data-cv-dl="${Number(messageId)}"${redownload ? ' data-cv-redl' : ''} title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">
+        <i class="${queued ? 'ri-time-line' : 'ri-download-cloud-2-line'}" aria-hidden="true"></i></button>`;
+}
+
 function mediaHtml(m) {
     const parts = [];
     for (const f of m.media || []) {
         const visual = f.type === 'images' || f.type === 'videos' || f.type === 'gifs' || f.type === 'stickers';
         const offline = f.storage === 'missing';
-        if (visual && !offline) {
+        if (offline) {
+            // The catalog entry lost its file: fetch it again from Telegram.
+            parts.push(`<div class="cv-file is-placeholder">
+                <i class="${KIND_ICON[f.type] || 'ri-file-line'}" aria-hidden="true"></i>
+                <span class="cv-file-name">${escapeHtml(f.name || '')}</span>
+                <span class="cv-muted">${escapeHtml(i18nT('messages.file_missing', 'file removed'))}</span>
+                ${f.messageId > 0 ? dlButtonHtml(f.messageId, true) : ''}
+            </div>`);
+        } else if (visual) {
             const thumb = getThumbUrl({ id: f.id }, 320);
             parts.push(`<button type="button" class="cv-thumb" data-cv-open="${f.id}" title="${escapeHtml(f.name)}">
                 <img src="${escapeHtml(thumb)}" alt="" loading="lazy" onerror="this.closest('.cv-thumb').classList.add('is-broken')">
                 ${f.type === 'videos' ? '<i class="ri-play-circle-fill cv-play" aria-hidden="true"></i>' : ''}
             </button>`);
         } else {
-            parts.push(`<button type="button" class="cv-file" data-cv-open="${f.id}" ${offline ? 'disabled' : ''}>
+            parts.push(`<button type="button" class="cv-file" data-cv-open="${f.id}">
                 <i class="${KIND_ICON[f.type] || 'ri-file-line'}" aria-hidden="true"></i>
                 <span class="cv-file-name">${escapeHtml(f.name || '')}</span>
-                ${offline ? `<span class="cv-muted">${escapeHtml(i18nT('messages.file_missing', 'file removed'))}</span>` : ''}
             </button>`);
         }
+    }
+    // Album parts whose media was never downloaded (#147).
+    for (const p of m.pending || []) {
+        parts.push(`<div class="cv-file is-placeholder" title="${escapeHtml(i18nT('messages.not_downloaded_help', 'This media was not downloaded (filtered out, or the download is still pending).'))}">
+            <i class="${KIND_ICON[p.mediaKind] || 'ri-attachment-2'}" aria-hidden="true"></i>
+            <span class="cv-file-name">${escapeHtml(p.mediaName || i18nT('messages.kind.file', 'File'))}</span>
+            <span class="cv-muted">${escapeHtml(i18nT('messages.not_downloaded', 'not downloaded'))}</span>
+            ${dlButtonHtml(p.messageId)}
+        </div>`);
     }
     if (!parts.length && m.mediaKind && m.mediaKind !== 'poll') {
         const label = {
@@ -209,11 +245,12 @@ function mediaHtml(m) {
             contact: i18nT('messages.kind.contact', 'Contact'),
             dice: i18nT('messages.kind.dice', 'Dice'),
         }[m.mediaKind] || i18nT('messages.kind.file', 'File');
-        parts.push(`<span class="cv-file is-placeholder" title="${escapeHtml(i18nT('messages.not_downloaded_help', 'This media was not downloaded (filtered out, or the download is still pending).'))}">
+        parts.push(`<div class="cv-file is-placeholder" title="${escapeHtml(i18nT('messages.not_downloaded_help', 'This media was not downloaded (filtered out, or the download is still pending).'))}">
             <i class="${KIND_ICON[m.mediaKind] || 'ri-attachment-2'}" aria-hidden="true"></i>
             <span class="cv-file-name">${escapeHtml(m.mediaName || label)}</span>
             <span class="cv-muted">${escapeHtml(i18nT('messages.not_downloaded', 'not downloaded'))}</span>
-        </span>`);
+            ${NO_FILE_KINDS.has(m.mediaKind) ? '' : dlButtonHtml(m.id)}
+        </div>`);
     }
     return parts.length ? `<div class="cv-media">${parts.join('')}</div>` : '';
 }
@@ -238,7 +275,8 @@ function bubbleHtml(m, showTopic) {
         `<a class="cv-time" href="#m${m.id}" title="${escapeHtml(new Date(m.date * 1000).toLocaleString())} · #${m.id}">${fmtTime(m.date)}</a>`,
     ]
         .filter(Boolean)
-        .join(' · ');
+        .join(' · ') +
+        `<button type="button" class="cv-more-btn" data-cv-actions="${m.id}" data-action-menu aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(i18nT('media_actions.message_menu', 'Message actions'))}" aria-label="${escapeHtml(i18nT('media_actions.message_menu', 'Message actions'))}"><i class="ri-more-2-fill" aria-hidden="true"></i></button>`;
     // Album parts merged into this bubble stay reachable by their own id
     // (reply targets, jump anchors).
     const parts = m.parts?.length ? ` data-parts=" ${m.parts.join(' ')} "` : '';
@@ -262,13 +300,30 @@ function topicName(id) {
     return t?.name || (Number(id) === 1 ? 'General' : String(id));
 }
 
+// Each file / not-downloaded part keeps the message it belongs to, so its
+// Telegram actions (#147) target that message even inside an album.
+function ownMedia(m) {
+    return (m.media || []).map((f) => ({ ...f, messageId: m.id, telegramLink: m.telegramLink || '' }));
+}
+function ownPending(m) {
+    return !(m.media || []).length && m.mediaKind && !NO_FILE_KINDS.has(m.mediaKind)
+        ? [{ messageId: m.id, mediaKind: m.mediaKind, mediaName: m.mediaName, telegramLink: m.telegramLink || '' }]
+        : [];
+}
+
 // Album parts (same groupedId) are shown as one bubble.
 function mergeAlbums(list) {
     const out = [];
     for (const m of list) {
         const prev = out[out.length - 1];
         if (prev && m.groupedId && prev.groupedId === m.groupedId && !m.service && !prev.service) {
-            prev.media = [...(prev.media || []), ...(m.media || [])];
+            if (!prev.album) {
+                // The bubble's own placeholder becomes one pending part.
+                prev.pending = ownPending(prev);
+                prev.album = true;
+            }
+            prev.media = [...(prev.media || []), ...ownMedia(m)];
+            prev.pending = [...prev.pending, ...ownPending(m)];
             if (m.text && !prev.text) {
                 prev.text = m.text;
                 prev.entities = m.entities;
@@ -277,7 +332,7 @@ function mergeAlbums(list) {
             prev.parts = [...(prev.parts || []), m.id];
             continue;
         }
-        out.push({ ...m, media: [...(m.media || [])] });
+        out.push({ ...m, media: ownMedia(m) });
     }
     return out;
 }
@@ -536,7 +591,7 @@ function viewerFiles(messages, groupId, visual) {
     for (const m of messages || []) {
         for (const f of m.media || []) {
             if (f.storage === 'missing' || VISUAL_TYPES.has(f.type) !== visual) continue;
-            out.push({ id: f.id, name: f.name, fullPath: f.fullPath, type: f.type, size: f.size, sizeFormatted: f.size ? formatBytes(f.size) : '', modified: m.date ? m.date * 1000 : 0, peer_id: 'self', messageId: m.id, groupId });
+            out.push({ id: f.id, name: f.name, fullPath: f.fullPath, type: f.type, size: f.size, sizeFormatted: f.size ? formatBytes(f.size) : '', modified: m.date ? m.date * 1000 : 0, peer_id: 'self', messageId: m.id, groupId, telegramLink: m.telegramLink || '', messageLink: 'linked' });
         }
     }
     return out;
@@ -620,6 +675,106 @@ function jumpToDate(value) {
     jumpLoad({ date: sec });
 }
 
+// ---- Telegram media actions (#147) ------------------------------------
+
+// Re-reads the given messages after their media landed and swaps them into
+// the page in place (scroll position kept).
+async function refreshMessages(ids) {
+    if (!cur || !ids.length) return;
+    const gid = cur.groupId;
+    const params = new URLSearchParams({ limit: '20', around: String(ids[0]) });
+    if (cur.q) params.set('q', cur.q);
+    if (cur.topic) params.set('topic', String(cur.topic));
+    let r;
+    try {
+        r = await api.get(`/api/chats/${encodeURIComponent(gid)}/messages?${params}`);
+    } catch {
+        return;
+    }
+    if (!cur || cur.groupId !== gid) return;
+    const fresh = new Map((r?.messages || []).map((m) => [m.id, m]));
+    let changed = false;
+    cur.messages = cur.messages.map((m) => {
+        if (!fresh.has(m.id)) return m;
+        changed = true;
+        return fresh.get(m.id);
+    });
+    if (!changed) return;
+    const area = document.getElementById('content-area');
+    const top = area ? area.scrollTop : 0;
+    render();
+    if (area) area.scrollTop = top;
+}
+
+function messageTarget(messageId, extra = {}) {
+    const m = cur?.messages.find((x) => x.id === Number(messageId));
+    return telegramTarget(
+        { messageId: Number(messageId), groupId: cur?.groupId, telegramLink: m?.telegramLink || '', messageLink: 'linked', peer_id: 'self', ...extra },
+        { groupId: cur?.groupId, present: false },
+    );
+}
+
+async function downloadMessage(messageId, redownload = false) {
+    const mid = Number(messageId);
+    const gid = cur?.groupId;
+    const onChange = () => {
+        queuedDownloads.delete(qKey(mid, gid));
+        if (cur?.groupId === gid) refreshMessages([mid]);
+    };
+    const r = await queueTelegramDownload(messageTarget(mid), { redownload, onChange });
+    if (r?.status === 'queued' || r?.status === 'already_queued') {
+        queuedDownloads.add(qKey(mid, gid));
+        render0();
+    } else if (r?.status === 'present' || r?.status === 'intact') {
+        refreshMessages([mid]);
+    }
+}
+
+// Re-render keeping the scroll position.
+function render0() {
+    const area = document.getElementById('content-area');
+    const top = area ? area.scrollTop : 0;
+    render();
+    if (area) area.scrollTop = top;
+}
+
+// The ⋮ menu of a bubble: open / copy the message link, then per file
+// verify / redownload and per missing part download.
+function messageMenuItems(bubbleId) {
+    const bubble = mergeAlbums(cur.messages).find((m) => m.id === bubbleId);
+    if (!bubble) return [];
+    const head = telegramMenuItems(messageTarget(bubble.id)).filter((it) => it.icon === 'ri-telegram-line' || it.icon === 'ri-links-line');
+    const items = [...head];
+    const files = bubble.media || [];
+    const many = files.length + (bubble.pending || []).length > 1;
+    const gid = cur.groupId;
+    const onChange = (mid) => () => {
+        if (cur?.groupId === gid) refreshMessages([mid]);
+    };
+    for (const f of files) {
+        const target = telegramTarget(
+            { id: f.id, messageId: f.messageId, groupId: cur.groupId, telegramLink: f.telegramLink, messageLink: 'linked', storage: f.storage, peer_id: 'self', name: f.name },
+            { groupId: cur.groupId },
+        );
+        for (const it of telegramMenuItems(target, { onChange: onChange(f.messageId) })) {
+            if (it.icon === 'ri-telegram-line' || it.icon === 'ri-links-line') continue;
+            items.push(many ? { ...it, label: `${it.label} · ${f.name || `#${f.messageId}`}` } : it);
+        }
+    }
+    for (const p of bubble.pending || []) {
+        const label = i18nT('media_actions.download', 'Download from Telegram');
+        items.push({
+            icon: 'ri-download-cloud-2-line',
+            label: many ? `${label} · ${p.mediaName || `#${p.messageId}`}` : label,
+            run: () => downloadMessage(p.messageId),
+        });
+    }
+    if (!bubble.album && !(bubble.media || []).length && !(bubble.pending || []).length && bubble.mediaKind && !NO_FILE_KINDS.has(bubble.mediaKind)) {
+        items.push({ icon: 'ri-download-cloud-2-line', label: i18nT('media_actions.download', 'Download from Telegram'), run: () => downloadMessage(bubble.id) });
+    }
+    return items;
+}
+
 let wired = false;
 function wire() {
     if (wired) return;
@@ -651,6 +806,18 @@ function wire() {
         if (t.closest('[data-cv-clear]')) {
             cur.q = '';
             return void refresh();
+        }
+        const dl = t.closest('[data-cv-dl]');
+        if (dl) {
+            // Still enabled while queued: a failed download can be retried.
+            downloadMessage(Number(dl.dataset.cvDl), dl.hasAttribute('data-cv-redl'));
+            return;
+        }
+        const more = t.closest('[data-cv-actions]');
+        if (more) {
+            e.stopPropagation();
+            if (actionMenuOwner() === more) return void closeTileMenu();
+            return void openActionMenu(messageMenuItems(Number(more.dataset.cvActions)), { anchor: more, label: i18nT('media_actions.message_menu', 'Message actions') });
         }
         const open = t.closest('[data-cv-open]');
         if (open && !open.disabled) return void openMedia(open.dataset.cvOpen);

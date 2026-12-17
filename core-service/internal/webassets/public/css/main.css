@@ -10362,3 +10362,37 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
         min-height: 44px;
     }
 }
+
+/* ── Conversation: Telegram media actions (js/conversation.js, #147) ── */
+.cv-dl,
+.cv-more-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    border-radius: 8px;
+    color: var(--tg-blue);
+}
+.cv-dl {
+    min-width: 36px;
+    min-height: 36px;
+    margin-left: auto;
+    font-size: 20px;
+}
+.cv-more-btn {
+    min-width: 28px;
+    min-height: 28px;
+    margin-left: 2px;
+    vertical-align: middle;
+    font-size: 15px;
+    color: inherit;
+}
+.cv-dl:hover,
+.cv-more-btn:hover {
+    background: var(--tg-hover);
+}
+.cv-dl:focus-visible,
+.cv-more-btn:focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+}

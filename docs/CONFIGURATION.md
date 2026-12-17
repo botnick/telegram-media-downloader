@@ -20,7 +20,7 @@ port to listen on and how to sit behind a proxy.
 | **Settings → Downloads** | Concurrent downloads (1–50, the starting point of the [adaptive concurrency](#advanced-settings)), attempts per file (1–20, counting the first), bandwidth limit (0 = unlimited), skip duplicates, [folders for forum topics](#folders-for-forum-topics) (`download.folderLayout`), [keep the computer awake](#keep-the-computer-awake) (`download.preventSleep`) |
 | **Settings → Downloads** (disk) | Library size cap (`maxTotalSize`) and **Auto-rotate when full**, see [disk rotation](#advanced-settings) |
 | **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, HTTP, MTProxy), dashboard and guest passwords, share links, CSP and HTTPS policy, rescue mode, appearance |
-| **Settings → Dashboard** | Start page (`dashboard.startPage`: `viewer`, `groups`, `queue` or `last`), open chats as media or conversation (`dashboard.chatView`; a chat can override it with `defaultView`), your own sidebar folders (`dashboard.folders`: `[{id, name, chats: [chat ids]}]`, in display order), and defaults for chats added from now on (`newChatDefaults: {filters: {photos, videos, …}, archiveMessages}`; existing chats are not changed) |
+| **Settings → Dashboard** | Start page (`dashboard.startPage`: `viewer`, `groups`, `queue` or `last`), open chats as media or conversation (`dashboard.chatView`; a chat can override it with `defaultView`), your own sidebar folders (`dashboard.folders`: `[{id, name, chats: [chat ids]}]`, in display order), and defaults for chats added from now on (`newChatDefaults: {filters: {photos, videos, …}, archiveMessages}`; existing chats are not changed), and the sidebar's [new-content badges](#new-content-badges) (`dashboard.unseenBadges`: `unified` (default), `separate`, `both` or `none`) |
 | **Settings → Forward protection** | Protect forwarded copies by default (`forwarding.protect`); a chat can override it |
 | **Chats → a chat** | Monitor on/off, media types, senders, forum topics and their folder layout (`folderLayout`), [Save all messages](#message-archive) (`archiveMessages`), **Comments…** on a channel (adds its discussion group as a chat with `commentsOf: "<channel id>"`, so the channel's posts copied into the group are skipped), [import an existing folder](#import-an-existing-collection), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
 | **Maintenance** | Updates, database tools, logs, sessions, cluster pairing and sweep, seekbar previews, NSFW review |
@@ -202,6 +202,32 @@ the file again.
 Run it before a backfill of a chat that was reindexed. Ordinary backfills
 and rescans do not repair these entries themselves.
 
+### New-content badges
+
+The sidebar can show what arrived in each chat since you last looked:
+messages (from [Save all messages](#message-archive)), photos, videos, audio
+and other files. **Settings → Dashboard → New content badges** shows one
+total, a count per type, both, or nothing. Opening a chat's media view
+marks its files as seen, and its conversation view marks its messages as
+seen. Right-click a chat (long-press on Android, the ⋮ menu inside a chat
+on iPhone) for **Mark as seen**. The sidebar header has **New only** and
+**Mark all as seen**. This is kept by the server, so it survives restarts and is the same in every
+browser. It never changes what is read in Telegram. After an upgrade,
+everything already in the library counts as seen.
+
+### Recovering failed downloads
+
+- The Queue page's **Failed** list holds every failed download, not only
+  recent ones; **Retry all** queues them again.
+- Every backfill mode queues the chat's failed downloads again. **Rescan**
+  also re-checks downloads that completed.
+- **Download processing history** (Maintenance → Log Files) filters by outcome, searches by file
+  name, chat or message ID, and retries one entry or a selection.
+- On a file or message, **Download from Telegram**, **Redownload from
+  Telegram** and **Verify local file** act on that one message. Redownload
+  checks the file first and only fetches it again when it is missing,
+  empty, the wrong size or fails its stored checksum.
+
 ## Advanced settings
 
 These keys are stored in the same configuration. The `advanced.*` ones are
@@ -215,6 +241,8 @@ the range are clamped when saved.
 | `advanced.downloader.minConcurrency` | `3` (1–100) | Fewest files downloading at once when the queue is idle or after a Telegram FloodWait. |
 | `advanced.downloader.maxConcurrency` | `20` (1–100) | Most files downloading at once while the queue is long. Starts at **Concurrent downloads** and grows by up to 3 per step. Set it equal to Concurrent downloads for a fixed number. |
 | `advanced.downloader.scalerIntervalSec` | `5` (1–600) | Seconds between scaling steps. |
+| `download.minFreeGB` | `1` (0 = off) | Minimum free space in GB on the downloads drive. Below it, no new download starts; queued jobs wait and continue by themselves once there is room again. A download that fails because the disk is full goes back to the queue without using up an attempt. Set under **Settings → Downloads**; the Queue page shows a banner with **Check again** and **Resume anyway**. Since 3.21.0. |
+| `advanced.history.defaultMode` | `pull-older` | Mode preselected in the Backfill dialog: `pull-older`, `catch-up` or `rescan`. A run can choose another mode without changing this. Since 3.21.0. |
 | `diskManagement.enabled` | `false` | **Auto-rotate when full.** When on, the oldest downloads **and their files are deleted** until the library is under `maxTotalSize`. Pinned and rescued items, files still downloading and files outside the downloads folder are never deleted. |
 | `diskManagement.maxTotalSize` | `50GB` | Library cap, e.g. `500GB` or `1.5TB` (binary units). Measured as the sum of catalog file sizes, not free disk space. An unreadable value means no cap. |
 | `diskManagement.maxVideoSize` | none | Largest video to download, e.g. `1GB`. Bigger videos (also videos sent as files) are skipped before they are queued, for live messages and history backfills. A message link you paste in *Download from link* still downloads. Enforced since 3.11.1. |
