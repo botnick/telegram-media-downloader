@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
@@ -161,9 +162,17 @@ func fetchParallel(ctx context.Context, api partFetcher, loc tg.InputFileLocatio
 // Timeouts one part may retry, as the library's own reader does.
 const partTimeoutRetries = 20
 
+// partStallTimeout bounds one try of one part (#149): a request whose
+// connection went quiet without closing used to hold its download at the
+// same percentage, and a new download at 0%, with no end. The try is dropped
+// and the part asked again, as a timeout.
+var partStallTimeout = 90 * time.Second
+
 func fetchPart(ctx context.Context, api partFetcher, loc tg.InputFileLocationClass, offset int64) ([]byte, error) {
 	for try := 0; ; try++ {
-		res, err := api.UploadGetFile(ctx, &tg.UploadGetFileRequest{Location: loc, Offset: offset, Limit: downloadPartSize})
+		tryCtx, cancel := context.WithTimeout(ctx, partStallTimeout)
+		res, err := api.UploadGetFile(tryCtx, &tg.UploadGetFileRequest{Location: loc, Offset: offset, Limit: downloadPartSize})
+		cancel()
 		if err == nil {
 			file, ok := res.(*tg.UploadFile)
 			if !ok {

@@ -393,7 +393,8 @@ Queue toolbar flicker report (3.20.1), and download recovery, backfill
 options, Telegram actions on files and new-content badges (3.21.0). Thanks to
 [@Eternal998](https://github.com/Eternal998) for downloading from channel comments (3.17.0), and to [@M2MTek](https://github.com/M2MTek)
 for automatic backfill retries (3.18.0), and to [@jwzong](https://github.com/jwzong) for
-tracing the failed downloads on NAS storage (3.20.2).
+tracing the failed downloads on NAS storage (3.20.2), and to
+[@kyseong00](https://github.com/kyseong00) for the connection-failure report and logs (3.21.1).
 
 Thanks to **[@M2MTek](https://github.com/M2MTek)** for asking for copied
 forum topics when forwarding (3.13.0).

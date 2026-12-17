@@ -24,7 +24,7 @@ var ErrNoComments = errors.New("this chat has no comments")
 
 type commentsAPI interface {
 	ChannelsGetFullChannel(context.Context, tg.InputChannelClass) (*tg.MessagesChatFull, error)
-	ChannelsJoinChannel(context.Context, tg.InputChannelClass) (tg.MessagesChatInviteJoinResultClass, error)
+	ChannelsJoinChannel(context.Context, *tg.ChannelsJoinChannelRequest) (tg.MessagesChatInviteJoinResultClass, error)
 }
 
 // CommentsChat finds the discussion group linked to channelID and caches
@@ -43,7 +43,7 @@ func (a *Account) JoinComments(ctx context.Context, channelID string) (CommentsC
 	if err != nil || chat.Member {
 		return chat, err
 	}
-	if _, err = api.ChannelsJoinChannel(ctx, input); err != nil && !tg.IsUserAlreadyParticipant(err) {
+	if _, err = api.ChannelsJoinChannel(ctx, &tg.ChannelsJoinChannelRequest{Channel: input}); err != nil && !tg.IsUserAlreadyParticipant(err) {
 		return CommentsChat{}, err
 	}
 	chat.Member = true

@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.21.1] — 2026-12-18
+Thanks to **[@kyseong00](https://github.com/kyseong00)** for the detailed report and logs in #149.
+### Fixed
+- **Downloads sat at 0% and backfills stopped with "wait for reconnect: context deadline exceeded"** (#149). Files were fetched through Telegram's regular addresses, where downloads of one account are held to a few MiB/s and answered with `FLOOD_WAIT`, on 12 connections that Telegram's servers closed under load. Files now come from Telegram's media-only addresses for files, as the official apps do, on 4 connections carrying 4 part requests each. Where those addresses cannot be opened, downloads use the regular ones. A request that dies with its connection, including one whose answer was lost after Telegram acknowledged it, is sent again on another connection.
+- **A part that got no answer held its download forever** (#149). One try of one part now gives up after 90 seconds and the part is asked again.
+- **A backfill stopped for minutes when one page was lost with its connection** (#149). The page is now asked again up to 6 times over about two minutes before the run stops and its automatic retry takes over.
+### Changed
+- Telegram client library gotd/td updated from v0.166.1 to v0.180.0.
+- New environment variable `TGDL_FILE_DC=regular` downloads through the regular addresses as before, in case a network or proxy cannot reach the media-only ones.
+- Service worker cache version `v321100`.
+
 ## [3.21.0] — 2026-12-17
 Requested by **[@sampotter123](https://github.com/sampotter123)** in #147 and #148. Thank you!
 ### Fixed

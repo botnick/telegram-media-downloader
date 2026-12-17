@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/gotd/td/bin"
+	gotdpool "github.com/gotd/td/pool"
+	"github.com/gotd/td/rpc"
 	gotd "github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/downloader"
 	"github.com/gotd/td/tg"
@@ -318,6 +320,25 @@ type guardedClient struct {
 // Connections a datacenter pool may open; each carries one request at a time.
 const downloadPoolConnections = 12
 
+// FileDC is the library's file pool of a datacenter (#149): it connects to
+// Telegram's media-only addresses, where downloads are neither held to a few
+// MiB/s per account nor answered with FLOOD_WAITs, keeps a few part requests
+// in flight on each of fewer connections (which media servers close less
+// often), uses the primary session for the home DC and follows FILE_MIGRATE.
+// Its requests already pass the account's flood guard (a client middleware).
+func (c guardedClient) FileDC(ctx context.Context, dc int) (gotd.CloseInvoker, error) {
+	inv, err := c.Client.FileDC(ctx, dc)
+	if err != nil {
+		return nil, err
+	}
+	return sharedInvoker{pool: keepOpen{inv}}, nil
+}
+
+// keepOpen is a pool the library owns and closes when the client stops.
+type keepOpen struct{ tg.Invoker }
+
+func (keepOpen) Close() error { return nil }
+
 func (c guardedClient) Pool(int64) (gotd.CloseInvoker, error) {
 	return c.owner.sharedPool(0, func() (gotd.CloseInvoker, error) { return c.Client.Pool(downloadPoolConnections) })
 }
@@ -351,14 +372,16 @@ type sharedInvoker struct {
 }
 
 func (i sharedInvoker) Invoke(ctx context.Context, input bin.Encoder, output bin.Decoder) error {
-	if i.guard == nil {
-		return i.pool.Invoke(ctx, input, output)
+	call := func() error {
+		if i.guard == nil {
+			return i.pool.Invoke(ctx, input, output)
+		}
+		return i.guard.invoke(ctx, i.pool, input, output)
 	}
-	err := i.guard.invoke(ctx, i.pool, input, output)
 	// Telegram drops download connections under load, failing every request
 	// in flight on them. Reads are idempotent: ask again on another pooled
 	// connection instead of failing the whole file.
-	err = retryLostConnection(ctx, err, func() error { return i.guard.invoke(ctx, i.pool, input, output) })
+	err := retryLostConnection(ctx, call(), call)
 	// A wait short enough to sleep through that is still refused after every
 	// inline retry is Telegram refusing this file, not the account: the
 	// library would retry it forever, closing the account's gate each time
@@ -398,8 +421,12 @@ func connectionLost(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) {
-		return true
+	// ErrResultLost: the connection closed after Telegram acknowledged the
+	// request but before the answer came; file reads are safe to repeat.
+	for _, lost := range []error{io.EOF, io.ErrUnexpectedEOF, net.ErrClosed, gotdpool.ErrConnDead, rpc.ErrEngineClosed, rpc.ErrResultLost} {
+		if errors.Is(err, lost) {
+			return true
+		}
 	}
 	text := err.Error()
 	for _, mark := range []string{"engine forcibly closed", "engine was closed", "connection dead", "broken pipe", "connection reset"} {
@@ -415,6 +442,14 @@ const downloadPartSize = 1024 * 1024
 // verifyChunks turns on per-chunk hash verification (see DownloadMedia).
 var verifyChunks = os.Getenv("TGDL_VERIFY_CHUNKS") == "1"
 
+// regularFileDC (TGDL_FILE_DC=regular) downloads through the account's own
+// pools on the regular DC addresses, as before 3.21.1.
+var regularFileDC = strings.EqualFold(strings.TrimSpace(os.Getenv("TGDL_FILE_DC")), "regular")
+
+type fileDCClient interface {
+	FileDC(context.Context, int) (gotd.CloseInvoker, error)
+}
+
 type downloadClient interface {
 	Config() tg.Config
 	Pool(int64) (gotd.CloseInvoker, error)
@@ -429,13 +464,21 @@ func downloadMedia(ctx context.Context, client downloadClient, a Attachment, w i
 	}
 	var pool gotd.CloseInvoker
 	var err error
-	if a.DC == client.Config().ThisDC {
-		// DC() transfers authorization to another datacenter. Exporting it
-		// back to the current one is rejected with DC_ID_INVALID; Pool()
-		// reuses the authenticated primary session for this case.
-		pool, err = client.Pool(1)
-	} else {
-		pool, err = client.DC(ctx, a.DC, 1)
+	if files, ok := client.(fileDCClient); ok && !regularFileDC {
+		if pool, err = files.FileDC(ctx, a.DC); err != nil && ctx.Err() == nil {
+			// The media-only pool could not be opened: use the regular one.
+			pool, err = nil, nil
+		}
+	}
+	if pool == nil && err == nil {
+		if a.DC == client.Config().ThisDC {
+			// DC() transfers authorization to another datacenter. Exporting
+			// it back to the current one is rejected with DC_ID_INVALID;
+			// Pool() reuses the authenticated primary session for this case.
+			pool, err = client.Pool(1)
+		} else {
+			pool, err = client.DC(ctx, a.DC, 1)
+		}
 	}
 	if err != nil {
 		return err
@@ -471,4 +514,15 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 
 func hashesUnavailable(err error) bool {
 	return tgerr.Is(err, "VOLUME_LOC_NOT_FOUND") && strings.Contains(err.Error(), "get hashes")
+}
+
+// Transient reports a request that failed with its connection, or got no
+// answer in time while the connection was being replaced ("wait for
+// reconnect: context deadline exceeded"), rather than one Telegram refused:
+// asking again shortly is likely to work.
+func Transient(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) && !errors.Is(err, rpc.ErrResultLost) {
+		return false
+	}
+	return connectionLost(err) || errors.Is(err, context.DeadlineExceeded) || partTimeout(context.Background(), err)
 }

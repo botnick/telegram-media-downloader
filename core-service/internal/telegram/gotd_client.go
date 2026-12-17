@@ -29,6 +29,11 @@ type GotdConfig struct {
 	Proxy                *ProxyConfig
 }
 
+const (
+	fileDCConnections  = 4
+	fileDCConnRequests = 4
+)
+
 // GotdClient owns one Telegram account connection. Run is the only method
 // that starts network I/O; constructing it validates config and never dials.
 type GotdClient struct {
@@ -77,7 +82,11 @@ func NewGotdClient(cfg GotdConfig) (*GotdClient, error) {
 		return nil, err
 	}
 	guard := newFloodGuard()
-	options := gotd.Options{SessionStorage: storage, UpdateHandler: cfg.UpdateHandler, Resolver: resolver, Middlewares: []gotd.Middleware{guard.Middleware()}}
+	options := gotd.Options{SessionStorage: storage, UpdateHandler: cfg.UpdateHandler, Resolver: resolver, Middlewares: []gotd.Middleware{guard.Middleware()},
+		// File pools (#149): 4 connections x 4 part requests per datacenter,
+		// the 16 parts in flight that several workers of 4 threads each use,
+		// on fewer connections than the 12 one-request ones before.
+		FilePoolSize: fileDCConnections, FileConnRequests: fileDCConnRequests}
 	// TGDL_TELEGRAM_DEBUG=1 writes the MTProto client's own log (connection
 	// drops, reconnects, RPC errors) to stderr for troubleshooting.
 	if level := os.Getenv("TGDL_TELEGRAM_DEBUG"); level != "" {

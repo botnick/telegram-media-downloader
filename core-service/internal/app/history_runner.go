@@ -265,7 +265,7 @@ func (a *App) runHistory(ctx context.Context, id string) error {
 			pageLimit = min(pageLimit, *j.Limit-j.Processed)
 		}
 		var page telegram.HistoryPage
-		for {
+		for lost := 0; ; {
 			page, err = session.Page(dialog, telegram.HistoryRequest{OffsetID: j.cursor, MinID: j.minID, Limit: pageLimit, OffsetDate: int(j.OffsetDate), MinDate: int(j.MinDate)})
 			if err == nil {
 				break
@@ -275,7 +275,22 @@ func (a *App) runHistory(ctx context.Context, id string) error {
 				return waitErr
 			}
 			if !waited {
-				return err
+				// A page lost with its connection (#149) is asked again
+				// here, before the run stops and waits minutes to restart.
+				if lost >= len(historyPageRetryDelays) || !telegram.Transient(err) || ctx.Err() != nil {
+					return err
+				}
+				if a.output != nil {
+					fmt.Fprintf(a.output, "history %s: page lost with its connection (%v); asking again in %s\n", id, err, historyPageRetryDelays[lost])
+				}
+				timer := time.NewTimer(historyPageRetryDelays[lost])
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return ctx.Err()
+				case <-timer.C:
+				}
+				lost++
 			}
 			lastProgress = time.Now()
 		}
@@ -323,6 +338,10 @@ func (a *App) runHistory(ctx context.Context, id string) error {
 		}
 	}
 }
+
+// historyPageRetryDelays: waits before asking again for a page whose
+// connection died, about two minutes in all.
+var historyPageRetryDelays = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second, 20 * time.Second, 30 * time.Second, 60 * time.Second}
 
 func waitHistoryFlood(ctx context.Context, err error) (bool, error) {
 	wait, flood := tgerr.AsFloodWait(err)
