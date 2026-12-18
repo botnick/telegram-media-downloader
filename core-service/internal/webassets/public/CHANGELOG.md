@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.21.3] — 2026-12-18
+### Added
+- **Download route setting** (#149), under **Settings → Downloads** (`download.route`):
+  - *Automatic* (default) uses Telegram's file servers and moves an account to the regular servers for 30 minutes when they stop answering.
+  - *Telegram file servers only* never switches.
+  - *Regular servers* downloads as before 3.21.1.
+
+  It applies on save to downloads that start afterwards, so Docker and Portainer users no longer need an environment variable. `TGDL_FILE_DC` now accepts `auto`, `media` or `regular` and overrides the setting.
+### Changed
+- Service worker cache version `v321300`.
+
 ## [3.21.2] — 2026-12-18
 Follow-up to #149.
 ### Fixed

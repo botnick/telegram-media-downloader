@@ -1263,6 +1263,16 @@
                                 <input id="setting-min-free-gb" type="number" min="0" max="1048576" step="any" inputmode="decimal" class="tg-input w-28 text-sm" aria-describedby="setting-min-free-gb-help">
                                 <p id="setting-min-free-gb-help" class="text-xs text-tg-textSecondary mt-1" data-i18n="settings.download.min_free_help">When the download folder's disk has less free space than this, new downloads wait in the queue and start again by themselves once space is freed. A download that fails because the disk is full goes back to the queue without using a retry. 0 turns the check off.</p>
                             </div>
+                            <!-- #149 download route: download.route (js/settings.js). -->
+                            <div>
+                                <label for="setting-download-route" class="block text-tg-text text-sm mb-1" data-i18n="settings.download.route">Download route</label>
+                                <select id="setting-download-route" class="tg-input w-full text-sm" aria-describedby="setting-download-route-help">
+                                    <option value="auto" data-i18n="settings.download.route.auto">Automatic (recommended)</option>
+                                    <option value="media" data-i18n="settings.download.route.media">Telegram file servers only</option>
+                                    <option value="regular" data-i18n="settings.download.route.regular">Regular servers (before 3.21.1)</option>
+                                </select>
+                                <p id="setting-download-route-help" class="text-xs text-tg-textSecondary mt-1" data-i18n="settings.download.route_help">Automatic downloads from Telegram's file servers, as the official apps do, and switches an account to the regular servers for 30 minutes when they stop answering. File servers only never switches. Regular servers are limited by Telegram to a few MB/s per account; use them only if the file servers never work on your network or proxy. Applies to downloads that start after saving.</p>
+                            </div>
                             <!-- Download folder field retired in v2.9: it
                                  was read-only and changing it required CLI
                                  anyway, so it leaked information without

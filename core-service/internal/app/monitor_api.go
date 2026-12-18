@@ -108,6 +108,9 @@ func (a *App) applyDownloadSettings(cfg map[string]any) {
 	a.monitor.SetMaxSpeed(int64(n))
 	a.monitor.SetSchedule(scheduleFromConfig(download))
 	a.applyDiskGuard(download) // #147 low-disk pause (disk_guard.go)
+	// #149 download route: auto, media or regular (telegram/attachment.go).
+	route, _ := download["route"].(string)
+	telegram.SetDownloadRoute(route)
 }
 
 // scheduleFromConfig reads download.schedule (#140). Missing or invalid

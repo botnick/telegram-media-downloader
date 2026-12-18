@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/download"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/engine"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/telegram"
 	"io"
 	"math"
 	"net/http"
@@ -105,6 +106,12 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 		if value, present := raw["minFreeGB"]; present {
 			if msg := validateMinFreeGB(value); msg != "" {
 				writeJSONError(w, http.StatusBadRequest, msg)
+				return
+			}
+		}
+		if value, present := raw["route"]; present {
+			if v, ok := value.(string); !ok || !telegram.ValidRoute(v) {
+				writeJSONError(w, http.StatusBadRequest, "download.route must be auto, media or regular")
 				return
 			}
 		}

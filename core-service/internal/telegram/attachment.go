@@ -328,7 +328,17 @@ const downloadPoolConnections = 12
 // in flight on each of fewer connections (which media servers close less
 // often), uses the primary session for the home DC and follows FILE_MIGRATE.
 // Its requests already pass the account's flood guard (a client middleware).
-func (c guardedClient) FileDC(ctx context.Context, dc int) (gotd.CloseInvoker, error) {
+//
+// strict (download route "media") keeps every request on the media-only
+// addresses: no route watching, no fallback to the regular pools.
+func (c guardedClient) FileDC(ctx context.Context, dc int, strict bool) (gotd.CloseInvoker, error) {
+	if strict {
+		inv, err := c.Client.FileDC(ctx, dc)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errNoRouteFallback, err)
+		}
+		return sharedInvoker{pool: keepOpen{inv}, gate: c.owner.guard, slots: c.owner.requestSlots(0, dc, fileDCConnections*fileDCConnRequests)}, nil
+	}
 	route := c.owner.mediaRoute(dc)
 	if route.useRegular() {
 		return nil, errMediaRouteDown
@@ -636,12 +646,57 @@ const downloadPartSize = 1024 * 1024
 // verifyChunks turns on per-chunk hash verification (see DownloadMedia).
 var verifyChunks = os.Getenv("TGDL_VERIFY_CHUNKS") == "1"
 
-// regularFileDC (TGDL_FILE_DC=regular) downloads through the account's own
-// pools on the regular DC addresses, as before 3.21.1.
-var regularFileDC = strings.EqualFold(strings.TrimSpace(os.Getenv("TGDL_FILE_DC")), "regular")
+// Download routes (Settings → Downloads, download.route; #149):
+//   - auto: Telegram's media-only file addresses, moving an account to its
+//     regular pools for a while when they stop answering (mediaRoute);
+//   - media: the media-only addresses only, never the regular ones;
+//   - regular: the account's own pools on the regular addresses, as before
+//     3.21.1 (limited by Telegram to a few MiB/s per account).
+//
+// TGDL_FILE_DC=regular|media|auto overrides the setting.
+const (
+	RouteAuto    = "auto"
+	RouteMedia   = "media"
+	RouteRegular = "regular"
+)
+
+var (
+	routeSetting atomic.Value // string
+	routeEnv     = normalRoute(os.Getenv("TGDL_FILE_DC"))
+)
+
+func normalRoute(value string) string {
+	switch value = strings.ToLower(strings.TrimSpace(value)); value {
+	case RouteAuto, RouteMedia, RouteRegular:
+		return value
+	}
+	return ""
+}
+
+// ValidRoute reports whether value names a download route.
+func ValidRoute(value string) bool { return normalRoute(value) == value && value != "" }
+
+// SetDownloadRoute applies download.route to the downloads started from now
+// on; an unknown value means auto.
+func SetDownloadRoute(value string) { routeSetting.Store(normalRoute(value)) }
+
+// DownloadRoute is the route downloads starting now use.
+func DownloadRoute() string { return downloadRoute() }
+
+func downloadRoute() string {
+	if routeEnv != "" {
+		return routeEnv
+	}
+	if value, _ := routeSetting.Load().(string); value != "" {
+		return value
+	}
+	return RouteAuto
+}
+
+var errNoRouteFallback = errors.New("media-only download route")
 
 type fileDCClient interface {
-	FileDC(context.Context, int) (gotd.CloseInvoker, error)
+	FileDC(context.Context, int, bool) (gotd.CloseInvoker, error)
 }
 
 type downloadClient interface {
@@ -658,8 +713,9 @@ func downloadMedia(ctx context.Context, client downloadClient, a Attachment, w i
 	}
 	var pool gotd.CloseInvoker
 	var err error
-	if files, ok := client.(fileDCClient); ok && !regularFileDC {
-		if pool, err = files.FileDC(ctx, a.DC); err != nil && ctx.Err() == nil {
+	if files, ok := client.(fileDCClient); ok && downloadRoute() != RouteRegular {
+		pool, err = files.FileDC(ctx, a.DC, downloadRoute() == RouteMedia)
+		if err != nil && ctx.Err() == nil && !errors.Is(err, errNoRouteFallback) {
 			// The media-only pool could not be opened, or its route is
 			// resting after failing: use the regular one.
 			pool, err = nil, nil

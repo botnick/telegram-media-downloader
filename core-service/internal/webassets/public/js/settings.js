@@ -186,6 +186,7 @@ export async function loadSettings() {
         bind('setting-prevent-sleep', ['off', 'jobs', 'always'].includes(dl.preventSleep) ? dl.preventSleep : 'off');
         bindSchedule(dl.schedule);
         bindMinFreeGB(dl.minFreeGB); // #147
+        bind('setting-download-route', ['auto', 'media', 'regular'].includes(dl.route) ? dl.route : 'auto'); // #149
         loadPowerStatus();
         bind('setting-path', dl.path || './data/downloads');
 
@@ -1736,6 +1737,7 @@ function _gatherSettingsPayload() {
             preventSleep: get('setting-prevent-sleep') || 'off',
             schedule: readSchedule(),
             minFreeGB: readMinFreeGB(), // #147
+            route: ['auto', 'media', 'regular'].includes(get('setting-download-route')) ? get('setting-download-route') : 'auto', // #149
         },
         diskManagement: {
             maxTotalSize: combineDiskCap(
@@ -1864,6 +1866,7 @@ export async function saveSettings() {
             preventSleep: get('setting-prevent-sleep') || 'off',
             schedule: readSchedule(),
             minFreeGB: readMinFreeGB(), // #147
+            route: ['auto', 'media', 'regular'].includes(get('setting-download-route')) ? get('setting-download-route') : 'auto', // #149
         },
         diskManagement: {
             maxTotalSize: combineDiskCap(

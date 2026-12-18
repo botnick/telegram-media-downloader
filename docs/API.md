@@ -495,6 +495,12 @@ Response: the updated disk status. A `queue_disk_status` WS event is broadcast a
 
 `{ "type": "queue_disk_status", "payload": <disk status> }`. It is sent to all sessions whenever the guard pauses or resumes, and after every recheck.
 
+#### Config `download.route` (3.21.3)
+
+- `"auto"` (default when missing), `"media"` or `"regular"`. See [Configuration](CONFIGURATION.md).
+- `POST /api/config` returns 400 for any other value, including null.
+- It takes effect on save for downloads that start afterwards. `TGDL_FILE_DC` overrides it.
+
 #### Config `download.minFreeGB` (new)
 
 - A number from 0 to 1048576, in GiB (decimals allowed). The default is 1 when the key is missing. 0 turns the threshold off; a disk-full error still pauses claiming.

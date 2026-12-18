@@ -127,10 +127,15 @@ type fileDCTestClient struct {
 	fileDC  []int
 	pool    tg.Invoker
 	refused error
+	strict  bool
 }
 
-func (c *fileDCTestClient) FileDC(_ context.Context, dc int) (gotd.CloseInvoker, error) {
+func (c *fileDCTestClient) FileDC(_ context.Context, dc int, strict bool) (gotd.CloseInvoker, error) {
 	c.fileDC = append(c.fileDC, dc)
+	c.strict = strict
+	if c.refused != nil && strict {
+		return nil, fmt.Errorf("%w: %w", errNoRouteFallback, c.refused)
+	}
 	if c.refused != nil {
 		return nil, c.refused
 	}
@@ -154,6 +159,9 @@ func TestDownloadFallsBackWhenFileDCUnavailable(t *testing.T) {
 // Downloads go through the library's media-only file pool of the file's DC
 // (home DC included); TGDL_FILE_DC=regular keeps the account's own pools.
 func TestDownloadUsesFileDCUnlessRegular(t *testing.T) {
+	oldEnv := routeEnv
+	routeEnv = "" // TGDL_FILE_DC in the test environment must not decide
+	defer func() { routeEnv = oldEnv }()
 	a := Attachment{DC: 2, Location: &tg.InputPeerPhotoFileLocation{Peer: &tg.InputPeerSelf{}, PhotoID: 42}}
 	for _, dc := range []int{5, 2} {
 		a.DC = dc
@@ -167,8 +175,8 @@ func TestDownloadUsesFileDCUnlessRegular(t *testing.T) {
 			t.Fatalf("dc=%d fileDC=%v exports=%d target=%d", dc, c.fileDC, c.exports, c.target)
 		}
 	}
-	regularFileDC = true
-	defer func() { regularFileDC = false }()
+	SetDownloadRoute(RouteRegular)
+	defer SetDownloadRoute("")
 	p := &downloadTestPool{data: []byte("regular transfer")}
 	c := &fileDCTestClient{downloadTestClient: downloadTestClient{pool: p}}
 	var out bytes.Buffer
@@ -369,5 +377,35 @@ func TestResetMediaRouteMovesFileToRegularPool(t *testing.T) {
 	}
 	if !bytes.Equal(out.Bytes(), data) || !route.useRegular() {
 		t.Fatalf("resting=%v", route.useRegular())
+	}
+}
+
+// download.route: media never falls back, regular never touches FileDC,
+// auto (and unknown values) uses FileDC with fallback.
+func TestDownloadRouteSetting(t *testing.T) {
+	oldEnv := routeEnv
+	routeEnv = "" // TGDL_FILE_DC in the test environment must not decide
+	defer func() { routeEnv = oldEnv }()
+	defer SetDownloadRoute("")
+	a := Attachment{DC: 2, Location: &tg.InputPeerPhotoFileLocation{Peer: &tg.InputPeerSelf{}, PhotoID: 42}}
+	refused := errors.New("media-only addresses unreachable")
+
+	SetDownloadRoute(RouteMedia)
+	c := &fileDCTestClient{downloadTestClient: downloadTestClient{pool: &downloadTestPool{data: []byte("x")}}, refused: refused}
+	var out bytes.Buffer
+	if err := downloadMedia(context.Background(), c, a, &out, false, 4); !errors.Is(err, refused) || !c.strict || c.exports != 0 {
+		t.Fatalf("media route fell back: err=%v strict=%v exports=%d", err, c.strict, c.exports)
+	}
+
+	for _, value := range []string{RouteAuto, "bogus", ""} {
+		SetDownloadRoute(value)
+		c = &fileDCTestClient{downloadTestClient: downloadTestClient{pool: &downloadTestPool{data: []byte("x")}}, refused: refused}
+		out.Reset()
+		if err := downloadMedia(context.Background(), c, a, &out, false, 4); err != nil || c.strict || len(c.fileDC) != 1 || c.exports != 1 {
+			t.Fatalf("route %q: err=%v strict=%v fileDC=%v exports=%d", value, err, c.strict, c.fileDC, c.exports)
+		}
+	}
+	if !ValidRoute(RouteAuto) || !ValidRoute(RouteMedia) || !ValidRoute(RouteRegular) || ValidRoute("Auto") || ValidRoute("") {
+		t.Fatal("ValidRoute")
 	}
 }
