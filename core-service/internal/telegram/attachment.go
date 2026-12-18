@@ -10,6 +10,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gotd/td/bin"
@@ -327,11 +329,88 @@ const downloadPoolConnections = 12
 // often), uses the primary session for the home DC and follows FILE_MIGRATE.
 // Its requests already pass the account's flood guard (a client middleware).
 func (c guardedClient) FileDC(ctx context.Context, dc int) (gotd.CloseInvoker, error) {
+	route := c.owner.mediaRoute(dc)
+	if route.useRegular() {
+		return nil, errMediaRouteDown
+	}
 	inv, err := c.Client.FileDC(ctx, dc)
 	if err != nil {
 		return nil, err
 	}
-	return sharedInvoker{pool: keepOpen{inv}}, nil
+	return sharedInvoker{pool: keepOpen{inv}, gate: c.owner.guard, slots: c.owner.requestSlots(0, dc, fileDCConnections*fileDCConnRequests),
+		route: route, regular: func() (gotd.CloseInvoker, error) { return c.regular(ctx, dc) }}, nil
+}
+
+// regular is the account's own pool of dc on the regular addresses.
+func (c guardedClient) regular(ctx context.Context, dc int) (gotd.CloseInvoker, error) {
+	if dc == c.Config().ThisDC {
+		// DC() transfers authorization to another datacenter. Exporting it
+		// back to the current one is rejected with DC_ID_INVALID; Pool()
+		// reuses the authenticated primary session for this case.
+		return c.Pool(1)
+	}
+	return c.DC(ctx, dc, 1)
+}
+
+var errMediaRouteDown = errors.New("Telegram's media-only addresses are not answering this account")
+
+// The library opens a file pool without connecting, so a network that
+// blocks the media-only addresses shows only as requests that never get an
+// answer. mediaRoute watches them per account and datacenter. A try that
+// stalls counts against the route only when nothing at all came back on it
+// since the try started: a slow line still answers other parts, and media
+// servers closing connections under load is normal (those requests are just
+// sent again). After mediaRouteFailures such tries the account downloads from
+// that datacenter through its regular pools for mediaRouteRest, including
+// the files already running. Until its first answer a try gets
+// mediaFirstAnswerTimeout instead of requestStallTimeout.
+var (
+	mediaFirstAnswerTimeout = 2 * time.Minute
+	mediaRouteFailures      = 2
+	mediaRouteRest          = 30 * time.Minute
+)
+
+type mediaRoute struct {
+	mu                   sync.Mutex
+	lastAnswer, lastTrip time.Time
+	failures             int
+	regularUntil         time.Time
+}
+
+func (r *mediaRoute) useRegular() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return time.Now().Before(r.regularUntil)
+}
+
+func (r *mediaRoute) timeout() time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.lastAnswer.After(r.lastTrip) {
+		return requestStallTimeout
+	}
+	return min(mediaFirstAnswerTimeout, requestStallTimeout)
+}
+
+// record notes the result of a try that started at start; it reports
+// whether the route just went down.
+func (r *mediaRoute) record(err error, start time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, rpcAnswer := tgerr.As(err); err == nil || rpcAnswer {
+		// Any answer, a refusal included, shows the route works.
+		r.lastAnswer, r.failures = time.Now(), 0
+		return false
+	}
+	if !errors.Is(err, errRequestStalled) || r.lastAnswer.After(start) || !start.After(r.lastTrip) {
+		return false
+	}
+	if r.failures++; r.failures < mediaRouteFailures {
+		return false
+	}
+	r.failures, r.lastTrip = 0, time.Now()
+	r.regularUntil = r.lastTrip.Add(mediaRouteRest)
+	return true
 }
 
 // keepOpen is a pool the library owns and closes when the client stops.
@@ -351,7 +430,7 @@ func (c *GotdClient) sharedPool(dc int, open func() (gotd.CloseInvoker, error)) 
 	c.poolMu.Lock()
 	defer c.poolMu.Unlock()
 	if pool := c.pools[dc]; pool != nil {
-		return sharedInvoker{pool, c.guard}, nil
+		return sharedInvoker{pool: pool, guard: c.guard, gate: c.guard, slots: c.requestSlots(1, dc, downloadPoolConnections)}, nil
 	}
 	pool, err := open()
 	if err != nil {
@@ -361,27 +440,91 @@ func (c *GotdClient) sharedPool(dc int, open func() (gotd.CloseInvoker, error)) 
 		c.pools = map[int]gotd.CloseInvoker{}
 	}
 	c.pools[dc] = pool
-	return sharedInvoker{pool, c.guard}, nil
+	return sharedInvoker{pool: pool, guard: c.guard, gate: c.guard, slots: c.requestSlots(1, dc, downloadPoolConnections)}, nil
 }
 
 // sharedInvoker is one download's view of a shared pool: guarded, and Close
 // leaves the pool open for the other downloads.
 type sharedInvoker struct {
-	pool  gotd.CloseInvoker
+	pool gotd.CloseInvoker
+	// guard wraps each request; nil when the pool's own middleware does.
 	guard *floodGuard
+	// gate: the account's flood gate, waited for before the stall timer.
+	gate *floodGuard
+	// slots: as many requests as the pools carry at once (nil = no limit).
+	slots chan struct{}
+	// route and regular: the media-only route of a file pool, and the
+	// regular pool its requests move to when that route is down.
+	route   *mediaRoute
+	regular func() (gotd.CloseInvoker, error)
 }
 
+// requestStallTimeout bounds one try of one request once it is on the wire
+// (#149). The library already notices dead connections by their pings; this
+// catches a request that gets no answer on a connection still alive, which
+// used to hold its download at the same percentage with no end. The time a
+// request waits for a free connection or for a FLOOD_WAIT to pass is not
+// counted, so a slow line or a long queue does not trip it.
+var requestStallTimeout = 5 * time.Minute
+
+// errRequestStalled is a try dropped by requestStallTimeout. It wraps
+// context.DeadlineExceeded, so part readers ask again as for a timeout.
+var errRequestStalled = fmt.Errorf("Telegram did not answer a file request in time: %w", context.DeadlineExceeded)
+
 func (i sharedInvoker) Invoke(ctx context.Context, input bin.Encoder, output bin.Decoder) error {
+	if i.route != nil && i.route.useRegular() {
+		return i.invokeRegular(ctx, input, output)
+	}
+	invoked := time.Now()
 	call := func() error {
-		if i.guard == nil {
-			return i.pool.Invoke(ctx, input, output)
+		if i.route != nil && i.route.useRegular() {
+			return errMediaRouteDown
 		}
-		return i.guard.invoke(ctx, i.pool, input, output)
+		if i.gate != nil {
+			if err := i.gate.waitOpen(ctx); err != nil {
+				return err
+			}
+		}
+		if i.slots != nil {
+			select {
+			case i.slots <- struct{}{}:
+				defer func() { <-i.slots }()
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		timeout := requestStallTimeout
+		if i.route != nil {
+			timeout = i.route.timeout()
+		}
+		started := time.Now()
+		tryCtx, stop := i.watch(ctx, timeout)
+		var err error
+		if i.guard == nil {
+			err = i.pool.Invoke(tryCtx, input, output)
+		} else {
+			err = i.guard.invoke(tryCtx, i.pool, input, output)
+		}
+		if stalled := stop(); err != nil && stalled && ctx.Err() == nil {
+			err = errRequestStalled
+		}
+		if i.route != nil && ctx.Err() == nil && i.route.record(err, started) {
+			return errMediaRouteDown
+		}
+		return err
 	}
 	// Telegram drops download connections under load, failing every request
 	// in flight on them. Reads are idempotent: ask again on another pooled
 	// connection instead of failing the whole file.
 	err := retryLostConnection(ctx, call(), call)
+	// Every inline try lost its connection while nothing else answered on
+	// the route either: a network that resets the media-only addresses.
+	if i.route != nil && ctx.Err() == nil && connectionLost(err) && i.route.record(errRequestStalled, invoked) {
+		err = errMediaRouteDown
+	}
+	if errors.Is(err, errMediaRouteDown) || i.route != nil && ctx.Err() == nil && i.route.useRegular() && (errors.Is(err, errRequestStalled) || connectionLost(err)) {
+		return i.invokeRegular(ctx, input, output)
+	}
 	// A wait short enough to sleep through that is still refused after every
 	// inline retry is Telegram refusing this file, not the account: the
 	// library would retry it forever, closing the account's gate each time
@@ -393,6 +536,57 @@ func (i sharedInvoker) Invoke(ctx context.Context, input bin.Encoder, output bin
 }
 
 func (sharedInvoker) Close() error { return nil }
+
+func (i sharedInvoker) invokeRegular(ctx context.Context, input bin.Encoder, output bin.Decoder) error {
+	if i.regular == nil {
+		return errMediaRouteDown
+	}
+	pool, err := i.regular()
+	if err != nil {
+		return err
+	}
+	return pool.Invoke(ctx, input, output)
+}
+
+// watch returns a context for one try that is cancelled once the try has
+// been on the wire for timeout. Time the account's flood gate spends closed
+// during the try (another request's FLOOD_WAIT, slept through inline) moves
+// the deadline on. stop ends the watch and reports whether it fired.
+func (i sharedInvoker) watch(ctx context.Context, timeout time.Duration) (context.Context, func() bool) {
+	tryCtx, cancel := context.WithCancel(ctx)
+	start := time.Now()
+	done := make(chan struct{})
+	var fired atomic.Bool
+	go func() {
+		deadline := start.Add(timeout)
+		for {
+			timer := time.NewTimer(time.Until(deadline))
+			select {
+			case <-done:
+				timer.Stop()
+				return
+			case <-tryCtx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+			if i.gate != nil {
+				if until := i.gate.closedUntil(); until.After(start) && until.Add(timeout).After(deadline) {
+					deadline = until.Add(timeout)
+					continue
+				}
+			}
+			fired.Store(true)
+			cancel()
+			return
+		}
+	}()
+	return tryCtx, func() bool {
+		close(done)
+		cancel()
+		return fired.Load()
+	}
+}
 
 var (
 	connectionRetries    = 6
@@ -466,7 +660,8 @@ func downloadMedia(ctx context.Context, client downloadClient, a Attachment, w i
 	var err error
 	if files, ok := client.(fileDCClient); ok && !regularFileDC {
 		if pool, err = files.FileDC(ctx, a.DC); err != nil && ctx.Err() == nil {
-			// The media-only pool could not be opened: use the regular one.
+			// The media-only pool could not be opened, or its route is
+			// resting after failing: use the regular one.
 			pool, err = nil, nil
 		}
 	}

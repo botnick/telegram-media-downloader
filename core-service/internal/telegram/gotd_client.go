@@ -46,6 +46,39 @@ type GotdClient struct {
 	pools  map[int]gotd.CloseInvoker
 	// threads adapts how many parts of one file are fetched at once.
 	threads *threadTuner
+	// Requests a datacenter's pool carries at once, by pool kind and DC;
+	// more wait here, before their stall timer starts.
+	slotMu sync.Mutex
+	slots  map[[2]int]chan struct{}
+	routes map[int]*mediaRoute
+}
+
+// mediaRoute is the health of the media-only addresses of dc for this account.
+func (c *GotdClient) mediaRoute(dc int) *mediaRoute {
+	c.slotMu.Lock()
+	defer c.slotMu.Unlock()
+	if c.routes == nil {
+		c.routes = map[int]*mediaRoute{}
+	}
+	if c.routes[dc] == nil {
+		c.routes[dc] = &mediaRoute{}
+	}
+	return c.routes[dc]
+}
+
+// requestSlots returns the request slots of one pool: kind 0 is the file
+// pool of dc, kind 1 the account's regular pool of dc.
+func (c *GotdClient) requestSlots(kind, dc, size int) chan struct{} {
+	c.slotMu.Lock()
+	defer c.slotMu.Unlock()
+	if c.slots == nil {
+		c.slots = map[[2]int]chan struct{}{}
+	}
+	key := [2]int{kind, dc}
+	if c.slots[key] == nil {
+		c.slots[key] = make(chan struct{}, size)
+	}
+	return c.slots[key]
 }
 
 // FloodWaitUntil reports when Telegram allows this account's requests again

@@ -80,6 +80,34 @@ func (g *floodGuard) wait(ctx context.Context) error {
 	}
 }
 
+// closedUntil is when the gate last reopened or will reopen (zero if it
+// never closed).
+func (g *floodGuard) closedUntil() time.Time {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.until
+}
+
+// waitOpen returns once the account's flood gate is open, without taking a
+// request from the rate limit.
+func (g *floodGuard) waitOpen(ctx context.Context) error {
+	for {
+		g.mu.Lock()
+		delay := time.Until(g.until)
+		g.mu.Unlock()
+		if delay <= 0 {
+			return ctx.Err()
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
 func (g *floodGuard) invoke(ctx context.Context, next tg.Invoker, input bin.Encoder, output bin.Decoder) error {
 	for attempt := 0; ; attempt++ {
 		if err := g.wait(ctx); err != nil {

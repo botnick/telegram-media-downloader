@@ -2,11 +2,20 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.21.2] — 2026-12-18
+Follow-up to #149.
+### Fixed
+- **A network or proxy that blocks Telegram's media-only addresses could hold downloads for a long time** (3.21.1). The library opens those connections only when a request goes out, so the fallback to the regular addresses never triggered. tgdl now watches the media-only route per account and datacenter. A request gets two minutes for the route's first answer. When two requests in a row get no answer while nothing else comes back on that route either, that account downloads from that datacenter through the regular addresses for 30 minutes, including the files already running, and then tries the media-only route again. A network that resets every media-only connection counts the same way. A slow line that keeps answering other parts, and connections the media servers close now and then under load, do not count.
+- **A part whose connection was closed more than 6 times in a row failed its whole download.** It is now asked again up to 20 times, as gotd's own downloader does.
+- **A request could be dropped as stalled while it was only waiting** (3.21.1). The stall limit (now 5 minutes, a last resort: the library detects dead connections itself) starts when the request goes out. Waiting for a free connection or for a `FLOOD_WAIT` to pass, even one that starts during the request, no longer counts, so slow connections and busy queues are not cut off.
+### Changed
+- Service worker cache version `v321200`.
+
 ## [3.21.1] — 2026-12-18
 Thanks to **[@kyseong00](https://github.com/kyseong00)** for the detailed report and logs in #149.
 ### Fixed
 - **Downloads sat at 0% and backfills stopped with "wait for reconnect: context deadline exceeded"** (#149). Files were fetched through Telegram's regular addresses, where downloads of one account are held to a few MiB/s and answered with `FLOOD_WAIT`, on 12 connections that Telegram's servers closed under load. Files now come from Telegram's media-only addresses for files, as the official apps do, on 4 connections carrying 4 part requests each. Where those addresses cannot be opened, downloads use the regular ones. A request that dies with its connection, including one whose answer was lost after Telegram acknowledged it, is sent again on another connection.
-- **A part that got no answer held its download forever** (#149). One try of one part now gives up after 90 seconds and the part is asked again.
+- **A part that got no answer held its download forever** (#149). A try that gets no answer is now dropped and the part asked again.
 - **A backfill stopped for minutes when one page was lost with its connection** (#149). The page is now asked again up to 6 times over about two minutes before the run stops and its automatic retry takes over.
 ### Changed
 - Telegram client library gotd/td updated from v0.166.1 to v0.180.0.
