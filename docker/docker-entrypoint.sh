@@ -17,6 +17,16 @@ if [ "$(id -u)" = "0" ]; then
             /app/data/backups
         chown -R node:node /app/data 2>/dev/null || true
         chmod -R u+rwX,g+rwX,o+rX /app/data 2>/dev/null || true
+        # The broad chmod above is meant for the media folders. Keys, sessions
+        # and the database stay private to the app user, so re-tighten them.
+        for item in secret.key config.json db.sqlite db.sqlite-wal db.sqlite-shm db.sqlite-journal; do
+            if [ -e "/app/data/$item" ]; then chmod 600 "/app/data/$item" 2>/dev/null || true; fi
+        done
+        # data/watchtower stays readable: the updater container reads its
+        # token from there (mounted read-only) and may not run as this user.
+        for dir in sessions backups; do
+            if [ -d "/app/data/$dir" ]; then chmod -R go-rwx "/app/data/$dir" 2>/dev/null || true; fi
+        done
         if [ -n "${TGDL_DOWNLOADS_DIR:-}" ]; then
             mkdir -p "${TGDL_DOWNLOADS_DIR}"
             chown node:node "${TGDL_DOWNLOADS_DIR}" 2>/dev/null || true

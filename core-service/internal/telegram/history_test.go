@@ -94,3 +94,59 @@ func TestManualHistoryPageDateBounds(t *testing.T) {
 		t.Fatal("negative date accepted")
 	}
 }
+
+func TestOldestFirstHistoryPageWalksForward(t *testing.T) {
+	dialog := Dialog{ID: "-1000000000042", peer: &tg.InputPeerChannel{ChannelID: 42, AccessHash: 99}}
+	var offsets, adds []int
+	api := historyRPC(func(_ context.Context, r *tg.MessagesGetHistoryRequest) (tg.MessagesMessagesClass, error) {
+		offsets, adds = append(offsets, r.OffsetID), append(adds, r.AddOffset)
+		if r.Limit != 3 || r.MinID != 0 {
+			t.Fatalf("request=%+v", r)
+		}
+		switch r.OffsetID {
+		case 1: // Telegram lists the window newest-first
+			return &tg.MessagesChannelMessages{Messages: []tg.MessageClass{historyMessage(3), historyMessage(2), historyMessage(1)}}, nil
+		case 4: // message 4 was deleted
+			return &tg.MessagesChannelMessages{Messages: []tg.MessageClass{historyMessage(5)}}, nil
+		}
+		return &tg.MessagesChannelMessages{}, nil
+	})
+	ids := func(page HistoryPage) []int {
+		var out []int
+		for _, m := range page.Messages {
+			out = append(out, m.GetID())
+		}
+		return out
+	}
+	page, err := fetchHistoryPage(context.Background(), api, dialog, HistoryRequest{Oldest: true, Limit: 3})
+	if err != nil || !reflect.DeepEqual(ids(page), []int{1, 2, 3}) || page.NextOffset != 3 || page.Done {
+		t.Fatalf("first page=%+v ids=%v err=%v", page, ids(page), err)
+	}
+	page, err = fetchHistoryPage(context.Background(), api, dialog, HistoryRequest{Oldest: true, OffsetID: 3, Limit: 3})
+	if err != nil || !reflect.DeepEqual(ids(page), []int{5}) || page.NextOffset != 5 || page.Done {
+		t.Fatalf("second page=%+v ids=%v err=%v", page, ids(page), err)
+	}
+	page, err = fetchHistoryPage(context.Background(), api, dialog, HistoryRequest{Oldest: true, OffsetID: 5, Limit: 3})
+	if err != nil || len(page.Messages) != 0 || !page.Done {
+		t.Fatalf("last page=%+v err=%v", page, err)
+	}
+	if !reflect.DeepEqual(offsets, []int{1, 4, 6}) || !reflect.DeepEqual(adds, []int{-3, -3, -3}) {
+		t.Fatalf("offsets=%v add_offsets=%v", offsets, adds)
+	}
+}
+
+func TestOldestFirstHistoryPageRejectsBoundsAndForeignPeer(t *testing.T) {
+	dialog := Dialog{ID: "-1000000000042", peer: &tg.InputPeerChannel{ChannelID: 42, AccessHash: 99}}
+	api := historyRPC(func(context.Context, *tg.MessagesGetHistoryRequest) (tg.MessagesMessagesClass, error) {
+		return &tg.MessagesChannelMessages{Messages: []tg.MessageClass{historyMessage(1)}}, nil
+	})
+	for _, request := range []HistoryRequest{{Oldest: true, MinID: 5}, {Oldest: true, OffsetDate: 10}, {Oldest: true, MinDate: 10}} {
+		if _, err := fetchHistoryPage(context.Background(), api, dialog, request); err == nil {
+			t.Fatalf("request %+v accepted", request)
+		}
+	}
+	dialog.ID = "-1000000000043"
+	if _, err := fetchHistoryPage(context.Background(), api, dialog, HistoryRequest{Oldest: true}); err == nil {
+		t.Fatal("foreign peer accepted")
+	}
+}

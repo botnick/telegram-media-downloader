@@ -266,7 +266,7 @@ func (a *App) runHistory(ctx context.Context, id string) error {
 		}
 		var page telegram.HistoryPage
 		for lost := 0; ; {
-			page, err = session.Page(dialog, telegram.HistoryRequest{OffsetID: j.cursor, MinID: j.minID, Limit: pageLimit, OffsetDate: int(j.OffsetDate), MinDate: int(j.MinDate)})
+			page, err = session.Page(dialog, telegram.HistoryRequest{OffsetID: j.cursor, MinID: j.minID, Limit: pageLimit, OffsetDate: int(j.OffsetDate), MinDate: int(j.MinDate), Oldest: j.Mode == historyModeFirst})
 			if err == nil {
 				break
 			}
@@ -493,7 +493,10 @@ func (a *App) checkpointHistory(ctx context.Context, id string, session *engine.
 		return nil
 	}
 	j := *current
-	if cursor <= 0 || (j.cursor > 0 && cursor >= j.cursor) {
+	// Most modes walk newest to oldest, so the cursor falls; from-first walks
+	// the other way and the cursor rises.
+	oldest := j.Mode == historyModeFirst
+	if cursor <= 0 || (j.cursor > 0 && ((oldest && cursor <= j.cursor) || (!oldest && cursor >= j.cursor))) {
 		return errors.New("history checkpoint did not advance")
 	}
 	j.cursor = cursor

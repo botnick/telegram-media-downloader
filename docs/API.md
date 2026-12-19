@@ -551,7 +551,7 @@ New / changed body fields:
 
 | Field | Type | Notes |
 |---|---|---|
-| `mode` | `pull-older` \| `catch-up` \| `rescan` | Omitted or empty: `advanced.history.defaultMode` (default `pull-older`). Any other value: `400`. A bare `offsetId > 0` with no `mode` still means `rescan` (old contract). |
+| `mode` | `pull-older` \| `catch-up` \| `rescan` \| `from-first` | Omitted or empty: `advanced.history.defaultMode` (default `pull-older`). Any other value: `400`. A bare `offsetId > 0` with no `mode` still means `rescan` (old contract). `from-first` walks oldest to newest from the chat's first message (or from `startFrom`, or after `offsetId`); with `minDate`/`offsetDate` it answers `400`, unless it only came from the saved default, which then runs as `pull-older`. |
 | `startFrom` (alias `startLink`) | number or string | "Start from message": a message ID (`77`, `"#77"`) or a message link (`https://t.me/c/<id>/<msg>`, `t.me/<username>/<msg>`, `tg://privatepost?...`, `tg://resolve?...`). The walk includes that message and goes older from it. Works with every mode; with `pull-older` it replaces the "below the oldest download" start. |
 | `offsetId` | number or string | Still a number (exclusive Telegram offset). A non-numeric string is read as `startFrom`. |
 
@@ -566,11 +566,11 @@ Failed downloads (all modes): when a job starts, every `failed` queue row of the
 
 #### `GET /api/history/defaults` (new, admin)
 
-`200 {"defaultMode":"pull-older","modes":["pull-older","catch-up","rescan"],"maxLimit":50000}`
+`200 {"defaultMode":"pull-older","modes":["pull-older","catch-up","rescan","from-first"],"maxLimit":50000}`
 
 #### Config key `advanced.history.defaultMode` (new)
 
-`pull-older` | `catch-up` | `rescan`, default `pull-older`. Saving any other value stores `pull-older`. Settings → Advanced → history: "Default backfill mode".
+`pull-older` | `catch-up` | `rescan` | `from-first`, default `pull-older`. Saving any other value stores `pull-older`. Settings → Advanced → history: "Default backfill mode".
 
 #### `GET /api/maintenance/processing-history` (changed)
 

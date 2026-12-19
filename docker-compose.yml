@@ -25,8 +25,11 @@ services:
     environment:
       - TZ=${TZ:-UTC}
       - TGDL_DOWNLOADS_DIR=${TGDL_DOWNLOADS_DIR:-}
-      # Trust one reverse-proxy hop (Caddy / Traefik / nginx). Set to an
-      # empty value when the dashboard is exposed directly.
+      # Trust one reverse-proxy hop (Caddy / Traefik / nginx). Set
+      # TRUST_PROXY= (empty) in .env when the dashboard is exposed directly,
+      # so a client cannot pick its own address with X-Forwarded-For. Login
+      # attempts are also capped for all clients together, so a forged
+      # address cannot get around the password limit.
       - TRUST_PROXY=${TRUST_PROXY:-1}
       - TGDL_SECURE_COOKIES=${TGDL_SECURE_COOKIES:-0}
       # One-click "Install update" via the watchtower service below. The app

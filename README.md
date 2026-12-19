@@ -112,7 +112,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Realtime monitor for channels, groups, forum topics and private chats, with
   per-chat media-type, sender and topic filters
 - Monitor that restarts itself after errors, with a per-minute watchdog
-- History backfill (pull older, catch up, rescan, optional date window) that
+- History backfill (pull older, catch up, rescan, from the first message, optional date window) that
   resumes after a restart
 - `t.me/` message links, Telegram Stories and self-destructing (TTL) media
 - Auto-forward new files to Saved Messages, channels, chats and forum topics,

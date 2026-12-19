@@ -154,6 +154,17 @@ func (s ConfigStore) SetAdminPassword(ctx context.Context, password string) erro
 	return s.Save(ctx, config)
 }
 
+// AdminHashNeedsUpgrade reports whether the stored admin password hash uses a
+// weaker scrypt cost than the current defaults.
+func AdminHashNeedsUpgrade(config map[string]any) bool {
+	web, _ := config["web"].(map[string]any)
+	if web == nil {
+		return false
+	}
+	hash, ok := parsePasswordHash(web["passwordHash"])
+	return ok && hash.NeedsRehash()
+}
+
 func parsePasswordHash(value any) (PasswordHash, bool) {
 	bytes, err := json.Marshal(value)
 	if err != nil {

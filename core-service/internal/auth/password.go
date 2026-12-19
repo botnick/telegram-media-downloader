@@ -12,11 +12,20 @@ import (
 )
 
 const (
-	defaultScryptN      = 1 << 14
+	// OWASP's scrypt guidance: N=2^15, r=8, p=3 (about 32 MiB per hash).
+	defaultScryptN      = 1 << 15
 	defaultScryptR      = 8
-	defaultScryptP      = 1
+	defaultScryptP      = 3
 	defaultScryptKeyLen = 64
 	passwordSaltLen     = 16
+)
+
+// Costs of hashes stored before 3.22.0, used to verify a hash that does not
+// record its own parameters.
+const (
+	legacyScryptN = 1 << 14
+	legacyScryptR = 8
+	legacyScryptP = 1
 )
 
 // PasswordHash is the JSON-compatible scrypt representation used by the
@@ -47,20 +56,28 @@ func HashPassword(password string) (PasswordHash, error) {
 	return PasswordHash{Algo: "scrypt", Salt: salt, Hash: hash, N: defaultScryptN, R: defaultScryptR, P: defaultScryptP, KeyLen: defaultScryptKeyLen}, nil
 }
 
+// NeedsRehash reports whether the hash was derived with a lower scrypt cost
+// than the current defaults, so a successful login can upgrade it.
+func (p PasswordHash) NeedsRehash() bool {
+	return p.Algo == "scrypt" && (p.N < defaultScryptN || p.R < defaultScryptR || p.P < defaultScryptP)
+}
+
 func VerifyPassword(password string, stored PasswordHash) bool {
 	if stored.Algo != "scrypt" || len(stored.Salt) == 0 || len(stored.Hash) == 0 {
 		return false
 	}
 	n, r, p := stored.N, stored.R, stored.P
 	keyLen := stored.KeyLen
+	// A hash without its parameters was made with the costs used before
+	// 3.22.0; checking it with today's higher defaults would never match.
 	if n <= 1 {
-		n = defaultScryptN
+		n = legacyScryptN
 	}
 	if r <= 0 {
-		r = defaultScryptR
+		r = legacyScryptR
 	}
 	if p <= 0 {
-		p = defaultScryptP
+		p = legacyScryptP
 	}
 	if keyLen <= 0 {
 		keyLen = len(stored.Hash)

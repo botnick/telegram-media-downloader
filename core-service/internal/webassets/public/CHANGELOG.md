@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.22.0] — 2026-12-19
+Thanks to **[@vibe-coder-swaroop](https://github.com/vibe-coder-swaroop)** for #150 and #151.
+### Added
+- **Backfill from the first message** (#151). A new backfill mode, **From the first message**, starts at the chat's first message and moves forward, so files are queued (and forwarded) in the order they were posted. It sits next to Pull older, Catch up and Rescan in the backfill sheet and on the Backfill page, and can be the default under **Settings → Advanced → Default backfill mode**. With **Start from message** it begins at that message and goes newer. It takes no date window; when it is only the saved default, a run with dates goes the usual way. API: `mode: "from-first"`.
+### Changed
+- **Forward retries** (#150). A failing forward is now tried 5 times instead of 3, after 2 s, 10 s, 45 s and 3 min, so a short network or Telegram outage no longer uses up every try within seconds. A `FLOOD_WAIT` still waits the time Telegram asks for and does not use up a try.
+- **Forwarding with a single account** (#150). When only one Telegram account is connected and a chat has no forward account chosen, that account forwards. Manual forwards no longer stop with "select a forward account" in that case.
+### Security
+- **Wrong passwords are also capped for all clients together** (#151): 100 per 15 minutes, on top of 10 attempts per client. A client that forges `X-Forwarded-For` or rotates addresses can no longer get around the password limit. Successful logins and password reset do not count toward it.
+- **Stronger password hashing** (#151). New passwords use scrypt N=2^15, r=8, p=3 (OWASP's guidance) instead of N=2^14, p=1. The admin password hash is upgraded the next time the admin logs in; nothing to do. Stored hashes keep working as before.
+- **Docker: private files stay private** (#151). On start the container makes `secret.key`, `config.json`, the database files, `sessions/` and `backups/` readable by the app user only. Media folders keep their wider permissions, and `data/watchtower/` stays readable for the updater.
+- GitHub Actions are pinned to commit SHAs, and a weekly `govulncheck` report runs on the Go dependencies (#151).
+- seekbar-service: go-chi/chi updated to v5.4.0.
+### Changed
+- Service worker cache version `v322000`.
+
 ## [3.21.3] — 2026-12-18
 ### Added
 - **Download route setting** (#149), under **Settings → Downloads** (`download.route`):

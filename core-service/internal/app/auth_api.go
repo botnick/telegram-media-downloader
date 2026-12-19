@@ -76,7 +76,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if role == "admin" {
 		config, loadErr := a.config.Load(r.Context())
 		web, _ := config["web"].(map[string]any)
-		if loadErr == nil && web["passwordHash"] == nil && auth.MatchesAdmin(config, password) {
+		if loadErr == nil && ((web["passwordHash"] == nil && auth.MatchesAdmin(config, password)) || auth.AdminHashNeedsUpgrade(config)) {
 			loadErr = a.config.SetAdminPassword(r.Context(), password)
 		}
 		if loadErr != nil {

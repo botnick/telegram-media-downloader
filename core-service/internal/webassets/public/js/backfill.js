@@ -150,7 +150,43 @@ const MODES = [
         helpKey: 'backfill.mode.rescan_help',
         help: 'Go through messages again and re-check files already downloaded.',
     },
+    {
+        value: 'from-first',
+        key: 'backfill.mode.from_first',
+        fallback: 'From the first message',
+        helpKey: 'backfill.mode.from_first_help',
+        help: 'Starts at the very first message of the chat and moves forward, so files are queued in the order they were posted.',
+    },
 ];
+
+// from-first walks oldest to newest (#151): it counts from the start of the
+// chat and takes no date window.
+const FROM_FIRST = 'from-first';
+
+/** "Last N" / "First N" / "All" for a run's message limit. */
+function limitLabel(limit, mode, allKey = 'backfill.preset.all', allFallback = 'All') {
+    if (limit === null || limit === undefined || limit === 0) return i18nT(allKey, allFallback);
+    const n = formatLimit(limit);
+    return mode === FROM_FIRST
+        ? i18nTf('backfill.preset.first_n', { n }, `First ${n}`)
+        : i18nTf('backfill.preset.last_n', { n }, `Last ${n}`);
+}
+
+function presetLabel(x, mode) {
+    return mode === FROM_FIRST && x.value > 0 ? limitLabel(x.value, mode) : i18nT(x.key, x.fallback);
+}
+
+function limitHeading(mode) {
+    return mode === FROM_FIRST
+        ? i18nT('backfill.sheet.how_many', 'How many messages?')
+        : i18nT('backfill.sheet.how_far', 'How far back?');
+}
+
+function startHelp(mode) {
+    return mode === FROM_FIRST
+        ? i18nT('backfill.options.start_help_first', 'Begins at this message and goes newer. A link must be from this chat.')
+        : i18nT('backfill.options.start_help', 'Begins at this message instead of the newest one and goes older. A link must be from this chat.');
+}
 
 function modeLabel(mode) {
     const m = MODES.find((x) => x.value === mode);
@@ -206,11 +242,11 @@ function backfillOptionsHtml(st, p) {
                 </label>`,
             ).join('')}
         </div>
-        <div class="bf-label" id="${p}-limit-label">${escapeHtml(i18nT('backfill.sheet.how_far', 'How far back?'))}</div>
+        <div class="bf-label" id="${p}-limit-label" data-bf-limit-label>${escapeHtml(limitHeading(mode))}</div>
         <div class="gf-seg" role="radiogroup" aria-labelledby="${p}-limit-label">
             ${PRESETS.map(
                 (x) => `<button type="button" role="radio" class="gf-seg-btn bf-preset" data-bf-limit="${x.value}"
-                    aria-checked="${!st.custom.trim() && x.value === st.limit ? 'true' : 'false'}"><span>${escapeHtml(i18nT(x.key, x.fallback))}</span></button>`,
+                    aria-checked="${!st.custom.trim() && x.value === st.limit ? 'true' : 'false'}"><span data-bf-preset-label>${escapeHtml(presetLabel(x, mode))}</span></button>`,
             ).join('')}
         </div>
         <label class="bf-custom">
@@ -225,6 +261,7 @@ function backfillOptionsHtml(st, p) {
         </p>
         <details data-bf-more ${more ? 'open' : ''}>
             <summary class="text-sm text-tg-blue cursor-pointer">${escapeHtml(i18nT('backfill.options.more', 'More options'))}</summary>
+            <div data-bf-dates class="${mode === FROM_FIRST ? 'hidden' : ''}">
             <div class="bf-label mt-2" id="${p}-dates-label">${escapeHtml(i18nT('backfill.sheet.dates', 'Sent between (optional)'))}</div>
             <div class="grid grid-cols-2 gap-2 mt-2" role="group" aria-labelledby="${p}-dates-label">
                 <label>
@@ -236,12 +273,13 @@ function backfillOptionsHtml(st, p) {
                     <input type="date" class="tg-input bf-custom-input w-full" data-bf-to value="${escapeHtml(st.toDate)}">
                 </label>
             </div>
+            </div>
             <label class="block mt-2">
                 <span class="bf-label block mb-2">${escapeHtml(i18nT('backfill.options.start', 'Start from message (optional)'))}</span>
                 <input type="text" inputmode="url" autocomplete="off" spellcheck="false" class="tg-input bf-custom-input w-full" data-bf-start-from
                     value="${escapeHtml(st.start)}"
                     placeholder="${escapeHtml(i18nT('backfill.options.start_placeholder', 'Message ID or t.me link'))}">
-                <span class="bf-help block">${escapeHtml(i18nT('backfill.options.start_help', 'Begins at this message instead of the newest one and goes older. A link must be from this chat.'))}</span>
+                <span class="bf-help block" data-bf-start-help>${escapeHtml(startHelp(mode))}</span>
             </label>
         </details>`;
 }
@@ -266,6 +304,17 @@ function onOptionsInput(e, st, host) {
             const on = row.dataset.bfModeRow === st.mode;
             row.classList.toggle('border-tg-blue', on);
             row.classList.toggle('border-tg-border', !on);
+        });
+        // from-first takes no date window and counts from the chat's start.
+        host.querySelector('[data-bf-dates]')?.classList.toggle('hidden', st.mode === FROM_FIRST);
+        const heading = host.querySelector('[data-bf-limit-label]');
+        if (heading) heading.textContent = limitHeading(st.mode);
+        const help = host.querySelector('[data-bf-start-help]');
+        if (help) help.textContent = startHelp(st.mode);
+        host.querySelectorAll('[data-bf-limit]').forEach((b) => {
+            const x = PRESETS.find((p) => p.value === Number(b.dataset.bfLimit));
+            const label = b.querySelector('[data-bf-preset-label]');
+            if (x && label) label.textContent = presetLabel(x, st.mode);
         });
     } else if (t.matches('[data-bf-from]')) st.fromDate = t.value;
     else if (t.matches('[data-bf-to]')) st.toDate = t.value;
@@ -294,8 +343,9 @@ function optionsBody(st) {
         return Math.floor(new Date(y, m - 1, d + plusDays).getTime() / 1000);
     };
     const body = { limit, mode: st.mode || 'pull-older' };
-    if (st.fromDate) body.minDate = dayStart(st.fromDate);
-    if (st.toDate) body.offsetDate = dayStart(st.toDate, 1);
+    // A date window hidden by from-first is not sent.
+    if (st.fromDate && body.mode !== FROM_FIRST) body.minDate = dayStart(st.fromDate);
+    if (st.toDate && body.mode !== FROM_FIRST) body.offsetDate = dayStart(st.toDate, 1);
     if (body.minDate && body.offsetDate && body.minDate >= body.offsetDate) {
         return { error: i18nT('backfill.sheet.dates_invalid', 'The start date must not be after the end date.') };
     }
@@ -349,10 +399,7 @@ export function openBackfillSheet(groupId, opts = {}) {
 
     const effective = () => optionsLimit(st);
 
-    const targetLabel = (lim) =>
-        lim === null || lim === 0
-            ? i18nT('backfill.sheet.target_all', 'All history')
-            : i18nTf('backfill.preset.last_n', { n: formatLimit(lim) }, `Last ${formatLimit(lim)}`);
+    const targetLabel = (lim, mode) => limitLabel(lim, mode, 'backfill.sheet.target_all', 'All history');
 
     function renderForm(message) {
         const lim = effective();
@@ -429,7 +476,7 @@ export function openBackfillSheet(groupId, opts = {}) {
                 <i class="${icon}" aria-hidden="true"></i>
                 <div class="min-w-0">
                     <div class="bf-status-title">${escapeHtml(title)}</div>
-                    <div class="bf-help">${escapeHtml(groupName)} · ${escapeHtml(targetLabel(j.limit))}${j.mode ? ` · ${escapeHtml(modeLabel(j.mode))}` : ''}</div>
+                    <div class="bf-help">${escapeHtml(groupName)} · ${escapeHtml(targetLabel(j.limit, j.mode))}${j.mode ? ` · ${escapeHtml(modeLabel(j.mode))}` : ''}</div>
                 </div>
             </div>
             <div class="bf-bar" aria-hidden="true"><div class="bf-bar-fill ${pct === null && st === 'running' ? 'is-indeterminate' : ''}" style="width:${pct === null ? (st === 'running' ? 30 : 100) : pct}%"></div></div>
@@ -919,14 +966,7 @@ function retryLine(job) {
 function renderActiveRow(job) {
     const id = String(job.id);
     const groupName = getGroupName(job.groupId, { fallback: job.group || job.groupId });
-    const target =
-        job.limit === null || job.limit === 0
-            ? i18nT('backfill.preset.all', 'All')
-            : i18nTf(
-                  'backfill.preset.last_n',
-                  { n: formatLimit(job.limit) },
-                  `Last ${formatLimit(job.limit)}`,
-              );
+    const target = limitLabel(job.limit, job.mode);
     const processed = job.processed || 0;
     const downloaded = job.downloaded || 0;
     const elapsed = formatElapsed(Date.now() - (job.startedAt || Date.now()));
@@ -1290,14 +1330,7 @@ function renderRecent() {
 function renderRecentRow(job, attempts = 1) {
     const id = String(job.id);
     const name = getGroupName(job.groupId, { fallback: job.group || job.groupId });
-    const target =
-        job.limit === null || job.limit === 0
-            ? i18nT('backfill.preset.all', 'All')
-            : i18nTf(
-                  'backfill.preset.last_n',
-                  { n: formatLimit(job.limit) },
-                  `Last ${formatLimit(job.limit)}`,
-              );
+    const target = limitLabel(job.limit, job.mode);
     const when = job.finishedAt
         ? new Date(job.finishedAt).toLocaleString()
         : job.startedAt

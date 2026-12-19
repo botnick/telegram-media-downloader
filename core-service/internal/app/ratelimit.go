@@ -122,3 +122,55 @@ func (l *rateLimiter) middleware(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// failedLoginMiddleware caps wrong passwords for every caller together, so
+// forged (a spoofed X-Forwarded-For) or rotated client addresses cannot get
+// around the per-client limit. Only answers of 401 count: logins that succeed
+// never use the budget, so the admin is only shut out while someone keeps
+// guessing wrong, and only until the window ends.
+func (l *rateLimiter) failedLoginMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Reserve a slot before the password is checked, so requests that
+		// arrive together cannot all pass while none has failed yet; give
+		// it back when the answer is not a wrong password.
+		if allowed, _, reset := l.allow(globalFailureKey, time.Now()); !allowed {
+			seconds := int((reset + time.Second - 1) / time.Second)
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
+			l.mu.Lock()
+			message := l.message
+			l.mu.Unlock()
+			writeJSONError(w, 429, message)
+			return
+		}
+		status := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(status, r)
+		if status.status != http.StatusUnauthorized {
+			l.refund(globalFailureKey)
+		}
+	})
+}
+
+const globalFailureKey = "global-failures"
+
+// refund gives back one use of key's current window.
+func (l *rateLimiter) refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if current, ok := l.clients[key]; ok && current.count > 0 {
+		current.count--
+		l.clients[key] = current
+	}
+}
+
+// statusWriter remembers the status code a handler answered with.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

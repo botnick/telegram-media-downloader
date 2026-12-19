@@ -1,0 +1,29 @@
+name: Security
+
+# Reports known vulnerabilities in the Go dependencies that the server actually
+# calls. Advisory for now (continue-on-error) so one unfixed upstream advisory
+# does not block Dependabot merges; remove that line once the report is clean.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: core-service/go.mod
+          cache-dependency-path: core-service/go.sum
+      - name: govulncheck
+        working-directory: core-service
+        continue-on-error: true
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...

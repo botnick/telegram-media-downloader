@@ -20,6 +20,10 @@ import (
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
+// historyModeFirst walks a chat from its first message to its newest, so files
+// reach the queue (and a forward destination) in the order they were posted.
+const historyModeFirst = "from-first"
+
 type historyJob struct {
 	ID         string  `json:"id"`
 	State      string  `json:"state"`
@@ -171,7 +175,11 @@ func (a *App) handleHistoryStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Mode != "" && !validHistoryMode(body.Mode) {
-		writeJSONError(w, 400, "mode must be pull-older, catch-up or rescan")
+		writeJSONError(w, 400, "mode must be pull-older, catch-up, rescan or from-first")
+		return
+	}
+	if body.Mode == historyModeFirst && (offsetDate > 0 || minDate > 0) {
+		writeJSONError(w, 400, "starting from the first message cannot be combined with a date window")
 		return
 	}
 	startRaw := body.StartFrom
@@ -266,9 +274,21 @@ func (a *App) handleHistoryStart(w http.ResponseWriter, r *http.Request) {
 		// Legacy contract: a bare offsetId re-checks from that point.
 		mode = "rescan"
 	}
+	if mode == historyModeFirst && (offsetDate > 0 || minDate > 0) {
+		// A date window with from-first only as the saved default (an
+		// explicit from-first was refused above): walk the window the usual
+		// way rather than refuse a request that never asked for from-first.
+		mode = "pull-older"
+	}
 	if startID > 0 {
-		// offset_id is exclusive; start one above so the message itself counts.
-		offset = startID + 1
+		if mode == historyModeFirst {
+			// From-first's offset is the last message already handled; start
+			// one below so the chosen message itself counts.
+			offset = startID - 1
+		} else {
+			// offset_id is exclusive; start one above so the message itself counts.
+			offset = startID + 1
+		}
 	}
 	buf := make([]byte, 6)
 	if _, err = rand.Read(buf); err != nil {
@@ -327,7 +347,7 @@ func (a *App) handleHistoryStart(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, response)
 }
 
-var historyModes = []string{"pull-older", "catch-up", "rescan"}
+var historyModes = []string{"pull-older", "catch-up", "rescan", historyModeFirst}
 
 func validHistoryMode(mode string) bool {
 	for _, m := range historyModes {
