@@ -47,6 +47,14 @@ with tempfile.TemporaryDirectory(prefix='ws-sessions-',dir=scratch) as tmp:
     def closed(s):
         assert s.recv(1)==b'','data received after revocation'
         s.close()
+    def closed_at(s,expires_ms):
+        # A session that runs out by itself is still valid until then, so
+        # status pushes (every 3 s) may arrive first; nothing may arrive after.
+        while True:
+            b=s.recv(4096)
+            if not b:break
+            assert time.time()*1000<expires_ms,'data received after expiry'
+        s.close()
     def token_check(token,expected):
         status,body,_=request('/api/auth_check',token=token)
         assert status==200 and body['authenticated']==expected,(status,body)
@@ -69,7 +77,7 @@ with tempfile.TemporaryDirectory(prefix='ws-sessions-',dir=scratch) as tmp:
         short=secrets.token_hex(32);now=int(time.time()*1000)
         with sqlite3.connect(data/'db.sqlite') as db:
             db.execute('INSERT INTO web_sessions(token,role,issued_at,expires_at,last_seen) VALUES(?,?,?,?,?)',(short,'admin',now,now+1500,now))
-        closed(ws(short));token_check(short,False)
+        closed_at(ws(short),now+1500);token_check(short,False)
         live=ws(fresh);stop();closed(live)
         start();token_check(fresh,True)
         final=ws(fresh);stop();closed(final)
