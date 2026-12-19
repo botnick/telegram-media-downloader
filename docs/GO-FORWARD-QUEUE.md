@@ -57,7 +57,7 @@ so a retry only sends to the destinations that still need it.
 | `pending` | Waiting for a worker, or for its retry time. | Picked up oldest first when it is due and the queue is not paused. |
 | `processing` | A worker is sending it. | Ends in one of the states below. |
 | `forwarded` | Every destination received it. | The last 10 are listed under the queue. **Delete after forward** removes the local copy now. |
-| `failed` | It failed 3 times, Telegram refused the destination, or its saved data is unusable. | **Retry** or **Retry all** sends it back to `pending`. |
+| `failed` | It failed 5 times, Telegram refused the destination, or its saved data is unusable. | **Retry** or **Retry all** sends it back to `pending`. |
 | `interrupted` | The worker was stopped while the job was running, before any destination was being sent. | **Retry** or **Retry all**. A destination that was being sent at that moment makes the job `uncertain` instead. |
 | `uncertain` | A request reached Telegram but its answer was lost, so the message may or may not be in the destination. | Never resent automatically. An operator reconciles it (see below). |
 | `not_applicable` | When the job ran, the chat's rule was off or no route matched the message's topic. | Nothing. Counted separately and not listed. |
@@ -84,8 +84,8 @@ See [Configuration](CONFIGURATION.md#advanced-settings) for all
 
 ## Retries
 
-A job whose attempt fails goes back to `pending` and is retried after 1 s,
-then 2 s. After the **third** failed attempt it stays `failed`. A Telegram
+A job whose attempt fails goes back to `pending` and is retried after 2 s,
+then 10 s, 45 s and 3 min. After the **fifth** failed attempt it stays `failed`. A Telegram
 answer that the destination refuses the forward account (not a member, no
 right to post, the chat is gone) is not retried automatically: that
 destination is paused and checked again after about 1 h, 6 h and 24 h.
@@ -105,7 +105,7 @@ still holds after a restart.
   `advanced.forwarder.floodWaitAttempts` sends in total (1–10, default 3).
 - After that, or for a native forward, the job goes back to `pending` with
   its retry time set to the end of the wait. A FloodWait does not use up one
-  of the 3 attempts.
+  of the 5 attempts.
 
 ## Pause
 

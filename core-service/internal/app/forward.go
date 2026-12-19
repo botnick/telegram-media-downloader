@@ -624,6 +624,9 @@ func manualForwardSettings(cfg map[string]any, groupID, destination, caption str
 			accountID = toString(group["monitorAccount"])
 		}
 	}
+	if accountID == "" {
+		accountID = soleAccountID(cfg)
+	}
 	mode := "source_info"
 	if caption != "" {
 		mode = "override"
@@ -1222,7 +1225,7 @@ func forwardSettings(cfg map[string]any, groupID string) (settings map[string]an
 		}
 		stored, _ := group["autoForward"].(map[string]any)
 		if stored == nil {
-			return nil, toString(group["forwardAccount"]), false
+			return nil, forwardAccountFor(cfg, group), false
 		}
 		settings = cloneMap(stored)
 		if _, present := settings["directForward"]; !present {
@@ -1233,9 +1236,37 @@ func forwardSettings(cfg map[string]any, groupID string) (settings map[string]an
 		if _, routed := settings["routes"]; !routed && !hasForwardDestination(settings) {
 			settings["destination"] = "storage"
 		}
-		return settings, toString(group["forwardAccount"]), settings["enabled"] == true
+		return settings, forwardAccountFor(cfg, group), settings["enabled"] == true
 	}
 	return nil, "", false
+}
+
+// forwardAccountFor is the account that sends a chat's forwards: the one chosen
+// for the chat, or the only connected account when none was chosen.
+func forwardAccountFor(cfg, group map[string]any) string {
+	if id := toString(group["forwardAccount"]); id != "" {
+		return id
+	}
+	return soleAccountID(cfg)
+}
+
+// soleAccountID returns the id of the only connected account, or "" when none
+// or several are connected. With a single account there is nothing to choose.
+func soleAccountID(cfg map[string]any) string {
+	list, _ := cfg["accounts"].([]any)
+	id := ""
+	for _, raw := range list {
+		account, _ := raw.(map[string]any)
+		candidate := toString(account["id"])
+		if candidate == "" {
+			continue
+		}
+		if id != "" {
+			return ""
+		}
+		id = candidate
+	}
+	return id
 }
 
 func autoForwardEnabled(cfg map[string]any, groupID string) bool {
@@ -1537,11 +1568,11 @@ func (a *App) forward(ctx context.Context, job forwardJob) {
 			reason = "Telegram FloodWait; automatically retrying after the requested wait"
 			job.attempts = max(0, job.attempts-1)
 		}
-		if status == "failed" && job.queueID > 0 && job.attempts < 3 && !job.noAutoRetry && ctx.Err() == nil {
+		if status == "failed" && job.queueID > 0 && job.attempts < forwardMaxAttempts && !job.noAutoRetry && ctx.Err() == nil {
 			status = "pending"
 			reason = ""
 			if job.retryAt <= time.Now().UnixMilli() {
-				job.retryAt = time.Now().Add(time.Second * time.Duration(1<<max(0, job.attempts-1))).UnixMilli()
+				job.retryAt = time.Now().Add(forwardRetryDelay(job.attempts)).UnixMilli()
 			}
 		}
 		a.finishForwardQueue(context.WithoutCancel(ctx), job, status, reason)
@@ -1691,6 +1722,18 @@ func (a *App) forward(ctx context.Context, job forwardJob) {
 	}
 	job.stage = "complete"
 	status = "forwarded"
+}
+
+// forwardMaxAttempts is how many times a job is tried before it stays failed
+// and waits for an operator.
+const forwardMaxAttempts = 5
+
+// forwardRetryDelay is how long a job waits after its nth failed attempt. The
+// gaps grow so a short network or Telegram outage does not use up every
+// attempt within a few seconds; a FloodWait uses its own retry time instead.
+func forwardRetryDelay(attempts int) time.Duration {
+	delays := [...]time.Duration{2 * time.Second, 10 * time.Second, 45 * time.Second, 3 * time.Minute}
+	return delays[min(max(attempts, 1), len(delays))-1]
 }
 
 func ambiguousDeliveryError(err error) bool {

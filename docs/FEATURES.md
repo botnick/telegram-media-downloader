@@ -62,7 +62,7 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   - **Durable forward queue**: jobs are saved in the database and survive
     restarts. The Queue page's Forward view shows each destination's state,
     with retry, retry all, reconcile and pause/resume. A failing job is tried
-    3 times; 1–5 workers run with a minimum gap between starts.
+    5 times with growing gaps; 1–5 workers run with a minimum gap between starts.
   - **FloodWait protection**: a FloodWait closes a per-account gate that
     every forward worker respects and that persists across restarts; the job
     is retried after the wait instead of failing.

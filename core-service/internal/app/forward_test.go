@@ -1820,3 +1820,15 @@ func TestSelfDestructingMediaRecordsTTL(t *testing.T) {
 		t.Fatalf("ordinary media got ttl=%v %v", ttl, err)
 	}
 }
+
+func TestForwardRetryDelayGrowsAndCaps(t *testing.T) {
+	want := []time.Duration{2 * time.Second, 10 * time.Second, 45 * time.Second, 3 * time.Minute, 3 * time.Minute}
+	for i, delay := range want {
+		if got := forwardRetryDelay(i + 1); got != delay {
+			t.Fatalf("attempt %d delay = %v, want %v", i+1, got, delay)
+		}
+	}
+	if got := forwardRetryDelay(0); got != 2*time.Second {
+		t.Fatalf("attempt 0 delay = %v, want 2s", got)
+	}
+}
