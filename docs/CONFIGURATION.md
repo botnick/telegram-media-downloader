@@ -384,7 +384,8 @@ Compose reads `.env` next to `docker-compose.yml`. Start from
 |---|---|---|
 | `TGDL_PORT` | `3000` | Host port mapped to the container's port 3000. |
 | `TGDL_MEM_LIMIT` | `8g` | Container memory limit. |
-| `TZ`, `TGDL_DOWNLOADS_DIR`, `TRUST_PROXY`, `TGDL_SECURE_COOKIES`, `WATCHTOWER_URL`, `WATCHTOWER_HTTP_API_TOKEN`, `TGDL_NSFW_SIDECAR_URL`, `TGDL_NSFW_API_TOKEN` | see above | Passed to the server. |
+| `PUID`, `PGID` | empty (1000:1000) | Run the app as this user and group, so its files belong to them (Unraid: 99 and 100). On the first start after a change the container hands the data folder and `TGDL_DOWNLOADS_DIR` over to the new owner, even with `FAST_BOOT=1`. |
+| `TZ`, `PUID`, `PGID`, `TGDL_DOWNLOADS_DIR`, `TRUST_PROXY`, `TGDL_SECURE_COOKIES`, `WATCHTOWER_URL`, `WATCHTOWER_HTTP_API_TOKEN`, `TGDL_NSFW_SIDECAR_URL`, `TGDL_NSFW_API_TOKEN` | see above | Passed to the server. |
 | `WATCHTOWER_HTTP_API_PERIODIC_POLLS` | `false` | `true` lets watchtower update all containers on a schedule, not only on **Install update**. |
 | `WATCHTOWER_SCHEDULE` | `0 0 4 * * *` | When to check, as a 6-field cron (seconds first) in the container's `TZ`; default daily at 04:00. |
 

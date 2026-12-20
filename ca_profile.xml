@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<CommunityApplications>
+  <Profile>Telegram Media Downloader: a self-hosted web dashboard that downloads and backs up photos, videos and files from the Telegram channels, groups and chats your own account can read. Open source (MIT), single Go binary, multi-arch image on ghcr.io.</Profile>
+  <Icon>https://raw.githubusercontent.com/botnick/telegram-media-downloader/main/core-service/internal/webassets/public/icons/icon-512.png</Icon>
+  <WebPage>https://github.com/botnick/telegram-media-downloader</WebPage>
+</CommunityApplications>

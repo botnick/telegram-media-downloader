@@ -25,6 +25,9 @@ services:
     environment:
       - TZ=${TZ:-UTC}
       - TGDL_DOWNLOADS_DIR=${TGDL_DOWNLOADS_DIR:-}
+      # User and group that own the files; empty keeps 1000:1000.
+      - PUID=${PUID:-}
+      - PGID=${PGID:-}
       # Trust one reverse-proxy hop (Caddy / Traefik / nginx). Set
       # TRUST_PROXY= (empty) in .env when the dashboard is exposed directly,
       # so a client cannot pick its own address with X-Forwarded-For. Login

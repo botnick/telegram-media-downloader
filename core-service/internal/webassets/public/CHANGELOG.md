@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.22.1] — 2026-12-21
+### Added
+- **`PUID` and `PGID`** for the Docker image (#153). Set them to run the app as the host user and group that should own its files, e.g. 99 and 100 (`nobody:users`) on Unraid. Unset, the app keeps running as 1000:1000. On the first start after a change, the container hands the data folder and `TGDL_DOWNLOADS_DIR` to the new owner, also with `FAST_BOOT=1`; a share that refuses ownership changes is left as it is.
+- **Unraid Community Applications** (#153): the repository now has the `ca_profile.xml` Community Applications asks for. The Unraid template uses `PUID` 99 / `PGID` 100, a 512 px icon, and lists what the app needs.
+### Changed
+- Service worker cache version `v322100`.
+
 ## [3.22.0] — 2026-12-19
 Thanks to **[@vibe-coder-swaroop](https://github.com/vibe-coder-swaroop)** for #150 and #151.
 ### Added

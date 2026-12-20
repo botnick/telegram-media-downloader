@@ -8,6 +8,46 @@
 set -e
 
 if [ "$(id -u)" = "0" ]; then
+    # PUID/PGID (Unraid uses 99/100) run the app as the host's media user, so
+    # downloads on a share belong to that user. Unset keeps node (1000:1000).
+    # The passwd/group files are edited directly: usermod would also walk
+    # every file under /app, and the data folder is chowned below anyway.
+    _valid_id() {
+        case "$1" in
+            ''|*[!0-9]*) return 1 ;;
+        esac
+        [ "$1" -gt 0 ] && [ "$1" -lt 4294967295 ]
+    }
+    if [ -n "${PGID:-}" ]; then
+        if _valid_id "$PGID"; then
+            sed -i "s/^node:x:[0-9]*:/node:x:$PGID:/" /etc/group
+            sed -i "s/^\(node:x:[0-9]*\):[0-9]*:/\1:$PGID:/" /etc/passwd
+        else
+            echo "[entrypoint] ignoring PGID='$PGID': use a number above 0"
+        fi
+    fi
+    if [ -n "${PUID:-}" ]; then
+        if _valid_id "$PUID"; then
+            sed -i "s/^node:x:[0-9]*:/node:x:$PUID:/" /etc/passwd
+        else
+            echo "[entrypoint] ignoring PUID='$PUID': use a number above 0"
+        fi
+    fi
+    chown node:node /app 2>/dev/null || true
+    # After a PUID/PGID change the existing files still belong to the old
+    # user: hand them over once, even with FAST_BOOT=1.
+    _owned_by_app() {
+        [ "$(stat -c '%u:%g' "$1" 2>/dev/null)" = "$(id -u node):$(id -g node)" ]
+    }
+    for dir in /app/data "${TGDL_DOWNLOADS_DIR:-}"; do
+        # A share that refuses chown (NFS root squash) is left alone.
+        if [ -n "$dir" ] && [ -d "$dir" ] && ! _owned_by_app "$dir" \
+            && chown node:node "$dir" 2>/dev/null; then
+            echo "[entrypoint] giving $dir to $(id -u node):$(id -g node)"
+            chown -R node:node "$dir" 2>/dev/null || true
+        fi
+    done
+
     if [ "${FAST_BOOT:-0}" != "1" ]; then
         mkdir -p \
             /app/data \

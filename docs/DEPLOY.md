@@ -58,7 +58,9 @@ template: Docker → *Add Container* → *Template repositories*, add
 `https://github.com/botnick/telegram-media-downloader`, then pick
 *telegram-media-downloader* (or paste
 [`unraid/telegram-media-downloader.xml`](https://github.com/botnick/telegram-media-downloader/blob/main/unraid/telegram-media-downloader.xml)).
-Media goes to `/mnt/user/media/telegram` by default; files are owned by uid 1000.
+Media goes to `/mnt/user/media/telegram` by default. The app runs as
+`nobody:users` (`PUID` 99, `PGID` 100), so its files open from your shares;
+change both under *Show more settings*.
 
 **Synology:** download `docker-compose.synology.yml` instead, adjust the data
 volume path, and start it the same way (Container Manager project or
@@ -111,7 +113,7 @@ arm64, arm, 386), Windows (amd64, arm64) and macOS (amd64, arm64), plus a
 `SHA256SUMS` file.
 
 ```sh
-VERSION=3.22.0
+VERSION=3.22.1
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/tgdl-server-v$VERSION-linux-amd64.tar.gz
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
