@@ -53,11 +53,9 @@ Optional settings go in a `.env` file next to `docker-compose.yml`; start from
 [`.env.example`](https://github.com/botnick/telegram-media-downloader/blob/main/.env.example)
 and see [Configuration](CONFIGURATION.md).
 
-**Unraid:** until the app is in Community Applications, add it from the
-template: Docker → *Add Container* → *Template repositories*, add
-`https://github.com/botnick/telegram-media-downloader`, then pick
-*telegram-media-downloader* (or paste
-[`unraid/telegram-media-downloader.xml`](https://github.com/botnick/telegram-media-downloader/blob/main/unraid/telegram-media-downloader.xml)).
+**Unraid:** install it from **Apps** (Community Applications): search for
+*telegram-media-downloader* and click **Install**. The template is also in
+[`unraid/telegram-media-downloader.xml`](https://github.com/botnick/telegram-media-downloader/blob/main/unraid/telegram-media-downloader.xml).
 Media goes to `/mnt/user/media/telegram` by default. The app runs as
 `nobody:users` (`PUID` 99, `PGID` 100), so its files open from your shares;
 change both under *Show more settings*.

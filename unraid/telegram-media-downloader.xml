@@ -13,6 +13,7 @@
   <WebUI>http://[IP]:[PORT:3000]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/botnick/telegram-media-downloader/main/unraid/telegram-media-downloader.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/botnick/telegram-media-downloader/main/core-service/internal/webassets/public/icons/icon-512.png</Icon>
+  <License>MIT</License>
   <Requires>Your own Telegram account and an apiId/apiHash from my.telegram.org.</Requires>
   <ExtraParams>--stop-timeout 60</ExtraParams>
   <Config Name="Web UI port" Target="3000" Default="3000" Mode="tcp" Description="Dashboard port" Type="Port" Display="always" Required="true" Mask="false">3000</Config>
