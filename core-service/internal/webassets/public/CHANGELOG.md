@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.23.0] — 2026-12-21
+Thanks to **[@kyseong00](https://github.com/kyseong00)** for #156.
+### Added
+- **Backup completed** (#156). A new switch on each chat's settings page, under **Monitoring**, for chats you have finished backing up:
+  - Marking a chat turns monitoring off, stops its running backfills and cancels its waiting downloads (after asking first).
+  - While it is on, nothing more is downloaded from the chat: live posts, backfills, pasted links, stories and retries are all refused, and so are downloads that were already queued when their turn comes.
+  - Starting a backfill on a completed chat asks whether to turn it off first.
+  - Your files, catalog, history and Telegram membership stay as they are, so files you moved elsewhere are not downloaded again.
+  - Completed chats move from their usual sidebar section to a **Backup completed** section at the bottom, collapsed until you open it. The Chats list shows them with a *Completed* badge.
+  - The setting is saved with the chat and kept across restarts. API: `PUT /api/groups/{id}` with `{"completed": true}`; refused requests return `409` with code `CHAT_COMPLETED`.
+### Fixed
+- The sidebar's section names and file counts now follow the dashboard language. Before, they could stay in English after the page loaded.
+### Changed
+- Service worker cache version `v323000`.
+
 ## [3.22.1] — 2026-12-21
 ### Added
 - **`PUID` and `PGID`** for the Docker image (#153). Set them to run the app as the host user and group that should own its files, e.g. 99 and 100 (`nobody:users`) on Unraid. Unset, the app keeps running as 1000:1000. On the first start after a change, the container hands the data folder and `TGDL_DOWNLOADS_DIR` to the new owner, also with `FAST_BOOT=1`; a share that refuses ownership changes is left as it is.

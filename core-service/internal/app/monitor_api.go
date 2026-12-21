@@ -233,7 +233,7 @@ func (a *App) ingestWorkWithForward(ctx context.Context, work *engine.Work, mess
 	for _, group := range configuredGroupList(cfg) {
 		if toString(group["id"]) == work.GroupID {
 			pin := toString(group["monitorAccount"])
-			allowed = (group["enabled"] == true || work.Origin == "history" || work.Origin == "url" || work.Origin == "stories") && group["suspended"] != true && (pin == "" || pin == work.AccountID)
+			allowed = (group["enabled"] == true || work.Origin == "history" || work.Origin == "url" || work.Origin == "stories") && group["suspended"] != true && !chatCompleted(group) && (pin == "" || pin == work.AccountID)
 			break
 		}
 	}

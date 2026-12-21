@@ -199,6 +199,13 @@ func (a *App) handleHistoryStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]any{"error": err.Error(), "code": code})
 		return
 	}
+	if cfg, cfgErr := a.config.Load(r.Context()); cfgErr != nil {
+		writeJSONError(w, 500, cfgErr.Error())
+		return
+	} else if chatCompleted(configuredGroupByID(cfg, id)) {
+		writeJSON(w, 409, map[string]any{"error": errChatCompleted.Error(), "code": chatCompletedCode})
+		return
+	}
 	a.historyMu.Lock()
 	for _, j := range a.historyJobs {
 		if j.GroupID == id && j.State == "running" {

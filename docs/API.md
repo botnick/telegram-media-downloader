@@ -108,7 +108,7 @@ curl -b jar http://localhost:3000/api/stats
 | `GET` | `/api/dialogs/{id}/comments` | Admin | The discussion group holding a channel's comments, `{comments: {id, name, username?, member}}`; `404 {error: "no_comments"}` when comments are off. |
 | `POST` | `/api/dialogs/{id}/comments/join` | Admin | Joins that discussion group with the first account that can read the channel; same reply. Add it with `PUT /api/groups/{commentsId}` and `commentsOf: "<channel id>"`, which skips the channel's posts copied into the group. |
 | `GET` | `/api/groups` | Guest | Configured chats with download counts and access state. |
-| `PUT` | `/api/groups/{id}` | Admin | Save one chat's settings. |
+| `PUT` | `/api/groups/{id}` | Admin | Save one chat's settings. `{"completed": true}` marks the chat **Backup completed** (#156): monitoring turns off and nothing more is downloaded from it; the reply adds `stoppedBackfills` and `cancelledDownloads`. `{"completed": false}` turns it off. While it is on, `{"enabled": true}` returns `409` with code `CHAT_COMPLETED`. |
 | `GET` | `/api/groups/{id}/stats` | Guest | Per-chat statistics. |
 | `GET` | `/api/groups/{id}/files` | Guest | Files downloaded from one chat. |
 | `GET` | `/api/groups/{id}/photo` | Guest | Chat profile photo, downloaded on first request and then cached. |
@@ -535,7 +535,7 @@ announced with the `forward_queue_changed` WebSocket event.
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `POST` | `/api/history` | Admin | Start a backfill of a chat's older messages: `{groupId, limit, mode, offsetId, offsetDate, minDate}`. `offsetDate` takes only messages sent before it (Telegram's `offset_date`), `minDate` stops at messages sent before it; both are unix seconds, `YYYY-MM-DD` (UTC) or RFC 3339. Returns `409` with code `CHAT_UNREACHABLE` if the chat can't be read. |
+| `POST` | `/api/history` | Admin | Start a backfill of a chat's older messages: `{groupId, limit, mode, offsetId, offsetDate, minDate}`. `offsetDate` takes only messages sent before it (Telegram's `offset_date`), `minDate` stops at messages sent before it; both are unix seconds, `YYYY-MM-DD` (UTC) or RFC 3339. Returns `409` with code `CHAT_UNREACHABLE` if the chat can't be read, or `CHAT_COMPLETED` if it is marked Backup completed. |
 | `GET` | `/api/history` | Admin | Running backfills. |
 | `GET` | `/api/history/jobs` | Admin | Recent backfill jobs. |
 | `GET` | `/api/history/{jobId}` | Admin | One backfill job. |

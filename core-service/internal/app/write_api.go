@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
@@ -148,7 +149,9 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	config := effectiveConfig(rawConfig)
+	dropCompletedFlags(patch)
 	mergeConfig(config, patch)
+	keepCompletedChatsOff(config)
 	if web, ok := patch["web"].(map[string]any); ok {
 		if csp, present := web["csp"]; present {
 			// CSP is one policy document: an omitted directive restores its
@@ -241,6 +244,7 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 	}()
 	groups, _ := config["groups"].([]any)
 	var saved map[string]any
+	newlyCompleted := false
 	for i, raw := range groups {
 		group, ok := raw.(map[string]any)
 		if !ok || strings.TrimSpace(toString(group["id"])) != id {
@@ -250,8 +254,36 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "Cannot re-enable a suspended group — the channel/group was deleted or banned on Telegram", "code": "GROUP_SUSPENDED"})
 			return
 		}
+		wasCompleted := chatCompleted(group)
+		willComplete := wasCompleted
+		if raw, ok := patch["completed"]; ok {
+			v, isBool := raw.(bool)
+			if !isBool {
+				writeJSONError(w, http.StatusBadRequest, "completed must be true or false")
+				return
+			}
+			willComplete = v
+		}
+		if patch["enabled"] == true && willComplete {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": errChatCompleted.Error(), "code": chatCompletedCode})
+			return
+		}
+		newlyCompleted = willComplete && !wasCompleted
 		for key, value := range patch {
 			switch key {
+			case "completed":
+				if willComplete {
+					group["completed"] = true
+					group["enabled"] = false
+					if !wasCompleted {
+						group["completedAt"] = time.Now().UnixMilli()
+					}
+				} else {
+					delete(group, "completed")
+					delete(group, "completedAt")
+				}
+			case "completedAt":
+				// Set by the server only.
 			case "filters":
 				incoming, ok := value.(map[string]any)
 				if ok {
@@ -399,9 +431,21 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				saved[key] = normalized
+			case "completedAt":
+			case "completed":
+				if value == true {
+					saved[key] = true
+				} else if value != false {
+					writeJSONError(w, http.StatusBadRequest, "completed must be true or false")
+					return
+				}
 			default:
 				saved[key] = value
 			}
+		}
+		if chatCompleted(saved) {
+			saved["enabled"] = false
+			saved["completedAt"] = time.Now().UnixMilli()
 		}
 		groups = append(groups, saved)
 	}
@@ -414,7 +458,15 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.hub.Broadcast(ws.Event{Type: "config_updated"})
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "group": saved})
+	response := map[string]any{"success": true, "group": saved}
+	if newlyCompleted {
+		backfills, downloads, err := a.stopChatDownloads(r.Context(), id)
+		response["stoppedBackfills"], response["cancelledDownloads"] = backfills, downloads
+		if err != nil {
+			response["warning"] = "Some downloads could not be stopped: " + err.Error()
+		}
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func newGroupFilters() map[string]any {

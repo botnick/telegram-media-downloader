@@ -24,7 +24,7 @@ import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { confirmSheet, openSheet } from './sheet.js';
 import { navigate } from './router.js';
 import { ws } from './ws.js';
-import { saveChatConfig, findConfigGroup, findDialog } from './add-sheet.js';
+import { saveChatConfig, saveChatConfigResult, findConfigGroup, findDialog } from './add-sheet.js';
 import {
     dashboardPrefsLoaded,
     getFolders,
@@ -216,6 +216,23 @@ function monitoringNow() {
     return !!g && g.enabled !== false;
 }
 
+// "Backup completed" (#156): nothing more is downloaded from the chat.
+function completedNow() {
+    return cur.group?.completed === true;
+}
+
+function completedSub() {
+    return completedNow()
+        ? i18nT('chat.completed.sub_on', 'On — nothing more is downloaded from this chat. Files and history are kept.')
+        : i18nT('chat.completed.sub_off', 'Turn on when this chat is fully backed up, to stop every further download.');
+}
+
+function backfillBlockedTitle() {
+    if (blockedNow()) return i18nT('access.backfill_off', "This chat can't be reached");
+    if (completedNow()) return i18nT('chat.completed.backfill_off', 'Backup completed — turn that off to download again');
+    return '';
+}
+
 // ---- Access state (js/chat-access.js) -------------------------------------
 
 function accessNow() {
@@ -314,13 +331,16 @@ function paintAccess() {
     const blocked = blockedNow();
     const bf = document.getElementById('group-backfill-btn');
     if (bf) {
+        // A completed chat keeps the button: it offers to turn that off.
         bf.disabled = blocked;
-        bf.title = blocked ? i18nT('access.backfill_off', "This chat can't be reached") : '';
+        bf.title = backfillBlockedTitle();
     }
+    const done = document.getElementById('group-completed-toggle');
+    if (done) setSwitch('group-completed-toggle', completedNow(), completedSub());
     const sw = document.getElementById('group-enable-toggle');
     if (sw) {
         const legacyOff = cur.group?.suspended === true;
-        sw.disabled = (legacyOff || blocked || findDialog(cur.id)?.dmDisabled) && !monitoringNow();
+        sw.disabled = ((legacyOff || blocked || findDialog(cur.id)?.dmDisabled) && !monitoringNow()) || completedNow();
         if (sw.disabled) sw.setAttribute('aria-disabled', 'true');
         else sw.removeAttribute('aria-disabled');
     }
@@ -880,6 +900,7 @@ function collectForwardRoutes() {
 
 function monitorSub() {
     if (cur.group?.suspended) return i18nT('groups.status.suspended', 'Suspended');
+    if (completedNow()) return i18nT('chat.completed.monitor_off', 'Off — this chat is marked Backup completed');
     if (!cur.group) return i18nT('chat.monitor.sub_new', 'Not monitored yet');
     if (monitoringNow() && blockedNow()) {
         return i18nT('access.monitor_paused', "Paused — this chat can't be reached");
@@ -982,14 +1003,25 @@ function render() {
                 label: i18nT('chat.monitor.label', 'Monitoring'),
                 sub: monitorSub(),
                 on: monitoringNow(),
-                disabled: (suspended || blocked || findDialog(cur.id)?.dmDisabled) && !monitoringNow(),
+                disabled: ((suspended || blocked || findDialog(cur.id)?.dmDisabled) && !monitoringNow()) || completedNow(),
                 extraClass: 'cd-switch-row--hero',
             })}
+            ${
+                g
+                    ? switchRow({
+                          id: 'group-completed-toggle',
+                          label: i18nT('chat.completed.label', 'Backup completed'),
+                          sub: completedSub(),
+                          on: completedNow(),
+                          extraClass: 'cd-switch-row--hero',
+                      })
+                    : ''
+            }
             <div class="cd-actions">
                 <button type="button" class="tg-btn-secondary cd-action" data-cd-gallery>
                     <i class="ri-gallery-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('chat.open_gallery', 'Open gallery'))}</span>
                 </button>
-                <button type="button" id="group-backfill-btn" class="tg-btn cd-action" ${blocked ? `disabled title="${escapeHtml(i18nT('access.backfill_off', "This chat can't be reached"))}"` : ''}>
+                <button type="button" id="group-backfill-btn" class="tg-btn cd-action" ${blocked ? 'disabled' : ''} title="${escapeHtml(backfillBlockedTitle())}">
                     <i class="ri-history-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('chat.backfill', 'Backfill…'))}</span>
                 </button>
                 ${(d?.type || g?.type) === 'channel' ? commentsButtonHtml() : ''}
@@ -1512,6 +1544,14 @@ async function flush() {
         }
     } catch (e) {
         if (cur === target) {
+            // Monitoring can't go on while the chat is completed: don't keep
+            // resending it.
+            if (e?.data?.code === 'CHAT_COMPLETED') {
+                delete body.enabled;
+                // Marked completed elsewhere (another tab): show it.
+                if (target.group) target.group.completed = true;
+                paintAccess();
+            }
             pending = mergePatch(body, pending);
             if (typeof body.autoForward?.enabled === 'boolean') {
                 const savedEnabled = target.group?.autoForward?.enabled === true;
@@ -1626,9 +1666,86 @@ function openGallery() {
     window.openGroup?.(cur.id, cur.name);
 }
 
+/**
+ * Mark the chat Backup completed, or turn that off (#156). Marking asks
+ * first; turning off asks only when `ask` is set (before a backfill).
+ * Resolves true when the change was saved.
+ */
+async function setCompleted(on, { ask = on } = {}) {
+    if (!cur?.group) return false;
+    const target = cur;
+    if (ask) {
+        const accepted = await confirmSheet(
+            on
+                ? {
+                      title: i18nT('chat.completed.confirm_title', 'Mark backup completed?'),
+                      message: i18nT(
+                          'chat.completed.confirm_body',
+                          'Nothing more is downloaded from this chat: monitoring turns off, running backfills stop and waiting downloads are cancelled. New backfills and links are refused until you turn this off. Your files, history and Telegram membership stay as they are.',
+                      ),
+                      confirmLabel: i18nT('chat.completed.confirm_ok', 'Mark completed'),
+                  }
+                : {
+                      title: i18nT('chat.completed.reopen_title', 'Download from this chat again?'),
+                      message: i18nT(
+                          'chat.completed.reopen_body',
+                          'This chat is marked Backup completed. Turn that off to start a backfill? Files you moved away may be downloaded again.',
+                      ),
+                      confirmLabel: i18nT('chat.completed.reopen_ok', 'Turn off and continue'),
+                  },
+        );
+        if (!accepted) {
+            setSwitch('group-completed-toggle', completedNow(), completedSub());
+            return false;
+        }
+    }
+    // Send edits still waiting first. A queued "monitoring on" would be
+    // refused once the chat is completed, so it is dropped.
+    if (on && pending) delete pending.enabled;
+    for (let i = 0; i < 2 && (pending || inflight); i++) {
+        await flush();
+        if (inflight) await inflight.catch(() => {});
+    }
+    if (cur !== target) return false;
+    setSaveStatus('saving');
+    try {
+        const { group, response } = await saveChatConfigResult(target.id, { completed: on });
+        if (cur !== target) return true;
+        target.group = group || target.group;
+        paintAccess();
+        setSaveStatus('saved');
+        if (on) {
+            const backfills = Number(response?.stoppedBackfills) || 0;
+            const downloads = Number(response?.cancelledDownloads) || 0;
+            showToast(
+                backfills || downloads
+                    ? i18nTf(
+                          'chat.completed.done_stopped',
+                          { backfills, downloads },
+                          `Marked completed. Stopped ${backfills} backfill(s) and cancelled ${downloads} waiting download(s).`,
+                      )
+                    : i18nT('chat.completed.done', 'Marked completed. Nothing more is downloaded from this chat.'),
+                'success',
+            );
+            if (response?.warning) showToast(response.warning, 'error');
+        } else {
+            showToast(i18nT('chat.completed.reopened', 'Downloads are allowed again. Turn monitoring on to get new posts.'), 'success');
+        }
+        return true;
+    } catch (e) {
+        if (cur === target) {
+            setSwitch('group-completed-toggle', completedNow(), completedSub());
+            const msg = e?.data?.error || e?.message;
+            setSaveStatus('error', i18nTf('chat.save.failed_msg', { msg }, `Couldn't save: ${msg}`));
+        }
+        return false;
+    }
+}
+
 async function openBackfill() {
     const id = cur.id;
     if (blockedNow() || findDialog(id)?.dmDisabled || cur.group?.suspended) return;
+    if (completedNow() && !(await setCompleted(false, { ask: true }))) return;
     // Not configured yet: add it first with this page's filters, so the
     // backfill uses them (POST /api/history would register the chat with
     // the server's own defaults).
@@ -1943,8 +2060,10 @@ function onClick(e) {
     const sw = t.closest('.cd-switch-row[role="switch"]');
     if (sw && !sw.disabled) {
         const on = sw.getAttribute('aria-checked') !== 'true';
-        if (sw.id === 'group-enable-toggle') {
-            if (on && (cur.group?.suspended || blockedNow() || findDialog(cur.id)?.dmDisabled)) return;
+        if (sw.id === 'group-completed-toggle') {
+            void setCompleted(on);
+        } else if (sw.id === 'group-enable-toggle') {
+            if (on && (cur.group?.suspended || blockedNow() || findDialog(cur.id)?.dmDisabled || completedNow())) return;
             setSwitch(sw.id, on);
             queueSave({ enabled: on });
             // Sub-line follows the state it will be saved as.

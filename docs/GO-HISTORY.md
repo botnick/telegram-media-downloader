@@ -81,7 +81,13 @@ from its saved cursor after 1, 2, 4, 8, then 15 minutes, up to
 `advanced.history.autoRetries` failures in a row without progress (default
 5, 0 turns it off). While it waits, the job stays running and carries
 `retry: {attempt, max, at, error}`, also sent in `history_progress`. A
-removed, suspended or re-pinned chat is not retried.
+removed, suspended, re-pinned or Backup completed chat is not retried.
+
+A chat marked **Backup completed** (`groups[].completed`, #156) refuses
+`POST /api/history` with `409 CHAT_COMPLETED`; marking it cancels the
+chat's running backfills and its waiting downloads. The monitor filter and
+the download step both skip its messages, whatever their origin (live,
+history, link, stories, retry).
 
 Finished history projects to the existing `history_jobs` KV value. Native
 completion and this projection commit together; retention bounds persisted

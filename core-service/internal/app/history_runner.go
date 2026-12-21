@@ -94,7 +94,7 @@ func (a *App) runHistoryRetrying(ctx context.Context, id string, run func(contex
 // historyRetryable: errors that a later run can get past. A removed,
 // suspended or re-pinned chat needs the user.
 func historyRetryable(err error) bool {
-	for _, permanent := range []string{errHistoryStartChat.Error(), "history group was removed", "history group is suspended", "history group is pinned to another account", "history account changed", "history job missing", "history job no longer exists"} {
+	for _, permanent := range []string{errHistoryStartChat.Error(), "history group was removed", "history group is suspended", errChatCompleted.Error(), "history group is pinned to another account", "history account changed", "history job missing", "history job no longer exists"} {
 		if err.Error() == permanent {
 			return false
 		}
@@ -407,6 +407,9 @@ func (a *App) initializeHistory(ctx context.Context, id, accountID string, dialo
 		}
 	}
 	added := false
+	if group == nil && (chatCompleted(configuredGroupByID(cfg, dialog.ID)) || chatCompleted(configuredGroupByID(cfg, j.GroupID))) {
+		return errChatCompleted
+	}
 	if group == nil {
 		group = manualGroup(dialog)
 		applyNewChatDefaults(cfg, group)
@@ -420,6 +423,9 @@ func (a *App) initializeHistory(ctx context.Context, id, accountID string, dialo
 	}
 	if group["suspended"] == true {
 		return errors.New("history group is suspended")
+	}
+	if chatCompleted(group) {
+		return errChatCompleted
 	}
 	j.Group = toString(group["name"])
 	j.query = dialog.ID

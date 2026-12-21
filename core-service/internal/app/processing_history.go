@@ -393,10 +393,19 @@ func (a *App) handleProcessingHistoryRetry(w http.ResponseWriter, r *http.Reques
 			a.startHistoryDrain(true)
 		}
 	}()
+	cfg, err := a.config.Load(ctx)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	for _, item := range items {
 		key := item.groupID + "_" + strconv.FormatInt(item.messageID, 10)
 		result := map[string]any{"groupId": item.groupID, "messageId": item.messageID, "ok": false}
 		results = append(results, result)
+		if chatCompleted(configuredGroupByID(cfg, item.groupID)) {
+			result["error"], result["code"] = errChatCompleted.Error(), chatCompletedCode
+			continue
+		}
 		retried, err := a.monitor.RetryJob(ctx, key)
 		if errors.Is(err, engine.ErrEngineNotRunning) {
 			if retried, err = engine.RetryFailed(ctx, a.db.Writer, item.groupID, item.messageID); retried {

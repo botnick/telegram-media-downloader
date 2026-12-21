@@ -97,6 +97,9 @@ func (a *App) handleDownloadURL(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			result["error"] = err.Error()
+			if errors.Is(err, errChatCompleted) {
+				result["code"] = chatCompletedCode
+			}
 		}
 	}
 	writeJSON(w, 200, map[string]any{"success": true, "results": results})
@@ -210,6 +213,9 @@ func (a *App) acceptMessageURL(r *http.Request, link telegram.MessageLink, resul
 		return err
 	}
 	group = urlGroup(cfg, dialog.ID)
+	if chatCompleted(group) {
+		return errChatCompleted
+	}
 	if group != nil {
 		if err = a.urlAccess(r, toString(group["id"]), result); err != nil {
 			return err
@@ -307,6 +313,9 @@ func (a *App) queueExplicitMessages(ctx context.Context, session *engine.Message
 		group = manualGroup(dialog)
 		groups, _ := cfg["groups"].([]any)
 		cfg["groups"] = append(groups, group)
+	}
+	if chatCompleted(group) {
+		return "", 0, errChatCompleted
 	}
 	targets := make([]engine.Target, len(messages))
 	for n, fresh := range messages {

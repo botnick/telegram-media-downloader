@@ -57,18 +57,26 @@ export function findDialog(id) {
  * `config_updated` reload lands. Resolves to the saved config entry.
  */
 export async function saveChatConfig(id, body) {
+    return (await saveChatConfigResult(id, body)).group;
+}
+
+/**
+ * saveChatConfig, also returning the server's reply (e.g. what marking a
+ * chat Backup completed stopped).
+ */
+export async function saveChatConfigResult(id, body) {
     if (body.enabled === true && (isBlockedAccess(accessFor(id)) || findDialog(id)?.dmDisabled)) {
         throw new Error(i18nT('access.backfill_off', "This chat can't be reached"));
     }
     const r = await api.put(`/api/groups/${encodeURIComponent(id)}`, body);
     const group = r?.group || null;
-    if (!group) return null;
+    if (!group) return { group: null, response: r };
     const key = String(id);
     const list = state.groups || (state.groups = []);
     const i = list.findIndex((g) => String(g.id) === key && !g.peerId);
     const merged =
         i >= 0
-            ? { ...list[i], ...group, id: list[i].id }
+            ? { ...list[i], completed: undefined, completedAt: undefined, ...group, id: list[i].id }
             : {
                   ...group,
                   id: key,
@@ -84,8 +92,9 @@ export async function saveChatConfig(id, body) {
         d.inConfig = true;
         d.enabled = group.enabled === true;
         d.suspended = group.suspended === true;
+        d.completed = group.completed === true;
     }
-    return merged;
+    return { group: merged, response: r };
 }
 
 /** Monitor on/off. A chat that isn't configured yet is added with the new-chat defaults. */
@@ -120,7 +129,8 @@ function rowState(chat) {
     const enabled = cfg ? cfg.enabled !== false : !!chat.enabled;
     // Live dialog evidence takes precedence over saved access metadata.
     const access = accessFor(chat.id, chat);
-    return { inConfig, suspended, enabled, blocked: chat.dmDisabled === true, access };
+    const completed = cfg ? cfg.completed === true : chat.completed === true;
+    return { inConfig, suspended, enabled, blocked: chat.dmDisabled === true, access, completed };
 }
 
 /**
@@ -134,7 +144,7 @@ function rowState(chat) {
 export function renderChatResultRow(chat, opts = {}) {
     const id = String(chat.id);
     const name = getGroupName(id, { fallback: chat.name || chat.title });
-    const { suspended, enabled, blocked, access } = rowState(chat);
+    const { suspended, enabled, blocked, access, completed } = rowState(chat);
     const unreachable = isBlockedAccess(access);
     const sub = [];
     const tl = typeLabel(chat.type);
@@ -155,6 +165,8 @@ export function renderChatResultRow(chat, opts = {}) {
         flag = accessBadgeHtml(access);
     } else if (suspended) {
         flag = `<span class="status-pill status-pill-suspended">${escapeHtml(i18nT('groups.status.suspended', 'Suspended'))}</span>`;
+    } else if (completed) {
+        flag = `<span class="status-pill status-pill-completed">${escapeHtml(i18nT('chat.completed.pill', 'Completed'))}</span>`;
     } else if (blocked) {
         flag = `<span class="cr-flag">${escapeHtml(i18nT('add.row.dm_off', 'Direct messages are off in Settings'))}</span>`;
     } else if (chat.joined === false) {
@@ -168,7 +180,8 @@ export function renderChatResultRow(chat, opts = {}) {
               )
               .join('')}</span>`
         : '';
-    const disabled = (suspended || blocked || unreachable) && !enabled;
+    // Backup completed (#156): monitoring stays off until that is turned off.
+    const disabled = ((suspended || blocked || unreachable) && !enabled) || completed;
     // A chat no account can read has nothing to backfill or monitor: no
     // Backfill button, and a Monitor switch only while it is still on, so
     // it can be stopped.

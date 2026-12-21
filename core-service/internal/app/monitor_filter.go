@@ -54,7 +54,7 @@ func (a *App) monitorFilterConfig(ctx context.Context, cfg map[string]any, accou
 			}
 		}
 	}
-	if group == nil || (group["enabled"] != true && engine.Origin(ctx) != "history" && engine.Origin(ctx) != "url" && engine.Origin(ctx) != "stories") || group["suspended"] == true {
+	if group == nil || (group["enabled"] != true && engine.Origin(ctx) != "history" && engine.Origin(ctx) != "url" && engine.Origin(ctx) != "stories") || group["suspended"] == true || chatCompleted(group) {
 		return engine.Target{}, false, nil
 	}
 	if pin := toString(group["monitorAccount"]); pin != "" && pin != accountID {

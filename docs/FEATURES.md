@@ -134,6 +134,12 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   it when needed). Live monitoring and backfills then download the files
   posted in comments under every post, skipping the channel's own posts
   that Telegram copies into the group.
+- **Backup completed** (per chat): once a chat is fully backed up, mark it
+  in its settings and nothing more is downloaded from it: monitoring turns
+  off, running backfills stop, waiting downloads are cancelled, and new
+  backfills, pasted links and retries are refused until you turn it off.
+  Files, history and your Telegram membership stay. Completed chats move
+  to a collapsed *Backup completed* section at the bottom of the sidebar.
 - **Import an existing collection**: match a folder of files downloaded
   earlier (by any app) to the chat's messages by message ID, name and size,
   review the uncertain ones, then copy, move, keep in place or register at

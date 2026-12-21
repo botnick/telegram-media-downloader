@@ -292,10 +292,12 @@ async function apply() {
 
 async function startBackfill() {
     try {
-        await api.post('/api/history', { groupId: cur.groupId, mode: 'rescan' });
+        const { startHistory } = await import('./backfill.js');
+        await startHistory({ groupId: cur.groupId, mode: 'rescan' });
         showToast(i18nT('import.backfill_started', 'Backfill started: files already imported are skipped.'), 'success');
         navigate('#/backfill');
     } catch (e) {
+        if (e?.userCancelled) return;
         showToast(e?.data?.error || e?.message || i18nT('import.backfill_failed', 'Could not start the backfill'), 'error');
     }
 }

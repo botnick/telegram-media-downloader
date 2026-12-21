@@ -534,6 +534,31 @@ func (c *Controller) ResumeJob(ctx context.Context, key string) (bool, error) {
 	return ok, err
 }
 
+// CancelGroup cancels one chat's waiting and running downloads. It works
+// while the engine is stopped too, since the queue is stored.
+func (c *Controller) CancelGroup(ctx context.Context, groupID, reason string) (int, error) {
+	removed, running, err := c.work.CancelGroup(ctx, groupID, reason)
+	if err != nil {
+		return removed, err
+	}
+	// A run that is starting or runs jobs only still has transfers going:
+	// stop them whatever the engine state says.
+	c.mu.Lock()
+	run := c.run
+	c.mu.Unlock()
+	if run != nil {
+		run.mu.Lock()
+		for _, id := range running {
+			if cancel := run.active[id]; cancel != nil {
+				cancel()
+			}
+		}
+		run.mu.Unlock()
+		c.wake(run)
+	}
+	return removed, nil
+}
+
 func (c *Controller) CancelJob(ctx context.Context, key string) (bool, error) {
 	run, err := c.queueRun()
 	if err != nil {
@@ -572,12 +597,12 @@ func (c *Controller) RetryJob(ctx context.Context, key string) (bool, error) {
 	return ok, err
 }
 
-func (c *Controller) RetryAll(ctx context.Context) (int, error) {
+func (c *Controller) RetryAll(ctx context.Context, skipGroups ...string) (int, error) {
 	run, err := c.queueRun()
 	if err != nil {
 		return 0, err
 	}
-	count, err := c.work.RetryAll(ctx)
+	count, err := c.work.RetryAll(ctx, skipGroups...)
 	if err == nil {
 		c.wake(run)
 	}

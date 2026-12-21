@@ -682,6 +682,10 @@ html.theme-light .chat-row .status-pill-suspended {
     background: rgba(200, 35, 35, 0.14);
     color: #b71c1c;
 }
+html.theme-light .chat-row .status-pill-completed {
+    background: rgba(46, 125, 50, 0.12);
+    color: #2e7d32;
+}
 
 /* Loading skeletons — pure dark hex shimmer left a navy stripe on
    white pages. Lighten for the light theme. */
@@ -3290,6 +3294,11 @@ textarea:focus {
 .chat-row .status-pill-suspended {
     background: rgba(229, 57, 53, 0.18);
     color: #ef5350;
+}
+/* Backup completed (#156): finished, not a problem. */
+.chat-row .status-pill-completed {
+    background: rgba(76, 175, 80, 0.16);
+    color: #66bb6a;
 }
 
 /* Account chips — shown under the title in Manage Groups when 2+
@@ -8103,6 +8112,13 @@ body:not(.in-chat) [data-chat-only] {
 }
 html.theme-light .cr-row .status-pill-suspended {
     color: #b91c1c;
+}
+.cr-row .status-pill-completed {
+    background: rgba(76, 175, 80, 0.16);
+    color: #66bb6a;
+}
+html.theme-light .cr-row .status-pill-completed {
+    color: #2e7d32;
 }
 .cr-chips {
     display: flex;

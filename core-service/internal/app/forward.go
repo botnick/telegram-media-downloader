@@ -1763,6 +1763,14 @@ func hasUncertainDestination(destinations []forwardDestination) bool {
 }
 
 func (a *App) downloadForForward(ctx context.Context, job *forwardJob) error {
+	// A chat marked Backup completed is never downloaded from again (#156),
+	// also not to forward a file that was moved away.
+	if cfg, err := a.config.Load(ctx); err != nil {
+		return err
+	} else if chatCompleted(configuredGroupByID(cfg, job.groupID)) {
+		job.noAutoRetry = true
+		return errChatCompleted
+	}
 	if job.messageID <= 0 || a.monitor == nil || job.accountID == "" {
 		return errors.New("fallback download unavailable: source message ID, forward account, or live Telegram session is missing")
 	}

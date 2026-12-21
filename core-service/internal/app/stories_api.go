@@ -260,6 +260,10 @@ func (a *App) handleStories(w http.ResponseWriter, r *http.Request, kind string)
 			}
 		}
 		_, queued, e := a.queueExplicitMessages(ctx, s, d, messages, epoch)
+		if errors.Is(e, errChatCompleted) {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": e.Error(), "code": chatCompletedCode})
+			return
+		}
 		if e != nil {
 			writeJSONError(w, 500, e.Error())
 			return

@@ -338,6 +338,34 @@ func (s *WorkStore) CancelAllQueued(ctx context.Context) (int, error) {
 	return int(n), err
 }
 
+// CancelGroup marks every waiting or running download of one chat skipped.
+// It returns the ids of the rows that were running, so the caller can stop
+// their transfers.
+func (s *WorkStore) CancelGroup(ctx context.Context, groupID, reason string) (int, []int64, error) {
+	var running []int64
+	rows, err := s.writer.QueryContext(ctx, `SELECT id FROM tgdl_work WHERE group_id=? AND status='processing'`, groupID)
+	if err != nil {
+		return 0, nil, err
+	}
+	for rows.Next() {
+		var id int64
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, nil, err
+		}
+		running = append(running, id)
+	}
+	if err = rows.Close(); err != nil {
+		return 0, nil, err
+	}
+	result, err := s.writer.ExecContext(ctx, `UPDATE tgdl_work SET status='skipped',paused=0,claim_generation=NULL,body=X'',error=?,updated_at=? WHERE group_id=? AND status IN ('pending','processing')`, reason, time.Now().UnixMilli(), groupID)
+	if err != nil {
+		return 0, nil, err
+	}
+	n, err := result.RowsAffected()
+	return int(n), running, err
+}
+
 func (s *WorkStore) CancelJob(ctx context.Context, key string) (bool, error) {
 	result, err := s.writer.ExecContext(ctx, `UPDATE tgdl_work SET status='skipped',paused=0,claim_generation=NULL,body=X'',error='cancelled by queue action',updated_at=? WHERE group_id||'_'||message_id=? AND status IN ('pending','processing')`, time.Now().UnixMilli(), key)
 	if err != nil {
@@ -356,8 +384,17 @@ func (s *WorkStore) RetryJob(ctx context.Context, key string) (bool, error) {
 	return n > 0, err
 }
 
-func (s *WorkStore) RetryAll(ctx context.Context) (int, error) {
-	result, err := s.writer.ExecContext(ctx, `UPDATE tgdl_work SET status='pending',paused=0,claim_generation=NULL,attempts=0,retry_at=0,error=NULL,updated_at=? WHERE status='failed' AND length(body)>0`, time.Now().UnixMilli())
+// RetryAll requeues every failed row, except those of the skipped chats.
+func (s *WorkStore) RetryAll(ctx context.Context, skipGroups ...string) (int, error) {
+	query := `UPDATE tgdl_work SET status='pending',paused=0,claim_generation=NULL,attempts=0,retry_at=0,error=NULL,updated_at=? WHERE status='failed' AND length(body)>0`
+	args := []any{time.Now().UnixMilli()}
+	if len(skipGroups) > 0 {
+		query += ` AND group_id NOT IN (?` + strings.Repeat(`,?`, len(skipGroups)-1) + `)`
+		for _, id := range skipGroups {
+			args = append(args, id)
+		}
+	}
+	result, err := s.writer.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}

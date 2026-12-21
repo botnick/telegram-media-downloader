@@ -537,7 +537,7 @@ export function openBackfillSheet(groupId, opts = {}) {
             if (span) span.textContent = i18nT('backfill.start.button_running', 'Starting…');
         }
         try {
-            const r = await api.post('/api/history', body);
+            const r = await startHistory(body);
             jobId = r?.jobId || null;
             job = {
                 processed: 0,
@@ -581,6 +581,10 @@ export function openBackfillSheet(groupId, opts = {}) {
             }
             if (e?.status === 409 && e?.data?.code === 'CHAT_UNREACHABLE') {
                 renderRefusal(e.data.access || accessFor(gid));
+                return;
+            }
+            if (e?.userCancelled) {
+                renderForm();
                 return;
             }
             renderForm(e?.data?.error || e?.message || i18nT('common.error', 'Error'));
@@ -1226,7 +1230,7 @@ async function startBackfill() {
         if (span) span.textContent = i18nT('backfill.start.button_running', 'Starting…');
     }
     try {
-        const r = await api.post('/api/history', { groupId: selectedGroupId, ...built.body });
+        const r = await startHistory({ groupId: selectedGroupId, ...built.body });
         showToast(i18nT('toast.backfill_started', 'Backfill started'), 'success');
         // Optimistically seed the active row so the user sees instant
         // feedback even if the first WS event takes a beat.
@@ -1254,6 +1258,8 @@ async function startBackfill() {
                 i18nT('backfill.already_running', 'A backfill is already running for this group'),
                 'warning',
             );
+        } else if (e?.userCancelled) {
+            // Left as it was: the chat stays Backup completed.
         } else if (e?.status === 409 && e?.data?.code === 'CHAT_UNREACHABLE') {
             const a = e.data.access || accessFor(selectedGroupId);
             showToast(
@@ -1527,4 +1533,33 @@ function formatLimit(n) {
     if (n === null || n === undefined) return '∞';
     if (n >= 1000) return `${(n / 1000).toFixed(n % 1000 === 0 ? 0 : 1)}k`;
     return String(n);
+}
+
+/**
+ * POST /api/history. A chat marked Backup completed (#156) is refused with
+ * 409 CHAT_COMPLETED: offer to turn that off, then start once more. Declining
+ * throws an error with `userCancelled` set.
+ */
+export async function startHistory(body) {
+    try {
+        return await api.post('/api/history', body);
+    } catch (e) {
+        if (e?.status !== 409 || e?.data?.code !== 'CHAT_COMPLETED') throw e;
+        const accepted = await confirmSheet({
+            title: i18nT('chat.completed.reopen_title', 'Download from this chat again?'),
+            message: i18nT(
+                'chat.completed.reopen_body',
+                'This chat is marked Backup completed. Turn that off to start a backfill? Files you moved away may be downloaded again.',
+            ),
+            confirmLabel: i18nT('chat.completed.reopen_ok', 'Turn off and continue'),
+        });
+        if (!accepted) {
+            const cancelled = new Error('cancelled');
+            cancelled.userCancelled = true;
+            throw cancelled;
+        }
+        const { saveChatConfig } = await import('./add-sheet.js');
+        await saveChatConfig(String(body.groupId), { completed: false });
+        return api.post('/api/history', body);
+    }
 }
