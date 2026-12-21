@@ -78,7 +78,8 @@ Open `http://localhost:3000` and:
 4. **Chats**: turn on the monitor, start a backfill, or paste a `t.me/` link.
 
 The image is multi-arch (amd64, arm64). Synology users can start from
-[`docker-compose.synology.yml`](docker-compose.synology.yml).
+[`docker-compose.synology.yml`](docker-compose.synology.yml). Unraid users can install it from **Apps** (Community
+Applications): search for *telegram-media-downloader*.
 
 ### Native binary (no Docker)
 
