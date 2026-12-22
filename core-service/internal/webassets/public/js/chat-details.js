@@ -538,7 +538,7 @@ function forwardRouteHtml(route = {}, index = 0, groups) {
     const destinationID = `fwd-destination-group-${suffix}`;
     const destinationTopicID = `fwd-destination-topic-${suffix}`;
     const destinationGroupId = route.destinationGroupId ?? 'storage';
-    const captions = Object.fromEntries(['captionMode', 'captionModeOverride', 'caption', 'regexPattern', 'regexReplacement']
+    const captions = Object.fromEntries(['captionMode', 'captionModeOverride', 'caption', 'regexPattern', 'regexReplacement', 'regexLiteral']
         .filter((key) => key in route).map((key) => [key, route[key]]));
     return `<fieldset class="cd-forward-route" data-forward-route data-caption-settings="${escapeHtml(JSON.stringify(captions))}">
         <div class="cd-route-head"><span class="cd-route-number">${escapeHtml(routeLabel)}</span>
@@ -611,6 +611,9 @@ function globalCaptionFields(settings = {}) {
             <div class="cd-route-field">
                 <label class="cd-label" for="fwd-caption-regex">${escapeHtml(i18nT('group.fwd.regex_pattern', 'Find pattern (regular expression)'))}</label>
                 <input id="fwd-caption-regex" class="tg-input cd-input" type="text" data-global-caption-regex value="${escapeHtml(settings.regexPattern || '')}">
+            </div>
+            <div class="cd-route-field">
+                <label class="cd-topic-option"><input id="fwd-caption-literal" type="checkbox" class="cd-checkbox-input" data-global-caption-literal ${settings.regexLiteral ? 'checked' : ''}><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name">${escapeHtml(i18nT('group.fwd.regex_literal', 'Plain text: replace exactly what I typed (not a regular expression)'))}</span></label>
             </div>
             <div class="cd-route-field">
                 <label class="cd-label" for="fwd-caption-replacement">${escapeHtml(i18nT('group.fwd.regex_replacement', 'Replace with'))}</label>
@@ -1638,6 +1641,7 @@ function globalCaptionPatch() {
             caption: document.getElementById('fwd-caption-override')?.value || '',
             regexPattern: document.getElementById('fwd-caption-regex')?.value || '',
             regexReplacement: document.getElementById('fwd-caption-replacement')?.value || '',
+            regexLiteral: !!document.getElementById('fwd-caption-literal')?.checked,
         },
     };
 }

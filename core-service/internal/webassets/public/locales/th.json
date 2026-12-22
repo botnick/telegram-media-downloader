@@ -2536,6 +2536,7 @@
     "group.fwd.override_text": "ข้อความคำบรรยายกำหนดเอง",
     "group.fwd.regex_pattern": "รูปแบบค้นหา (regular expression)",
     "group.fwd.regex_replacement": "แทนที่ด้วย",
+    "group.fwd.regex_literal": "ข้อความธรรมดา: แทนที่ตามที่พิมพ์ทุกตัวอักษร (ไม่ใช่ regular expression)",
     "group.fwd.source_topic": "หัวข้อต้นทาง · {name}",
     "group.fwd.destination_group": "กลุ่มปลายทาง",
     "group.fwd.destination_topic": "หัวข้อปลายทาง",

@@ -572,6 +572,7 @@
     "group.fwd.override_text": "Teks caption kustom",
     "group.fwd.regex_pattern": "Pola pencarian (regular expression)",
     "group.fwd.regex_replacement": "Ganti dengan",
+    "group.fwd.regex_literal": "Teks biasa: ganti persis seperti yang saya ketik (bukan ekspresi reguler)",
     "group.fwd.source_topic": "Topik sumber · {name}",
     "group.fwd.destination_group": "Grup tujuan",
     "group.fwd.destination_topic": "Topik tujuan",

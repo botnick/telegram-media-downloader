@@ -572,6 +572,7 @@
     "group.fwd.override_text": "Custom caption text",
     "group.fwd.regex_pattern": "Find pattern (regular expression)",
     "group.fwd.regex_replacement": "Replace with",
+    "group.fwd.regex_literal": "Plain text: replace exactly what I typed (not a regular expression)",
     "group.fwd.source_topic": "Source topic · {name}",
     "group.fwd.destination_group": "Destination group",
     "group.fwd.destination_topic": "Destination topic",
