@@ -15,6 +15,7 @@ const escapeHtml = (s) => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;
 const state = { allDialogs: [{id:'-10042',name:'Archive'}], config: {groups:[]} };
 const getGroupName = (id, options) => options?.fallback || id;
 const api = {get: async () => { throw Error('offline'); }};
+const i18nReady = new Promise(() => {});
 '''
 harness = '''
 window.routesHarness = {
