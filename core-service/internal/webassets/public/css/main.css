@@ -7381,6 +7381,26 @@ body:not(.in-chat) [data-chat-only] {
 .cd-caption-regex > .cd-route-field {
     align-self: start;
 }
+.cd-route-own-caption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--tg-hover);
+}
+.cd-route-own-caption .cd-help {
+    flex: 1 1 240px;
+    margin: 0;
+}
+.cd-caption-literal {
+    justify-self: start;
+}
+.cd-caption-literal .cd-topic-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .cd-topic-toolbar {
     display: flex;
     align-items: center;

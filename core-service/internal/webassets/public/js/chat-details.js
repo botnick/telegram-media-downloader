@@ -20,7 +20,7 @@
 import { api } from './api.js';
 import { state, getGroupName } from './store.js';
 import { createAvatar, escapeHtml, formatBytes, formatRelativeTime, showToast } from './utils.js';
-import { t as i18nT, tf as i18nTf } from './i18n.js';
+import { t as i18nT, tf as i18nTf, ready as i18nReady } from './i18n.js';
 import { confirmSheet, openSheet } from './sheet.js';
 import { navigate } from './router.js';
 import { ws } from './ws.js';
@@ -531,6 +531,28 @@ function forwardGroupOptions(selected, groups = forwardGroupDestinations()) {
         .join('')}`;
 }
 
+// Mirrors routeFollowsChatCaption in forward.go: whether a saved route uses
+// the chat's caption settings. Versions before 3.24.0 saved dashboard routes
+// with a fixed mode; the server repairs the ones it can tell apart, and the
+// rest are shown with a note and a button to follow the chat again.
+function routeOwnCaptionMode(route = {}) {
+    const mode = String(route.captionMode || '');
+    if (!mode || mode === 'inherit' || route.captionModeOverride === false) return '';
+    if (['caption', 'regexPattern', 'regexReplacement'].some((key) => String(route[key] ?? '') !== '')) return mode;
+    if (mode === 'custom' || mode === String(fwdSettingsNow().captionMode || '')) return '';
+    return mode;
+}
+
+function routeOwnCaptionHtml(mode) {
+    if (!mode) return '';
+    const key = { none: 'group.fwd.caption_none', source: 'group.fwd.caption_source', source_info: 'group.fwd.caption_source_info', custom: 'group.fwd.caption_custom' }[mode];
+    const label = key ? i18nT(key, mode) : mode;
+    return `<div class="cd-route-full cd-route-own-caption" data-route-own-caption role="note">
+            <p class="cd-help">${escapeHtml(i18nTf('group.fwd.route_own_caption', { mode: label }, `This route keeps its own caption (${label}) and does not use the caption settings above.`))}</p>
+            <button type="button" class="tg-btn-secondary" data-route-caption-inherit>${escapeHtml(i18nT('group.fwd.route_use_chat_caption', 'Use the chat caption'))}</button>
+        </div>`;
+}
+
 function forwardRouteHtml(route = {}, index = 0, groups) {
     const routeLabel = i18nTf('group.fwd.route_number', { number: index + 1 }, `Route ${index + 1}`);
     const suffix = ++forwardRouteSequence;
@@ -559,6 +581,7 @@ function forwardRouteHtml(route = {}, index = 0, groups) {
         <p class="cd-help cd-route-full" data-route-topics-status role="status"></p><p class="cd-help cd-route-full hidden" data-route-wildcard-note>${escapeHtml(i18nT('group.fwd.all_topics_route_note', 'This route includes all source topics.'))}</p>
         <div class="cd-route-full hidden" data-route-mirror-wrap><label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-route-mirror ${route.mirrorTopics ? 'checked' : ''}><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name">${escapeHtml(i18nT('group.fwd.mirror_topics', 'Copy topics'))}</span></label>
         <p class="cd-help">${escapeHtml(i18nT('group.fwd.mirror_topics_help', 'Each source topic goes to the destination topic with the same name. Missing topics are created on the first message, and each pair is remembered.'))}</p></div>
+        ${routeOwnCaptionHtml(routeOwnCaptionMode(route))}
     </fieldset>`;
 }
 
@@ -613,11 +636,11 @@ function globalCaptionFields(settings = {}) {
                 <input id="fwd-caption-regex" class="tg-input cd-input" type="text" data-global-caption-regex value="${escapeHtml(settings.regexPattern || '')}">
             </div>
             <div class="cd-route-field">
-                <label class="cd-topic-option"><input id="fwd-caption-literal" type="checkbox" class="cd-checkbox-input" data-global-caption-literal ${settings.regexLiteral ? 'checked' : ''}><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name">${escapeHtml(i18nT('group.fwd.regex_literal', 'Plain text: replace exactly what I typed (not a regular expression)'))}</span></label>
-            </div>
-            <div class="cd-route-field">
                 <label class="cd-label" for="fwd-caption-replacement">${escapeHtml(i18nT('group.fwd.regex_replacement', 'Replace with'))}</label>
                 <textarea id="fwd-caption-replacement" class="tg-input cd-input" rows="2" data-global-caption-replacement>${escapeHtml(settings.regexReplacement || '')}</textarea>
+            </div>
+            <div class="cd-route-field cd-caption-full">
+                <label class="cd-topic-option cd-caption-literal"><input id="fwd-caption-literal" type="checkbox" class="cd-checkbox-input" data-global-caption-literal ${settings.regexLiteral ? 'checked' : ''}><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name">${escapeHtml(i18nT('group.fwd.regex_literal', 'Plain text: replace exactly what I typed (not a regular expression)'))}</span></label>
             </div>
         </div>
     </div>`;
@@ -939,6 +962,22 @@ function folderLayoutField(g) {
             <p class="cd-help">${escapeHtml(i18nT('chat.folder_layout.help', 'Where new downloads from this forum are saved. Files already downloaded stay where they are.'))}</p>
         </div>`;
 }
+
+// The page is built in JS, not tagged with data-i18n. A chat opened by a
+// deep link or a reload can be drawn before the translations have loaded:
+// open it again once they have, unless the user has started editing. Opening
+// it again also reloads the parts filled in later (stats, accounts, topics).
+// A language change needs nothing here: it happens on the Settings page, and
+// coming back to a chat draws it again.
+let i18nLoaded = false;
+i18nReady.then(() => {
+    i18nLoaded = true;
+    if (!cur?.drawnBeforeI18n || pending || inflight || cur.draftTouched) return;
+    if (document.body.dataset.page !== 'chat') return;
+    const page = document.getElementById('page-chat');
+    if (page && page.contains(document.activeElement)) return;
+    showChatDetails({ groupId: cur.id, onName: cur.onName, forumTopics: cur.forumTopics, topicsUnavailable: cur.topicsUnavailable });
+});
 
 function render() {
     const el = root();
@@ -2038,6 +2077,14 @@ function onClick(e) {
         appendForwardRoute();
         return;
     }
+    if (t.closest('[data-route-caption-inherit]')) {
+        const card = t.closest('[data-forward-route]');
+        if (!card) return;
+        card.dataset.captionSettings = JSON.stringify({ captionMode: 'inherit', captionModeOverride: false });
+        card.querySelector('[data-route-own-caption]')?.remove();
+        queueSave({ autoForward: { routes: collectForwardRoutes() } }, 0);
+        return;
+    }
     if (t.closest('[data-route-remove]')) {
         if (document.querySelectorAll('[data-forward-route]').length <= 1) {
             showToast(i18nT('group.fwd.last_route', 'At least one forwarding route is required.'), 'error');
@@ -2482,6 +2529,7 @@ export function showChatDetails({ groupId, from = null, fromGroup = null, onName
         stats: null,
         clusterEditable: false,
         accountCount: (state.dialogsAccounts || []).length,
+        drawnBeforeI18n: !i18nLoaded,
     };
     globalForwardProtection = null;
     pending = null;

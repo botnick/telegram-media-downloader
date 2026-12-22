@@ -573,6 +573,8 @@
     "group.fwd.regex_pattern": "Find pattern (regular expression)",
     "group.fwd.regex_replacement": "Replace with",
     "group.fwd.regex_literal": "Plain text: replace exactly what I typed (not a regular expression)",
+    "group.fwd.route_own_caption": "This route keeps its own caption ({mode}) and does not use the caption settings above.",
+    "group.fwd.route_use_chat_caption": "Use the chat caption",
     "group.fwd.source_topic": "Source topic · {name}",
     "group.fwd.destination_group": "Destination group",
     "group.fwd.destination_topic": "Destination topic",

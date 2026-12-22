@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.24.0] — 2026-12-22
+Thanks to **[@vibe-coder-swaroop](https://github.com/vibe-coder-swaroop)** for #157.
+### Added
+- **Plain-text find and replace in forward captions** (#157). Under **Customize caption**, a new **Plain text** checkbox below the find field replaces every occurrence of the typed text exactly as written, so `[HD]` or `(1080p)` work without knowing regular expressions. The rest of the caption stays as it is, and `$` in the replacement is kept as typed. Unchecked (the default), the find field is a regular expression as before. Routes that inherit the chat's caption inherit it too. API: `autoForward.regexLiteral` (`true`/`false`).
+### Fixed
+- **Forward routes ignored the chat's custom caption.** Saving a chat's forward settings stored each route with a fixed caption mode instead of "use the chat's caption", so a **Customize caption** text and its find and replace were not applied to forwarded posts, and later caption changes did not reach the routes. Routes now keep following the chat. Routes saved wrongly by earlier versions are repaired when they are forwarded and the next time the chat is saved. A route that still keeps its own caption mode shows a note with a **Use the chat caption** button.
+- A blank find text is skipped as before, but in plain-text mode a find text made only of spaces is now replaced as typed.
+- A chat's settings page opened by a reload or a direct link now shows in the dashboard language. Before, the whole page could stay in English.
+### Changed
+- Service worker cache version `v324000`.
+
 ## [3.23.0] — 2026-12-21
 Thanks to **[@kyseong00](https://github.com/kyseong00)** for #156.
 ### Added

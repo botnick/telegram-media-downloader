@@ -813,6 +813,8 @@
   "group.fwd.regex_pattern": "查找模式（正则表达式）",
   "group.fwd.regex_replacement": "替换为",
   "group.fwd.regex_literal": "纯文本:按我输入的原样替换(不是正则表达式)",
+  "group.fwd.route_own_caption": "此路由使用自己的说明文字（{mode}），不使用上面的说明文字设置。",
+  "group.fwd.route_use_chat_caption": "使用聊天的说明文字",
   "group.fwd.source_topic": "来源话题 · {name}",
   "group.fwd.destination_group": "目标群组",
   "group.fwd.destination_topic": "目标话题",

@@ -573,6 +573,8 @@
     "group.fwd.regex_pattern": "Pola pencarian (regular expression)",
     "group.fwd.regex_replacement": "Ganti dengan",
     "group.fwd.regex_literal": "Teks biasa: ganti persis seperti yang saya ketik (bukan ekspresi reguler)",
+    "group.fwd.route_own_caption": "Rute ini memakai caption sendiri ({mode}) dan tidak memakai pengaturan caption di atas.",
+    "group.fwd.route_use_chat_caption": "Pakai caption chat",
     "group.fwd.source_topic": "Topik sumber · {name}",
     "group.fwd.destination_group": "Grup tujuan",
     "group.fwd.destination_topic": "Topik tujuan",

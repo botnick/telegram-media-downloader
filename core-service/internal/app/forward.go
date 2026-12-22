@@ -920,7 +920,7 @@ func (a *App) handleForwardQueueReconcile(w http.ResponseWriter, r *http.Request
 		destinations = saved.Destinations
 		if len(destinations) == 0 && savedSnapshotValid {
 			for _, route := range matchingForwardRoutes(saved.Settings, topicID) {
-				destinations = append(destinations, forwardDestination{Settings: route, Status: "uncertain"})
+				destinations = append(destinations, forwardDestination{Settings: inheritCaptionSettings(route, saved.Settings), Status: "uncertain"})
 			}
 		}
 		if len(destinations) == 0 && !savedSnapshotValid {
@@ -1357,8 +1357,9 @@ func normalizedAutoForward(existing, value any) (map[string]any, error) {
 			continue
 		}
 		mode := toString(route["captionMode"])
-		if mode == "" {
+		if mode == "" || routeFollowsChatCaption(route, current) {
 			mode = "inherit"
+			delete(route, "captionBase")
 		}
 		legacyMode := mode
 		if mode == "override" || mode == "regex" {
@@ -1496,21 +1497,6 @@ func normalizedAutoForward(existing, value any) (map[string]any, error) {
 				return nil, errors.New("autoForward protect must be on or off")
 			}
 		}
-	}
-	for i, value := range routes {
-		route, _ := value.(map[string]any)
-		if route == nil {
-			continue
-		}
-		mode := toString(route["captionMode"])
-		if mode == "inherit" {
-			mode = toString(out["captionMode"])
-		}
-		if mode == "" {
-			mode = "source_info"
-		}
-		route["captionMode"] = mode
-		routes[i] = route
 	}
 	out["captionMode"] = mode
 	if hasRoutes {
@@ -2267,15 +2253,42 @@ func (a *App) forwardToRoute(ctx context.Context, job *forwardJob, accountID str
 	return true
 }
 
+// captionSettingKeys are the caption settings a route takes from its chat.
+var captionSettingKeys = []string{"captionMode", "captionBase", "caption", "regexPattern", "regexReplacement", "regexLiteral"}
+
+// routeFollowsChatCaption reports whether a route uses its chat's caption
+// settings. Besides "inherit", it repairs routes that versions before 3.24.0
+// saved with a fixed caption mode although they followed the chat (the
+// dashboard has no per-route caption): a route marked as not overriding, a
+// "custom" route with no text of its own, and a route whose fixed mode is the
+// chat's mode with no text of its own. A route with its own caption text, or
+// a different mode, keeps it.
+func routeFollowsChatCaption(route, group map[string]any) bool {
+	mode := toString(route["captionMode"])
+	if mode == "inherit" {
+		return true
+	}
+	if override, ok := route["captionModeOverride"].(bool); ok && !override {
+		return true
+	}
+	for _, key := range []string{"caption", "regexPattern", "regexReplacement"} {
+		if toString(route[key]) != "" {
+			return false
+		}
+	}
+	return mode == "custom" || (group != nil && mode != "" && mode == toString(group["captionMode"]))
+}
+
 func inheritCaptionSettings(route, group map[string]any) map[string]any {
-	if _, routeSpecific := route["destinationGroupId"]; !routeSpecific || toString(route["captionMode"]) != "inherit" {
+	if _, routeSpecific := route["destinationGroupId"]; !routeSpecific || !routeFollowsChatCaption(route, group) {
 		return route
 	}
 	out := make(map[string]any, len(route)+4)
 	for key, value := range route {
 		out[key] = value
 	}
-	for _, key := range []string{"captionMode", "captionBase", "caption", "regexPattern", "regexReplacement", "regexLiteral"} {
+	for _, key := range captionSettingKeys {
+		delete(out, key)
 		if value, ok := group[key]; ok {
 			out[key] = value
 		}
@@ -2392,14 +2405,13 @@ func routeCaption(settings map[string]any, job forwardJob) (string, []tg.Message
 			caption = toString(settings["caption"])
 		}
 		caption = expandCaptionVariables(caption, job)
-		patternText := strings.TrimSpace(toString(settings["regexPattern"]))
-		if patternText != "" {
-			literal := captionFindIsLiteral(settings)
-			find := patternText
-			if literal {
-				// Plain text is replaced exactly as typed, spaces included.
-				find = toString(settings["regexPattern"])
-			}
+		literal := captionFindIsLiteral(settings)
+		find := strings.TrimSpace(toString(settings["regexPattern"]))
+		if literal {
+			// Plain text is replaced exactly as typed, spaces included.
+			find = toString(settings["regexPattern"])
+		}
+		if find != "" {
 			replaced, err := replaceCaptionText(caption, find, expandCaptionVariables(toString(settings["regexReplacement"]), job), literal)
 			if err != nil {
 				return "", nil, err

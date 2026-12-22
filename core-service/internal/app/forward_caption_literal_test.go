@@ -62,3 +62,126 @@ func TestValidateCaptionFindAcceptsPlainTextThatIsNotARegularExpression(t *testi
 		t.Fatalf("the pattern is not used in source mode: %v", err)
 	}
 }
+
+func TestRouteCaptionPlainTextKeepsSpaces(t *testing.T) {
+	settings := map[string]any{"captionMode": "custom", "captionBase": "source", "regexPattern": " - ", "regexReplacement": " | ", "regexLiteral": true}
+	got, _, err := routeCaption(settings, forwardJob{text: "Show - Part-1 - HD"})
+	if err != nil || got != "Show | Part-1 | HD" {
+		t.Fatalf("caption = %q (err %v)", got, err)
+	}
+}
+
+func TestInheritedRouteUsesTheChatPlainTextSetting(t *testing.T) {
+	group := map[string]any{"captionMode": "custom", "captionBase": "source", "regexPattern": "[HD]", "regexReplacement": "[4K]", "regexLiteral": true}
+	route := map[string]any{"destinationGroupId": "me", "captionMode": "inherit"}
+	got, _, err := routeCaption(inheritCaptionSettings(route, group), forwardJob{text: "Episode [HD]"})
+	if err != nil || got != "Episode [4K]" {
+		t.Fatalf("caption = %q (err %v)", got, err)
+	}
+}
+
+func TestRouteCaptionPlainTextOfOnlySpaces(t *testing.T) {
+	settings := map[string]any{"captionMode": "custom", "captionBase": "source", "regexPattern": "  ", "regexReplacement": " ", "regexLiteral": true}
+	if got, _, err := routeCaption(settings, forwardJob{text: "a  b"}); err != nil || got != "a b" {
+		t.Fatalf("caption = %q (err %v)", got, err)
+	}
+	settings["regexLiteral"] = false
+	if got, _, err := routeCaption(settings, forwardJob{text: "a  b"}); err != nil || got != "a  b" {
+		t.Fatalf("a blank regular expression is skipped: %q (err %v)", got, err)
+	}
+}
+
+// The dashboard sends routes as "inherit". Saving them, and saving again,
+// must keep them following the chat's caption settings.
+func TestSavedRoutesKeepTheChatCaption(t *testing.T) {
+	chat := map[string]any{"enabled": true, "captionMode": "custom", "captionBase": "custom", "caption": "X {{source_caption}}",
+		"regexPattern": "[HD]", "regexReplacement": "[4K]", "regexLiteral": true,
+		"routes": []any{map[string]any{"destinationGroupId": "me", "captionMode": "inherit", "captionModeOverride": false}}}
+	saved, err := normalizedAutoForward(nil, chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for round := 1; round <= 3; round++ {
+		route := saved["routes"].([]any)[0].(map[string]any)
+		if route["captionMode"] != "inherit" || route["captionModeOverride"] != false {
+			t.Fatalf("save %d: route = %v", round, route)
+		}
+		got, _, err := routeCaption(inheritCaptionSettings(route, saved), forwardJob{text: "Ep [HD]"})
+		if err != nil || got != "X Ep [4K]" {
+			t.Fatalf("save %d: caption = %q (err %v)", round, got, err)
+		}
+		// The dashboard sends back what it was given.
+		resend := map[string]any{"routes": []any{map[string]any{"destinationGroupId": "me", "captionMode": route["captionMode"], "captionModeOverride": route["captionModeOverride"]}}}
+		if saved, err = normalizedAutoForward(saved, resend); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Versions before 3.24.0 saved dashboard routes with a fixed caption mode.
+func TestRoutesSavedByOlderVersionsFollowTheChatAgain(t *testing.T) {
+	chat := map[string]any{"enabled": true, "captionMode": "custom", "captionBase": "custom", "caption": "X {{source_caption}}"}
+	cases := []struct {
+		name   string
+		route  map[string]any
+		follow bool
+	}{
+		{"marked as not overriding", map[string]any{"captionMode": "custom", "captionModeOverride": false}, true},
+		{"custom with no text of its own", map[string]any{"captionMode": "custom", "captionBase": "source", "captionModeOverride": true}, true},
+		{"the chat's mode with no text of its own", map[string]any{"captionMode": "custom", "captionModeOverride": true}, true},
+		{"its own caption text", map[string]any{"captionMode": "custom", "captionBase": "custom", "caption": "own", "captionModeOverride": true}, false},
+		{"its own find text", map[string]any{"captionMode": "custom", "captionBase": "source", "regexPattern": "a", "captionModeOverride": true}, false},
+		{"another mode", map[string]any{"captionMode": "none", "captionModeOverride": true}, false},
+	}
+	for _, tc := range cases {
+		route := map[string]any{"destinationGroupId": "me"}
+		for k, v := range tc.route {
+			route[k] = v
+		}
+		got, _, err := routeCaption(inheritCaptionSettings(route, chat), forwardJob{text: "Ep"})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if follows := got == "X Ep"; follows != tc.follow {
+			t.Errorf("%s: caption = %q, want following the chat = %v", tc.name, got, tc.follow)
+		}
+		saved, err := normalizedAutoForward(chat, map[string]any{"routes": []any{route}})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		stored := saved["routes"].([]any)[0].(map[string]any)
+		if (stored["captionMode"] == "inherit") != tc.follow {
+			t.Errorf("%s: saved route = %v", tc.name, stored)
+		}
+	}
+	// Same mode as the chat, no text of its own: follows the chat from now on.
+	none := map[string]any{"enabled": true, "captionMode": "none"}
+	saved, err := normalizedAutoForward(none, map[string]any{"routes": []any{map[string]any{"destinationGroupId": "me", "captionMode": "none", "captionModeOverride": true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if route := saved["routes"].([]any)[0].(map[string]any); route["captionMode"] != "inherit" {
+		t.Fatalf("route = %v", route)
+	}
+}
+
+func TestInheritedRouteDropsItsOwnLeftoverCaptionKeys(t *testing.T) {
+	chat := map[string]any{"captionMode": "custom", "captionBase": "source", "regexPattern": "[HD]", "regexReplacement": "[4K]"}
+	route := map[string]any{"destinationGroupId": "me", "captionMode": "inherit", "regexLiteral": true}
+	got, _, err := routeCaption(inheritCaptionSettings(route, chat), forwardJob{text: "Ep H"})
+	if err != nil || got != "Ep [4K]" {
+		t.Fatalf("caption = %q (err %v)", got, err)
+	}
+}
+
+func TestRouteRepairWhenTheChatHasAnotherMode(t *testing.T) {
+	chat := map[string]any{"captionMode": "none"}
+	for name, route := range map[string]map[string]any{
+		"marked as not overriding":       {"destinationGroupId": "me", "captionMode": "source", "captionModeOverride": false},
+		"custom with no text of its own": {"destinationGroupId": "me", "captionMode": "custom", "captionBase": "source", "captionModeOverride": true},
+	} {
+		if got, _, err := routeCaption(inheritCaptionSettings(route, chat), forwardJob{text: "Ep"}); err != nil || got != "" {
+			t.Errorf("%s: caption = %q (err %v), want the chat's (none)", name, got, err)
+		}
+	}
+}

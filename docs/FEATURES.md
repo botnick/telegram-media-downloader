@@ -76,7 +76,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
     messages without downloading them, or forwards and downloads both.
   - **Protected copies** (no forwarding or saving in the destination) by
     default or per chat, and **custom captions** with variables and an
-    optional regex, edited after a native forward.
+    optional find and replace (plain text or a regex), edited after a native
+    forward.
   - **Uncertain deliveries are never resent automatically**: when Telegram's
     answer is lost, the job waits for an operator to confirm it was sent or
     to resend it knowingly. A job stopped before anything was sent goes back

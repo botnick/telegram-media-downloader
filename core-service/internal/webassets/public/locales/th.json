@@ -2537,6 +2537,8 @@
     "group.fwd.regex_pattern": "รูปแบบค้นหา (regular expression)",
     "group.fwd.regex_replacement": "แทนที่ด้วย",
     "group.fwd.regex_literal": "ข้อความธรรมดา: แทนที่ตามที่พิมพ์ทุกตัวอักษร (ไม่ใช่ regular expression)",
+    "group.fwd.route_own_caption": "เส้นทางนี้ใช้คำบรรยายของตัวเอง ({mode}) ไม่ได้ใช้การตั้งค่าคำบรรยายด้านบน",
+    "group.fwd.route_use_chat_caption": "ใช้คำบรรยายของแชท",
     "group.fwd.source_topic": "หัวข้อต้นทาง · {name}",
     "group.fwd.destination_group": "กลุ่มปลายทาง",
     "group.fwd.destination_topic": "หัวข้อปลายทาง",
