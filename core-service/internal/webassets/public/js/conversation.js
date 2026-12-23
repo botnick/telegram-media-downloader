@@ -123,11 +123,19 @@ function senderLabel(m) {
     return m.senderName || m.postAuthor || m.senderId || '';
 }
 
-// A stable colour per sender, like Telegram's name colours.
+// A stable colour per sender from a few clearly different ones, like
+// Telegram's name colours.
+const SENDER_HUES = [205, 28, 145, 330, 265, 175, 4, 48];
 function senderHue(id) {
     let h = 0;
-    for (const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) % 360;
-    return h;
+    for (const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return SENDER_HUES[h % SENDER_HUES.length];
+}
+
+// Thai and Lao write some vowels before the consonant: skip those.
+function initial(name) {
+    const chars = Array.from(String(name || '').trim());
+    return (chars.find((c) => !/[\u0E40-\u0E44\u0EC0-\u0EC4]/.test(c)) || chars[0] || '?').toUpperCase();
 }
 
 function serviceLabel(m) {
@@ -219,7 +227,7 @@ function mediaHtml(m) {
             const thumb = getThumbUrl({ id: f.id }, 320);
             parts.push(`<button type="button" class="cv-thumb" data-cv-open="${f.id}" title="${escapeHtml(f.name)}">
                 <img src="${escapeHtml(thumb)}" alt="" loading="lazy" onerror="this.closest('.cv-thumb').classList.add('is-broken')">
-                ${f.type === 'videos' ? '<i class="ri-play-circle-fill cv-play" aria-hidden="true"></i>' : ''}
+                ${f.type === 'videos' ? '<i class="ri-play-fill cv-play" aria-hidden="true"></i>' : ''}
             </button>`);
         } else {
             parts.push(`<button type="button" class="cv-file" data-cv-open="${f.id}">
@@ -237,25 +245,31 @@ function mediaHtml(m) {
             ${dlButtonHtml(p.messageId)}
         </div>`);
     }
-    if (!parts.length && m.mediaKind && m.mediaKind !== 'poll') {
+    if (!parts.length && m.mediaKind) {
+        const noFile = NO_FILE_KINDS.has(m.mediaKind);
         const label = {
             photo: i18nT('messages.kind.photo', 'Photo'),
             video: i18nT('messages.kind.video', 'Video'),
             location: i18nT('messages.kind.location', 'Location'),
             contact: i18nT('messages.kind.contact', 'Contact'),
             dice: i18nT('messages.kind.dice', 'Dice'),
+            poll: i18nT('messages.kind.poll', 'Poll'),
         }[m.mediaKind] || i18nT('messages.kind.file', 'File');
-        parts.push(`<div class="cv-file is-placeholder" title="${escapeHtml(i18nT('messages.not_downloaded_help', 'This media was not downloaded (filtered out, or the download is still pending).'))}">
+        parts.push(`<div class="cv-file${noFile ? '' : ' is-placeholder'}"${noFile ? '' : ` title="${escapeHtml(i18nT('messages.not_downloaded_help', 'This media was not downloaded (filtered out, or the download is still pending).'))}"`}>
             <i class="${KIND_ICON[m.mediaKind] || 'ri-attachment-2'}" aria-hidden="true"></i>
             <span class="cv-file-name">${escapeHtml(m.mediaName || label)}</span>
-            <span class="cv-muted">${escapeHtml(i18nT('messages.not_downloaded', 'not downloaded'))}</span>
-            ${NO_FILE_KINDS.has(m.mediaKind) ? '' : dlButtonHtml(m.id)}
+            ${noFile ? '' : `<span class="cv-muted">${escapeHtml(i18nT('messages.not_downloaded', 'not downloaded'))}</span>${dlButtonHtml(m.id)}`}
         </div>`);
     }
-    return parts.length ? `<div class="cv-media">${parts.join('')}</div>` : '';
+    if (!parts.length) return '';
+    // Only photos / videos: they fill the bubble edge to edge.
+    const visual = parts.every((p) => p.startsWith('<button type="button" class="cv-thumb"'));
+    return `<div class="cv-media${visual ? ' is-visual' : ''}" data-n="${Math.min(parts.length, 9)}">${parts.join('')}</div>`;
 }
 
-function bubbleHtml(m, showTopic) {
+// `run` places the message in a run of messages by one sender: {first, last,
+// avatars}. The name opens the run and the avatar closes it.
+function bubbleHtml(m, showTopic, run = { first: true, last: true, avatars: false }) {
     const name = senderLabel(m);
     const hue = senderHue(m.senderId);
     const fwd = m.forward
@@ -269,29 +283,48 @@ function bubbleHtml(m, showTopic) {
               <span class="cv-reply-text">${escapeHtml(m.reply?.text || (m.reply ? `[${m.reply.mediaKind || '…'}]` : i18nT('messages.reply_unknown', 'a message not in the archive')))}</span>
            </button>`
         : '';
-    const topic = showTopic && m.topicId ? `<span class="cv-topic">#${escapeHtml(topicName(m.topicId))}</span>` : '';
+    const topic = showTopic && m.topicId && run.first ? `<span class="cv-topic">#${escapeHtml(topicName(m.topicId))}</span>` : '';
     const meta = [
         m.editDate ? escapeHtml(i18nT('messages.edited', 'edited')) : '',
         `<a class="cv-time" href="#m${m.id}" title="${escapeHtml(new Date(m.date * 1000).toLocaleString())} · #${m.id}">${fmtTime(m.date)}</a>`,
     ]
         .filter(Boolean)
-        .join(' · ') +
-        `<button type="button" class="cv-more-btn" data-cv-actions="${m.id}" data-action-menu aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(i18nT('media_actions.message_menu', 'Message actions'))}" aria-label="${escapeHtml(i18nT('media_actions.message_menu', 'Message actions'))}"><i class="ri-more-2-fill" aria-hidden="true"></i></button>`;
+        .join(' · ');
+    const more = `<button type="button" class="cv-more-btn" data-cv-actions="${m.id}" data-action-menu aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(i18nT('media_actions.message_menu', 'Message actions'))}" aria-label="${escapeHtml(i18nT('media_actions.message_menu', 'Message actions'))}"><i class="ri-more-2-fill" aria-hidden="true"></i></button>`;
     // Album parts merged into this bubble stay reachable by their own id
     // (reply targets, jump anchors).
     const parts = m.parts?.length ? ` data-parts=" ${m.parts.join(' ')} "` : '';
-    return `<div class="cv-msg${m.deleted ? ' is-deleted' : ''}${m.senderId === 'self' ? ' is-out' : ''}" id="cv-m${m.id}" data-id="${m.id}"${parts}>
+    const media = mediaHtml(m);
+    const visual = media.startsWith('<div class="cv-media is-visual"');
+    const own = m.senderId === 'self';
+    const head = (run.first && !own) || topic ? `<div class="cv-head">${run.first && !own ? `<span class="cv-name" style="--cv-hue:${hue}">${escapeHtml(name)}</span>` : ''}${topic}</div>` : '';
+    const cls = [
+        'cv-msg',
+        m.deleted && 'is-deleted',
+        own && 'is-out',
+        run.first && 'is-first',
+        run.last && 'is-last',
+        visual && 'has-visual',
+        visual && !m.text && 'is-bare',
+    ]
+        .filter(Boolean)
+        .join(' ');
+    const avatar =
+        run.avatars && !own
+            ? `<span class="cv-ava" style="--cv-hue:${hue}" aria-hidden="true">${run.last ? escapeHtml(initial(name)) : ''}</span>`
+            : '';
+    return `<div class="${cls}" id="cv-m${m.id}" data-id="${m.id}"${parts}>
+        ${avatar}
         <div class="cv-bubble">
-            <div class="cv-head"><span class="cv-name" style="--cv-hue:${hue}">${escapeHtml(name)}</span>${topic}</div>
-            ${fwd}${reply}
-            ${mediaHtml(m)}
-            ${m.text ? `<div class="cv-text">${renderText(m.text, m.entities)}</div>` : ''}
-            <div class="cv-meta">${
+            ${head}${fwd}${reply}
+            ${media}
+            <div class="cv-body">${m.text ? `<span class="cv-text">${renderText(m.text, m.entities)}</span>` : ''}<span class="cv-meta">${
                 m.deleted
                     ? `<span class="cv-deleted" title="${escapeHtml(i18nT('messages.deleted_help', 'Deleted on Telegram; kept in your archive.'))}"><i class="ri-delete-bin-line" aria-hidden="true"></i> ${escapeHtml(i18nT('messages.deleted', 'deleted on Telegram'))}</span> · `
                     : ''
-            }${meta}</div>
+            }${meta}</span></div>
         </div>
+        ${more}
     </div>`;
 }
 
@@ -337,21 +370,43 @@ function mergeAlbums(list) {
     return out;
 }
 
+// Messages by one sender less than this apart form one run.
+const RUN_GAP_SEC = 10 * 60;
+
 function listHtml(messages) {
     const showTopic = !cur.topic && (cur.topics || []).length > 1;
-    let day = '';
+    const list = mergeAlbums(messages);
+    const days = list.map((m) => fmtDay(m.date));
+    // Avatars tell people apart; a channel or a chat with one other person
+    // does not need them.
+    const avatars = new Set(list.filter((m) => !m.service && m.senderId !== 'self').map((m) => m.senderId || senderLabel(m))).size > 1;
+    const sameRun = (i, j) => {
+        const a = list[i];
+        const b = list[j];
+        return (
+            !!a &&
+            !!b &&
+            !a.service &&
+            !b.service &&
+            days[i] === days[j] &&
+            a.senderId === b.senderId &&
+            senderLabel(a) === senderLabel(b) &&
+            Math.abs(b.date - a.date) <= RUN_GAP_SEC &&
+            (!showTopic || a.topicId === b.topicId)
+        );
+    };
     let html = '';
-    for (const m of mergeAlbums(messages)) {
-        const d = fmtDay(m.date);
-        if (d !== day) {
-            day = d;
-            html += `<div class="cv-day"><span>${escapeHtml(d)}</span></div>`;
+    list.forEach((m, i) => {
+        // One section per day, so its label stays in view while the day's
+        // messages scroll and the next day's pushes it away.
+        if (i === 0 || days[i] !== days[i - 1]) {
+            html += `${i ? '</section>' : ''}<section class="cv-daygroup"><div class="cv-day"><span>${escapeHtml(days[i])}</span></div>`;
         }
         html += m.service
             ? `<div class="cv-svc${m.deleted ? ' is-deleted' : ''}" id="cv-m${m.id}" data-id="${m.id}"><span>${escapeHtml(serviceLabel(m))}</span></div>`
-            : bubbleHtml(m, showTopic);
-    }
-    return html;
+            : bubbleHtml(m, showTopic, { first: !sameRun(i - 1, i), last: !sameRun(i, i + 1), avatars });
+    });
+    return list.length ? `${html}</section>` : '';
 }
 
 function exportUrl(format) {
@@ -374,30 +429,24 @@ function render() {
         <div class="cv-toolbar">
             <form class="cv-search" data-cv-search role="search">
                 <i class="ri-search-line" aria-hidden="true"></i>
-                <input type="search" class="tg-input" name="q" value="${escapeHtml(cur.q || '')}" placeholder="${escapeHtml(i18nT('messages.search', 'Search messages'))}" aria-label="${escapeHtml(i18nT('messages.search', 'Search messages'))}">
+                <input type="search" name="q" enterkeyhint="search" autocomplete="off" value="${escapeHtml(cur.q || '')}" placeholder="${escapeHtml(i18nT('messages.search', 'Search messages'))}" aria-label="${escapeHtml(i18nT('messages.search', 'Search messages'))}">
+                ${cur.q ? `<button type="button" class="cv-icon-btn" data-cv-clear title="${escapeHtml(i18nT('messages.clear_search', 'Clear search'))}" aria-label="${escapeHtml(i18nT('messages.clear_search', 'Clear search'))}"><i class="ri-close-line" aria-hidden="true"></i></button>` : ''}
+                <label class="cv-icon-btn cv-date" title="${escapeHtml(i18nT('messages.jump.date', 'Jump to date'))}">
+                    <i class="ri-calendar-event-line" aria-hidden="true"></i>
+                    <input type="date" data-cv-date value="${escapeHtml(cur.dateValue || '')}"${cur.firstDate ? ` min="${isoDay(cur.firstDate)}"` : ''}${cur.lastDate ? ` max="${isoDay(cur.lastDate)}"` : ''} aria-label="${escapeHtml(i18nT('messages.jump.date', 'Jump to date'))}">
+                </label>
             </form>
             ${
                 topics.length > 1
-                    ? `<select class="tg-input cv-topic-select" data-cv-topic aria-label="${escapeHtml(i18nT('messages.topic', 'Topic'))}">
+                    ? `<select class="cv-topic-select" data-cv-topic aria-label="${escapeHtml(i18nT('messages.topic', 'Topic'))}">
                         <option value="">${escapeHtml(i18nT('messages.all_topics', 'All topics'))}</option>
                         ${topics.map((t) => `<option value="${t.id}" ${Number(cur.topic) === Number(t.id) ? 'selected' : ''}>${escapeHtml(t.name || (Number(t.id) === 1 ? 'General' : `#${t.id}`))}</option>`).join('')}
                        </select>`
                     : ''
             }
-            <div class="cv-jump" role="group" aria-label="${escapeHtml(i18nT('messages.jump.label', 'Jump to'))}">
-                <button type="button" class="cv-btn" data-cv-oldest title="${escapeHtml(i18nT('messages.jump.oldest', 'Oldest'))}" aria-label="${escapeHtml(i18nT('messages.jump.oldest', 'Oldest'))}"><i class="ri-skip-up-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('messages.jump.oldest', 'Oldest'))}</span></button>
-                <label class="cv-btn cv-date" title="${escapeHtml(i18nT('messages.jump.date', 'Jump to date'))}">
-                    <i class="ri-calendar-line" aria-hidden="true"></i>
-                    <input type="date" data-cv-date value="${escapeHtml(cur.dateValue || '')}"${cur.firstDate ? ` min="${isoDay(cur.firstDate)}"` : ''}${cur.lastDate ? ` max="${isoDay(cur.lastDate)}"` : ''} aria-label="${escapeHtml(i18nT('messages.jump.date', 'Jump to date'))}">
-                </label>
-                <button type="button" class="cv-btn" data-cv-newest title="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}" aria-label="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}"><i class="ri-skip-down-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}</span></button>
-            </div>
-            <div class="cv-export">
-                <a class="cv-btn" href="${exportUrl('html')}" download><i class="ri-file-code-line" aria-hidden="true"></i><span>HTML</span></a>
-                <a class="cv-btn" href="${exportUrl('json')}" download><i class="ri-braces-line" aria-hidden="true"></i><span>JSON</span></a>
-            </div>
+            <button type="button" class="cv-icon-btn cv-menu-btn" data-cv-menu data-action-menu aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(i18nT('messages.menu', 'Jump and export'))}" aria-label="${escapeHtml(i18nT('messages.menu', 'Jump and export'))}"><i class="ri-more-2-fill" aria-hidden="true"></i></button>
         </div>
-        ${summary ? `<p class="cv-summary">${escapeHtml(summary)}${cur.q ? ` · <button type="button" class="cr-link" data-cv-clear>${escapeHtml(i18nT('messages.clear_search', 'Clear search'))}</button>` : ''}</p>` : ''}
+        ${summary ? `<p class="cv-summary"><span>${escapeHtml(summary)}</span></p>` : ''}
         ${
             !cur.enabled
                 ? `<div class="cv-note"><i class="ri-information-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('messages.off', 'Message archive is off for this chat. Turn on “Save all messages” in the chat settings to keep every message from now on; a history backfill fills in older ones.'))}</span>
@@ -418,8 +467,45 @@ function render() {
                       )}</p>`
             }
             ${cur.hasNewer && cur.messages.length ? `<div class="cv-more"><button type="button" class="cv-btn" data-cv-newer>${escapeHtml(i18nT('messages.newer', 'Load newer messages'))}</button></div>` : ''}
-        </div>`;
+        </div>
+        <div class="cv-bottom"><button type="button" class="cv-newest" data-cv-newest title="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}" aria-label="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}"><i class="ri-arrow-down-s-line" aria-hidden="true"></i></button></div>`;
     watchNewer();
+    syncNewestButton();
+}
+
+// The round "newest" button shows once the newest message is out of view.
+function syncNewestButton() {
+    const btn = root().querySelector('[data-cv-newest]');
+    const area = document.getElementById('content-area');
+    if (!btn || !area || !cur) return;
+    const away = area.scrollHeight - area.scrollTop - area.clientHeight > 320;
+    const show = cur.messages.length > 0 && (away || cur.hasNewer);
+    btn.classList.toggle('is-shown', show);
+    btn.tabIndex = show ? 0 : -1;
+}
+
+function download(format) {
+    const a = document.createElement('a');
+    a.href = exportUrl(format);
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+}
+
+function pageMenuItems() {
+    return [
+        {
+            icon: 'ri-skip-up-line',
+            label: i18nT('messages.jump.first', 'Go to the first message'),
+            run: () => {
+                cur.dateValue = '';
+                return jumpLoad({ oldest: true });
+            },
+        },
+        { icon: 'ri-file-code-line', label: i18nT('messages.export.html', 'Export as a web page (HTML)'), run: () => download('html') },
+        { icon: 'ri-braces-line', label: i18nT('messages.export.json', 'Export as JSON'), run: () => download('json') },
+    ];
 }
 
 function isoDay(sec) {
@@ -780,6 +866,13 @@ function wire() {
     if (wired) return;
     wired = true;
     const el = root();
+    document.getElementById('content-area')?.addEventListener(
+        'scroll',
+        () => {
+            if (cur && !el.classList.contains('hidden')) syncNewestButton();
+        },
+        { passive: true },
+    );
     el.addEventListener('click', (e) => {
         if (!cur) return;
         const t = e.target;
@@ -794,9 +887,11 @@ function wire() {
         }
         if (t.closest('[data-cv-older]')) return void loadOlder();
         if (t.closest('[data-cv-newer]')) return void loadNewer();
-        if (t.closest('[data-cv-oldest]')) {
-            cur.dateValue = '';
-            return void jumpLoad({ oldest: true });
+        const menu = t.closest('[data-cv-menu]');
+        if (menu) {
+            e.stopPropagation();
+            if (actionMenuOwner() === menu) return void closeTileMenu();
+            return void openActionMenu(pageMenuItems(), { anchor: menu, label: i18nT('messages.menu', 'Jump and export') });
         }
         if (t.closest('[data-cv-newest]')) {
             cur.dateValue = '';

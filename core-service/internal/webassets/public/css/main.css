@@ -9671,298 +9671,505 @@ html.theme-light .access-badge[data-access="migrated"] {
 
 /* ── Saved conversation (js/conversation.js, #126) ─────────────────── */
 .cv-page {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 0 12px 32px;
+    --cv-pad: 8px; /* #content-area's own padding (p-2 / sm:p-4) */
+    --cv-col: 760px;
+    --cv-bubble: var(--tg-panel);
+    --cv-out: color-mix(in srgb, var(--tg-blue) 34%, var(--tg-panel));
+    --cv-chip: rgb(12 22 32 / 0.62);
+    --cv-chip-text: rgb(255 255 255 / 0.86);
+    --cv-bar: rgb(23 33 43 / 0.88);
+    --cv-r: 18px;
+    --cv-r-in: 6px;
+}
+html.theme-light .cv-page {
+    --cv-bubble: #fff;
+    --cv-out: #d9eeff;
+    --cv-chip: rgb(70 98 124 / 0.55);
+    --cv-chip-text: #fff;
+    --cv-bar: rgb(255 255 255 / 0.9);
+}
+@media (min-width: 640px) {
+    .cv-page {
+        --cv-pad: 16px;
+    }
 }
 .cv-page.hidden {
     display: none;
 }
+/* A quiet wallpaper, fixed behind the messages, sets the bubbles off. */
+#content-area:has(> #page-messages:not(.hidden)) {
+    background: linear-gradient(155deg, #0f1b26 0%, #14283a 48%, #1c2742 100%);
+    padding-bottom: 0;
+}
+html.theme-light #content-area:has(> #page-messages:not(.hidden)) {
+    background: linear-gradient(155deg, #dbe9f3 0%, #d3e4ee 48%, #dcdff0 100%);
+}
+.cv-page > .cv-summary,
+.cv-page > .cv-note,
+.cv-page > .cv-list,
+.cv-page > .cv-bottom {
+    max-width: var(--cv-col);
+    margin-inline: auto;
+}
+.cv-page :is(button, a, input, select):focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+}
+
+/* One slim bar across the page: search with the calendar in it, topic, ⋮. */
 .cv-toolbar {
     position: sticky;
-    top: 0;
-    z-index: 5;
+    top: calc(-1 * var(--cv-pad));
+    z-index: 6;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 12px 0 8px;
-    background: var(--tg-bg);
+    margin: calc(-1 * var(--cv-pad)) calc(-1 * var(--cv-pad)) 0;
+    padding: 8px max(12px, calc((100% - var(--cv-col)) / 2));
+    background: var(--cv-bar);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+    border-bottom: 1px solid color-mix(in srgb, var(--tg-border) 55%, transparent);
 }
-.cv-toolbar::before {
-    /* #content-area has top padding; cover it so scrolled bubbles do not
-       show above the sticky toolbar. */
-    content: '';
+.cv-search {
+    display: flex;
+    align-items: center;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 44px;
+    padding: 0 2px 0 14px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--tg-text) 8%, transparent);
+    transition: background-color 0.15s, box-shadow 0.15s;
+}
+.cv-search:focus-within {
+    background: color-mix(in srgb, var(--tg-text) 5%, transparent);
+}
+.cv-search:has(input[type="search"]:focus) {
+    box-shadow: 0 0 0 2px var(--tg-blue);
+}
+.cv-search > i {
+    font-size: 18px;
+    color: var(--tg-textSecondary);
+}
+.cv-search input[type="search"] {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 8px 0 10px;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--tg-text);
+    font-size: 16px; /* iOS zooms into anything smaller */
+    text-overflow: ellipsis;
+}
+.cv-search input[type="search"]::placeholder {
+    color: var(--tg-textSecondary);
+    opacity: 1;
+}
+.cv-search input[type="search"]::-webkit-search-cancel-button {
+    display: none;
+}
+.cv-icon-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    color: var(--tg-textSecondary);
+    font-size: 20px;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+.cv-icon-btn:hover,
+.cv-icon-btn[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--tg-text) 10%, transparent);
+    color: var(--tg-text);
+}
+.cv-menu-btn {
+    width: 44px;
+    height: 44px;
+    margin-right: -6px;
+}
+/* The invisible native input covers the icon: a tap opens the system date
+   picker, and it stays reachable from the keyboard. */
+.cv-date input {
     position: absolute;
-    left: -12px;
-    right: -12px;
-    bottom: 100%;
-    height: 48px;
-    background: var(--tg-bg);
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+    color-scheme: dark;
+}
+html.theme-light .cv-date input {
+    color-scheme: light;
+}
+.cv-date:focus-within {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: -2px;
+}
+.cv-topic-select {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 38%;
+    height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--tg-text) 8%, transparent);
+    color: var(--tg-text);
+    font-size: 14px;
+    text-overflow: ellipsis;
+}
+.cv-topic-select option {
+    background: var(--tg-panel);
+    color: var(--tg-text);
+}
+
+/* Labels between messages: count, days, service messages. */
+.cv-summary,
+.cv-more,
+.cv-day,
+.cv-svc {
+    display: flex;
+    justify-content: center;
+    margin-block: 10px;
+    text-align: center;
+}
+.cv-summary span,
+.cv-day span,
+.cv-svc span {
+    max-width: 100%;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--cv-chip);
+    color: var(--cv-chip-text);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.cv-svc span {
+    border-radius: 14px;
+    font-weight: 400;
+}
+.cv-svc.is-deleted span {
+    text-decoration: line-through;
+}
+.cv-svc.is-flash span {
+    background: var(--tg-blue);
+    color: #fff;
+}
+/* The day stays under the bar while its messages scroll by. */
+.cv-day {
+    position: sticky;
+    top: calc(61px - var(--cv-pad) + 8px);
+    z-index: 4;
+    pointer-events: none;
+}
+.cv-day span {
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
 }
 .cv-btn {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     min-height: 40px;
-    padding: 0 12px;
-    border-radius: 10px;
-    border: 1px solid var(--tg-border);
-    background: var(--tg-panel);
-    color: var(--tg-text);
+    padding: 0 16px;
+    border-radius: 999px;
+    background: var(--cv-bubble);
+    color: var(--tg-blue);
     font-size: 14px;
-    text-decoration: none;
-    white-space: nowrap;
+    font-weight: 500;
 }
 .cv-btn:hover {
     background: var(--tg-hover);
-}
-.cv-btn:focus-visible,
-.cv-reply:focus-visible,
-.cv-thumb:focus-visible,
-.cv-file:focus-visible,
-.cv-time:focus-visible {
-    outline: 2px solid var(--tg-blue);
-    outline-offset: 2px;
-}
-.cv-search {
-    position: relative;
-    flex: 1 1 220px;
-    min-width: 0;
-}
-.cv-search > i {
-    position: absolute;
-    left: 12px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--tg-textSecondary);
-    pointer-events: none;
-}
-.cv-search input {
-    width: 100%;
-    min-height: 40px;
-    padding-left: 36px;
-}
-.cv-topic-select {
-    min-height: 40px;
-    max-width: 220px;
-}
-.cv-export {
-    display: flex;
-    gap: 6px;
-}
-.cv-jump {
-    display: flex;
-    gap: 6px;
-}
-.cv-date {
-    position: relative;
-    cursor: pointer;
-}
-.cv-date input {
-    width: 8.5em;
-    min-width: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    color-scheme: dark;
-}
-html.theme-light .cv-date input {
-    color-scheme: light;
-}
-.cv-date input:focus {
-    outline: none;
-}
-.cv-date:focus-within {
-    outline: 2px solid var(--tg-blue);
-    outline-offset: 2px;
-}
-.cv-svc.is-flash span {
-    background: color-mix(in srgb, var(--tg-blue) 30%, var(--tg-panel));
-}
-/* Icon-only Oldest / Newest (titled) so the sticky toolbar stays one row. */
-.cv-jump .cv-btn > span {
-    display: none;
-}
-@media (max-width: 640px) {
-    /* Phones: the date control is a calendar button; the (invisible)
-       native input covers it, so a tap opens the system date picker. */
-    .cv-date input {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        opacity: 0;
-    }
-}
-.cv-summary {
-    margin: 4px 2px 8px;
-    font-size: 13px;
-    color: var(--tg-textSecondary);
 }
 .cv-note {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    margin: 8px 0;
-    padding: 10px 12px;
-    border-radius: 10px;
-    border: 1px solid var(--tg-border);
-    background: var(--tg-panel);
+    gap: 8px 12px;
+    margin-block: 12px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: var(--cv-bubble);
     color: var(--tg-text);
     font-size: 14px;
 }
+.cv-note > i {
+    font-size: 20px;
+    color: var(--tg-blue);
+}
 .cv-note > span {
-    flex: 1 1 240px;
+    flex: 1 1 220px;
 }
-.cv-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+.cv-note .cv-btn {
+    background: color-mix(in srgb, var(--tg-blue) 16%, transparent);
 }
-.cv-more,
-.cv-day,
-.cv-svc {
-    display: flex;
-    justify-content: center;
-    margin: 8px 0;
-}
-.cv-day span,
-.cv-svc span {
-    padding: 3px 10px;
-    border-radius: 999px;
-    background: var(--tg-panel);
-    color: var(--tg-textSecondary);
-    font-size: 12.5px;
+.cv-empty {
+    width: fit-content;
+    max-width: 100%;
+    margin: 64px auto;
+    padding: 12px 18px;
+    border-radius: 16px;
+    background: var(--cv-chip);
+    color: var(--cv-chip-text);
     text-align: center;
 }
-.cv-svc.is-deleted span {
-    text-decoration: line-through;
+
+/* Messages. A run by one sender sits close together; the avatar closes it. */
+.cv-list {
+    padding: 0 4px 16px;
 }
 .cv-msg {
     display: flex;
-    justify-content: flex-start;
-    border-radius: 12px;
+    align-items: flex-end;
+    gap: 6px;
+    margin-top: 2px;
+    border-radius: 14px;
     transition: background-color 0.4s;
 }
+.cv-msg.is-first {
+    margin-top: 10px;
+}
+.cv-day + .cv-msg {
+    margin-top: 0;
+}
 .cv-msg.is-out {
-    justify-content: flex-end;
+    flex-direction: row-reverse;
 }
 .cv-msg.is-flash {
-    background: color-mix(in srgb, var(--tg-blue) 22%, transparent);
+    background: color-mix(in srgb, var(--tg-blue) 26%, transparent);
+}
+.cv-ava {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    user-select: none;
+}
+.cv-msg.is-last .cv-ava {
+    background: linear-gradient(180deg, hsl(var(--cv-hue, 200) 62% 54%), hsl(var(--cv-hue, 200) 62% 40%));
 }
 .cv-bubble {
-    max-width: min(560px, 86%);
-    min-width: 120px;
-    padding: 6px 10px 4px;
-    border-radius: 12px;
-    background: var(--tg-panel);
+    min-width: 0;
+    max-width: min(480px, 100% - 78px);
+    padding: 7px 12px 6px;
+    border-radius: var(--cv-r);
+    border-top-left-radius: var(--cv-r-in);
+    border-bottom-left-radius: var(--cv-r-in);
+    background: var(--cv-bubble);
     color: var(--tg-text);
+    box-shadow: 0 1px 1px rgb(0 0 0 / 0.14);
     overflow-wrap: anywhere;
 }
+.cv-msg.is-first .cv-bubble {
+    border-top-left-radius: var(--cv-r);
+}
+.cv-msg.is-last .cv-bubble {
+    border-bottom-left-radius: 4px;
+}
 .cv-msg.is-out .cv-bubble {
-    background: color-mix(in srgb, var(--tg-blue) 18%, var(--tg-panel));
+    border-radius: var(--cv-r) var(--cv-r-in) var(--cv-r-in) var(--cv-r);
+    background: var(--cv-out);
+}
+.cv-msg.is-out.is-first .cv-bubble {
+    border-top-right-radius: var(--cv-r);
+}
+.cv-msg.is-out.is-last .cv-bubble {
+    border-bottom-right-radius: 4px;
 }
 .cv-msg.is-deleted .cv-bubble {
-    border: 1px dashed var(--tg-red);
-    opacity: 0.85;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tg-red) 60%, transparent);
 }
 .cv-head {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 6px;
-    margin-bottom: 2px;
+    gap: 0 8px;
+    margin-bottom: 1px;
 }
 .cv-name {
     font-weight: 600;
-    font-size: 13.5px;
-    color: hsl(var(--cv-hue, 200) 60% 62%);
+    font-size: 14px;
+    color: hsl(var(--cv-hue, 200) 68% 68%);
 }
 html.theme-light .cv-name {
-    color: hsl(var(--cv-hue, 200) 55% 38%);
+    color: hsl(var(--cv-hue, 200) 65% 34%);
 }
 .cv-topic {
     font-size: 12px;
     color: var(--tg-blue);
 }
 .cv-fwd {
-    font-size: 12.5px;
-    color: var(--tg-blue);
     margin-bottom: 2px;
+    font-size: 13px;
+    color: var(--tg-blue);
 }
 .cv-reply {
     display: flex;
     flex-direction: column;
     width: 100%;
-    margin: 2px 0 4px;
-    padding: 3px 8px;
+    margin: 3px 0 5px;
+    padding: 4px 10px;
     border-left: 3px solid var(--tg-blue);
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--tg-blue) 10%, transparent);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--tg-blue) 13%, transparent);
     text-align: left;
-    font-size: 13px;
+    font-size: 13.5px;
+    line-height: 1.35;
+}
+.cv-reply:hover {
+    background: color-mix(in srgb, var(--tg-blue) 20%, transparent);
 }
 .cv-reply-name {
-    color: var(--tg-blue);
     font-weight: 600;
+    color: var(--tg-blue);
 }
 .cv-reply-text {
-    color: var(--tg-textSecondary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* Photos and videos fill the bubble; albums are a tight grid. */
 .cv-media {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 4px;
     margin: 4px 0;
 }
+.cv-media.is-visual {
+    display: grid;
+    gap: 2px;
+    width: 400px;
+    max-width: 100%;
+    overflow: hidden;
+    margin: 0;
+    border-radius: 4px;
+}
+.cv-media.is-visual:not([data-n="1"]) {
+    grid-template-columns: 1fr 1fr;
+}
+.cv-media.is-visual:is([data-n="3"], [data-n="5"], [data-n="7"], [data-n="9"]) > :first-child {
+    grid-column: 1 / -1;
+    aspect-ratio: 16 / 10;
+}
+.has-visual .cv-bubble {
+    padding: 3px;
+    overflow: hidden;
+}
+.has-visual :is(.cv-head, .cv-fwd, .cv-reply) {
+    margin-inline: 9px;
+}
+.has-visual .cv-reply {
+    width: calc(100% - 18px);
+}
+.has-visual .cv-head:first-child {
+    margin-block: 4px 5px;
+}
+.has-visual .cv-body {
+    padding: 6px 9px 3px;
+}
+/* The media follows the corners of the bubble it touches. */
+.has-visual .cv-media:first-child {
+    border-top-left-radius: inherit;
+    border-top-right-radius: 15px;
+}
+.has-visual.is-first .cv-media:first-child {
+    border-top-left-radius: 15px;
+}
+.is-bare .cv-media {
+    border-bottom-right-radius: 15px;
+}
 .cv-thumb {
     position: relative;
-    width: 160px;
-    height: 160px;
-    flex: 1 1 140px;
-    max-width: 100%;
-    border-radius: 8px;
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
     overflow: hidden;
-    background: var(--tg-bg);
+    background: color-mix(in srgb, var(--tg-text) 8%, transparent);
+}
+[data-n="1"] > .cv-thumb {
+    aspect-ratio: 4 / 3;
+}
+.cv-page .cv-thumb:focus-visible {
+    outline-offset: -3px;
+}
+/* A file next to photos keeps thumbs small instead of full width. */
+.cv-media:not(.is-visual) > .cv-thumb {
+    max-width: 240px;
+    border-radius: 10px;
 }
 .cv-thumb img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    transition: transform 0.25s;
 }
 .cv-thumb.is-broken img {
     visibility: hidden;
 }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .cv-thumb:hover img {
+        transform: scale(1.02);
+    }
+}
 .cv-play {
     position: absolute;
-    inset: 0;
+    top: 50%;
+    left: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 40px;
+    width: 52px;
+    height: 52px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.45);
     color: #fff;
-    text-shadow: 0 1px 6px rgb(0 0 0 / 0.6);
+    font-size: 28px;
 }
 .cv-file {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     width: 100%;
-    min-height: 40px;
-    padding: 6px 8px;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--tg-bg) 60%, transparent);
+    min-height: 48px;
+    padding: 4px;
+    border-radius: 12px;
     text-align: left;
-    font-size: 13.5px;
+    font-size: 14px;
+}
+button.cv-file:hover {
+    background: color-mix(in srgb, var(--tg-text) 6%, transparent);
 }
 .cv-file > i {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--tg-blue);
+    color: #fff;
     font-size: 20px;
-    color: var(--tg-blue);
 }
 .cv-file-name {
     flex: 1;
@@ -9971,42 +10178,73 @@ html.theme-light .cv-name {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.cv-file:disabled,
+/* Name over state, so the name keeps its room. */
 .cv-file.is-placeholder {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0 10px;
     cursor: default;
-    opacity: 0.8;
 }
 .cv-file.is-placeholder > i {
+    grid-row: 1 / 3;
+}
+.cv-file.is-placeholder > .cv-file-name {
+    grid-area: 1 / 2;
+    align-self: end;
+}
+.cv-file.is-placeholder > .cv-muted {
+    grid-area: 2 / 2;
+    align-self: start;
+}
+.cv-file.is-placeholder > .cv-dl {
+    grid-area: 1 / 3 / 3;
+}
+.cv-media:not(.is-visual) + .cv-body > .cv-meta:only-child {
+    margin-top: -4px;
+}
+.cv-file.is-placeholder > i {
+    background: color-mix(in srgb, var(--tg-text) 12%, transparent);
     color: var(--tg-textSecondary);
 }
 .cv-muted {
     color: var(--tg-textSecondary);
     font-size: 12px;
 }
+
+/* The time sits at the end of the last line when it fits there. */
+.cv-body {
+    font-size: 15.5px;
+    line-height: 1.4;
+}
+.cv-body::after {
+    content: "";
+    display: block;
+    clear: both;
+}
 .cv-text {
-    font-size: 15px;
-    line-height: 1.45;
     white-space: pre-wrap;
 }
 .cv-text a {
     color: var(--tg-blue);
     text-decoration: underline;
+    text-underline-offset: 2px;
 }
 .cv-text code {
-    padding: 0 3px;
-    border-radius: 4px;
-    background: var(--tg-bg);
+    padding: 0 4px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--tg-text) 10%, transparent);
     font-size: 0.92em;
 }
 .cv-text .cv-pre {
     display: block;
-    padding: 6px 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
     overflow-x: auto;
     white-space: pre;
 }
 .cv-quote {
     display: block;
-    padding-left: 8px;
+    padding-left: 10px;
     border-left: 3px solid var(--tg-blue);
 }
 .cv-mention {
@@ -10024,10 +10262,14 @@ html.theme-light .cv-name {
     cursor: auto;
 }
 .cv-meta {
-    margin-top: 2px;
-    text-align: right;
-    font-size: 11.5px;
+    float: right;
+    margin: 6px 0 0 12px;
+    font-size: 12px;
+    line-height: 1.3;
     color: var(--tg-textSecondary);
+}
+.is-out .cv-meta {
+    color: color-mix(in srgb, var(--tg-text) 72%, transparent);
 }
 .cv-time {
     color: inherit;
@@ -10036,10 +10278,159 @@ html.theme-light .cv-name {
 .cv-deleted {
     color: var(--tg-red);
 }
-.cv-empty {
-    margin: 32px 0;
-    text-align: center;
+/* A photo without a caption carries the time on it. */
+.is-bare .cv-bubble {
+    position: relative;
+}
+.is-bare .cv-body {
+    position: absolute;
+    right: 9px;
+    bottom: 9px;
+    padding: 0;
+}
+.is-bare .cv-meta {
+    margin: 0;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.55);
+    color: #fff;
+}
+.is-bare .cv-deleted {
+    color: #ff9d98;
+}
+
+/* Beside the bubble, so it never competes with the text. */
+.cv-more-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    align-self: center;
+    width: 32px;
+    height: 36px;
+    border-radius: 50%;
     color: var(--tg-textSecondary);
+    font-size: 17px;
+    opacity: 0.55;
+}
+.cv-more-btn:hover {
+    background: color-mix(in srgb, var(--tg-text) 10%, transparent);
+}
+@media (hover: hover) {
+    .cv-more-btn {
+        opacity: 0;
+        transition: opacity 0.12s;
+    }
+    .cv-msg:hover .cv-more-btn,
+    .cv-more-btn:focus-visible,
+    .cv-more-btn[aria-expanded="true"] {
+        opacity: 1;
+    }
+}
+
+/* Round button back to the newest message. */
+.cv-bottom {
+    position: sticky;
+    bottom: 12px;
+    z-index: 5;
+    display: flex;
+    justify-content: flex-end;
+    height: 0;
+    padding-right: 4px;
+    pointer-events: none;
+}
+.cv-newest {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    transform: translateY(-46px) scale(0.8);
+    border-radius: 50%;
+    background: var(--cv-bubble);
+    color: var(--tg-textSecondary);
+    font-size: 26px;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.18s, transform 0.18s, visibility 0.18s;
+}
+.cv-newest.is-shown {
+    transform: translateY(-46px);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+.cv-newest:hover {
+    color: var(--tg-blue);
+}
+@media (prefers-reduced-motion: reduce) {
+    .cv-newest,
+    .cv-thumb img {
+        transition: none;
+    }
+}
+@media (max-width: 767.98px) {
+    /* The quick-actions button would cover the messages. */
+    body:has(#page-messages:not(.hidden)) .fab {
+        display: none;
+    }
+    body:not([data-role="guest"]) #content-area:has(> #page-messages:not(.hidden)) {
+        padding-bottom: 0;
+    }
+}
+
+/* ── Header on small phones ──────────────────────────────────────────
+   The title needs the room: a healthy engine is just its dot (the status
+   bar below spells it out, and the bottom bar has the queue count). Other
+   states keep their label. Inside a chat its avatar and subtitle show. */
+@media (max-width: 419.98px) {
+    .engine-status-pill:is([data-state="running"], [data-state="stopped"], :not([data-state])) .engine-status-label,
+    #engine-status-pill .nav-badge {
+        display: none;
+    }
+    body.in-chat:has(#page-messages:not(.hidden)) #header-avatar {
+        display: flex !important;
+    }
+    .chat-head-link #page-title::after {
+        content: none;
+    }
+}
+/* From tablets to small laptops the sidebar is there too, which left the
+   title little or no room. A running engine is its dot (the status bar
+   spells it out) and its buttons are one tap away under that dot. */
+@media (min-width: 640px) and (max-width: 1319.98px) {
+    .engine-status-pill[data-state="running"] .engine-status-label,
+    #engine-status-pill .nav-badge {
+        display: none;
+    }
+    /* The general buttons are on every page outside a chat. */
+    body.in-chat #paste-url-btn,
+    body.in-chat #stories-btn {
+        display: none;
+    }
+}
+@media (min-width: 640px) and (max-width: 1099.98px) {
+    [role="group"]:has(> #monitor-stop-btn) {
+        display: none;
+    }
+    /* The avatar and name open the same page. */
+    body.in-chat:not([data-role="guest"]) #chat-details-btn {
+        display: none;
+    }
+    .chat-head-link #page-title::after {
+        content: none;
+    }
+}
+@media (max-width: 639.98px) {
+    body.in-chat #page-subtitle {
+        display: block;
+        font-size: 12px;
+        line-height: 1.25;
+    }
+    body.in-chat #page-title {
+        line-height: 1.25;
+    }
 }
 
 /* ── Import an existing collection (js/import.js, #129) ─────────────── */
@@ -10425,37 +10816,20 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
 }
 
 /* ── Conversation: Telegram media actions (js/conversation.js, #147) ── */
-.cv-dl,
-.cv-more-btn {
+.cv-dl {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: none;
-    border-radius: 8px;
-    color: var(--tg-blue);
-}
-.cv-dl {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 40px;
+    min-height: 40px;
     margin-left: auto;
+    border-radius: 50%;
+    color: var(--tg-blue);
     font-size: 20px;
 }
-.cv-more-btn {
-    min-width: 28px;
-    min-height: 28px;
-    margin-left: 2px;
-    vertical-align: middle;
-    font-size: 15px;
-    color: inherit;
-}
-.cv-dl:hover,
-.cv-more-btn:hover {
-    background: var(--tg-hover);
-}
-.cv-dl:focus-visible,
-.cv-more-btn:focus-visible {
-    outline: 2px solid var(--tg-blue);
-    outline-offset: 2px;
+.cv-dl:hover {
+    background: color-mix(in srgb, var(--tg-text) 10%, transparent);
 }
 
 /* ── Viewer info bar ─────────────────────────────────────────────────

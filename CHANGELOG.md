@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.25.0] — 2026-12-23
+### Changed
+- **New look for the saved conversation.** The page now reads like a chat app, on phones and computers, in the dark and light themes:
+  - One slim bar holds the search, with the calendar inside it. *Go to the first message* and the HTML / JSON exports are in its ⋮ menu. On phones it used to take two rows of boxes.
+  - Messages by one person sit together under one name with an avatar, and every person has a clearly different colour. The time shares the last line of the text.
+  - Photos and videos fill their bubble and albums are a tidy grid. A file that was not downloaded shows its full name above its state.
+  - The date stays in view while you scroll, and a round button takes you back to the newest message.
+- **Phone header:** a chat's name has room again. Its avatar and subtitle are shown, and a running engine is a green dot instead of a label (the status bar below still spells it out).
+### Fixed
+- **Tablets: the page title or chat name was missing from the header** because the buttons took all the space. The engine buttons are under the status dot there.
+- A poll in the saved conversation shows as one instead of an empty bubble.
+- Service worker cache version `v325000`.
+
 ## [3.24.1] — 2026-12-23
 ### Fixed
 - **File dates in the library were off by your time zone.** The server stores download times in UTC, and the gallery, the viewer and the duplicate finder read them as local time. In Bangkok, for example, a file downloaded at 12:35 showed 05:35, and files could be listed under the wrong day in *Today* / *Yesterday*. Stored times were always correct; only the display changes.
