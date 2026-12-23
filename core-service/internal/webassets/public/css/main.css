@@ -8750,6 +8750,31 @@ html.theme-light .cr-chips .account-chip {
     align-items: center;
     gap: 6px;
 }
+/* Between phone and desktop widths the search field keeps a usable width
+   and the other controls wrap below it. */
+@media (min-width: 640px) {
+    .queue-toolbar-row {
+        flex-wrap: wrap;
+    }
+    .queue-toolbar-row > :first-child {
+        flex: 1 1 14rem;
+    }
+}
+#queue-forward-backfill-form > p {
+    grid-column: 1 / -1;
+}
+/* The Forward view has more controls than fit next to the search field:
+   they take their own line, and the history form opens below them. */
+#queue-actions-inline:has([data-queue-bucket="forward"]:not(.hidden)) {
+    order: 1;
+    flex: 1 0 100%;
+    min-width: 0;
+}
+#queue-actions-inline .queue-bucket-actions,
+#queue-actions-inline [data-queue-bucket="forward"] {
+    flex-wrap: wrap;
+    min-width: 0;
+}
 #queue-empty-show-all.hidden {
     display: none;
 }
@@ -10431,4 +10456,44 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
 .cv-more-btn:focus-visible {
     outline: 2px solid var(--tg-blue);
     outline-offset: 2px;
+}
+
+/* ── Viewer info bar ─────────────────────────────────────────────────
+   The file name keeps a readable width: when the buttons do not fit next
+   to it they move to a line of their own. */
+.viewer-info-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    max-width: 80rem;
+    margin: 0 auto;
+}
+.viewer-info-text {
+    flex: 1 1 18rem;
+    min-width: 0;
+}
+.viewer-info-actions {
+    flex: 0 1 auto;
+    max-width: 100%;
+    margin-left: auto;
+}
+@media (max-width: 639.98px) {
+    .viewer-info-text,
+    .viewer-info-actions {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+    /* Six buttons on a phone: the chat name gives way, not the last button. */
+    .viewer-info-actions {
+        gap: 4px;
+    }
+    .viewer-info-actions > button,
+    .viewer-info-actions > a {
+        flex: none;
+    }
+    .viewer-info-actions #modal-group-chip {
+        flex: 0 1 auto;
+        min-width: 0;
+    }
 }

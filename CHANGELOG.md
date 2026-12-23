@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.24.1] — 2026-12-23
+### Fixed
+- **File dates in the library were off by your time zone.** The server stores download times in UTC, and the gallery, the viewer and the duplicate finder read them as local time. In Bangkok, for example, a file downloaded at 12:35 showed 05:35, and files could be listed under the wrong day in *Today* / *Yesterday*. Stored times were always correct; only the display changes.
+- **Viewer: the file name was squeezed to one letter on computers** by the buttons added next to it. It keeps a readable width now, and the buttons move to their own line when both do not fit. On phones the Download button was cut off at the edge when a chat name was shown.
+- **Queue → Forward: the toolbar ran off the page on wide screens** and hid the search field. The forward controls have their own line now. On tablets the Queue search field no longer shrinks to a few characters.
+### Changed
+- New screenshots of every page on the website and in the README, including the saved conversation, backfill options, forward routes and queue, processing history, chat folders, archive locations and the file menu.
+- Service worker cache version `v324100`.
+
 ## [3.24.0] — 2026-12-22
 Thanks to **[@vibe-coder-swaroop](https://github.com/vibe-coder-swaroop)** for #157.
 ### Added

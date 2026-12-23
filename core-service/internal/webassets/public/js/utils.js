@@ -9,9 +9,21 @@ export function formatBytes(bytes) {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
 }
 
+/**
+ * Milliseconds of a time sent by the server. The database writes UTC as
+ * "2026-12-23 05:35:00", which Date would read as local time. NaN for
+ * missing or invalid input.
+ */
+export function parseServerTime(input) {
+    if (typeof input === 'number') return input;
+    if (!input) return NaN;
+    const s = String(input).trim();
+    return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s) ? `${s.replace(' ', 'T')}Z` : s);
+}
+
 export function formatDate(dateStr) {
     if (!dateStr) return '';
-    return new Date(dateStr).toLocaleString();
+    return new Date(parseServerTime(dateStr)).toLocaleString();
 }
 
 /**
@@ -20,7 +32,7 @@ export function formatDate(dateStr) {
  */
 export function formatRelativeTime(input) {
     if (!input) return '';
-    const t = typeof input === 'number' ? input : Date.parse(input);
+    const t = parseServerTime(input);
     if (!Number.isFinite(t)) return '';
     const now = Date.now();
     const dSec = Math.max(0, Math.round((now - t) / 1000));

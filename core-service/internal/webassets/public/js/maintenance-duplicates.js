@@ -17,7 +17,7 @@
 
 import { ws } from './ws.js';
 import { api } from './api.js';
-import { showToast, escapeHtml } from './utils.js';
+import { showToast, escapeHtml, parseServerTime } from './utils.js';
 import { confirmSheet } from './sheet.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { fileTokenQuery } from './media-url.js';
@@ -126,7 +126,7 @@ function _createdAtMs(file) {
     const v = file?.createdAt;
     if (typeof v === 'number' && Number.isFinite(v)) return v;
     if (typeof v === 'string') {
-        const t = Date.parse(v);
+        const t = parseServerTime(v);
         return Number.isFinite(t) ? t : 0;
     }
     return 0;
@@ -136,7 +136,7 @@ function _renderRow(file, set) {
     const thumbUrl = `/api/thumbs/${encodeURIComponent(file.id)}?w=320`;
     const _ftq = fileTokenQuery();
     const fileUrl = `/files/${encodeURIComponent(file.filePath || '')}?inline=1${_ftq ? '&' + _ftq : ''}`;
-    const when = file.createdAt ? new Date(file.createdAt).toLocaleDateString() : '—';
+    const when = file.createdAt ? new Date(parseServerTime(file.createdAt)).toLocaleDateString() : '—';
     const sizeStr = file.fileSize ? _formatBytes(file.fileSize) : '';
     // `_delete` is the in-memory selection state — set by per-set keep
     // buttons, the bulk-keep buttons, and the default-selection pass.

@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { showToast, escapeHtml, formatBytes } from './utils.js';
+import { showToast, escapeHtml, formatBytes, parseServerTime } from './utils.js';
 import * as Notifications from './notifications.js';
 import * as Fonts from './fonts.js';
 import { ws } from './ws.js';
@@ -2510,7 +2510,7 @@ async function openDedupSheet(sets) {
         const thumb = thumbUrl
             ? `<img loading="lazy" decoding="async" class="w-12 h-12 object-cover rounded-md bg-tg-bg/40" src="${escapeHtml(thumbUrl)}" alt="" onerror="this.style.display='none'">`
             : `<div class="w-12 h-12 rounded-md bg-tg-bg/60 flex items-center justify-center text-tg-textSecondary"><i class="ri-file-line text-xl"></i></div>`;
-        const when = file.createdAt ? new Date(file.createdAt).toLocaleString() : '—';
+        const when = file.createdAt ? new Date(parseServerTime(file.createdAt)).toLocaleString() : '—';
         const checked = selected.has(file.id) ? 'checked' : '';
         return `
             <label class="flex items-center gap-2 p-2 rounded-md hover:bg-tg-hover cursor-pointer" data-file-row="${file.id}">

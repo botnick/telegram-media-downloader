@@ -46,7 +46,7 @@ import {
     renderRowSkeletons,
     renderGallerySkeletons,
 } from './components.js';
-import { formatRelativeTime, formatDuration } from './utils.js';
+import { formatRelativeTime, formatDuration, parseServerTime } from './utils.js';
 import { attachPullToRefresh } from './gestures.js';
 import {
     setupGallerySelect,
@@ -2840,7 +2840,7 @@ ${tileMenuBtn}
     <div class="tile-sub">${escapeHtml(groupLine)}${peerSubInline}</div>
 </div>
 <div class="tile-size">${escapeHtml(sizeLine)}</div>
-<div class="tile-date" title="${file.modified ? new Date(file.modified).toLocaleString() : ''}">${escapeHtml(dateLine)}</div>
+<div class="tile-date" title="${file.modified ? new Date(parseServerTime(file.modified)).toLocaleString() : ''}">${escapeHtml(dateLine)}</div>
 <div class="tile-actions">
     <button type="button" class="w-7 h-7 rounded-md hover:bg-tg-hover flex items-center justify-center text-tg-textSecondary"
             data-tile-open title="${escapeHtml(i18nT('viewer.open', 'Open'))}" aria-label="${escapeHtml(i18nT('viewer.open', 'Open'))}">
@@ -3535,7 +3535,7 @@ function groupFilesByTime(items) {
     const buckets = { today: [], yesterday: [], week: [], older: [] };
 
     items.forEach(({ file, originalIndex }) => {
-        const t = file.modified ? Date.parse(file.modified) : NaN;
+        const t = parseServerTime(file.modified);
         if (!Number.isFinite(t)) {
             buckets.older.push({ file, originalIndex });
             return;

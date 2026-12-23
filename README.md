@@ -175,35 +175,68 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/chats.webp" alt="Chats: pick which channels and groups to monitor"></td>
-    <td width="50%"><img src="docs/screenshots/chat-details.webp" alt="Chat details: monitoring, what to download, storage"></td>
+    <td width="50%"><img src="docs/screenshots/chat-details.webp" alt="Chat details: monitoring, backup completed, content filters, saved messages"></td>
   </tr>
   <tr>
-    <td align="center"><b>Chats</b> — monitor channels, groups and DMs; backfill history</td>
-    <td align="center"><b>Chat details</b> — what to download and storage, in one page</td>
+    <td align="center"><b>Chats</b> — monitor channels, groups and DMs; see new content at a glance</td>
+    <td align="center"><b>Chat details</b> — what to download, saved messages and forwarding, in one page</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/queue.webp" alt="Download queue with live progress, speed and ETA"></td>
-    <td><img src="docs/screenshots/palette.webp" alt="Go-anywhere palette (Ctrl+K)"></td>
+    <td><img src="docs/screenshots/conversation.webp" alt="Saved conversation: messages with their photos and replies, read offline"></td>
+    <td><img src="docs/screenshots/backfill.webp" alt="Backfill options: pull older, catch up, rescan or start from the first message"></td>
   </tr>
   <tr>
-    <td align="center"><b>Queue</b> — live progress, speed, ETA; pause, retry or cancel any file</td>
-    <td align="center"><b>Ctrl+K</b> — jump to any page, tool, setting or chat</td>
+    <td align="center"><b>Saved conversation</b> — read, search and export a chat offline, with its media in place</td>
+    <td align="center"><b>Backfill</b> — older posts, catch up, rescan, or from the very first message</td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/queue.webp" alt="Download queue with live progress, speed, ETA and priorities"></td>
+    <td><img src="docs/screenshots/forward-queue.webp" alt="Forward queue with pending, failed and forwarded jobs"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Queue</b> — live progress and speed; filters, priorities and download order</td>
+    <td align="center"><b>Forward queue</b> — survives restarts, waits out FloodWaits, retries what failed</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/forward.webp" alt="Auto-forward: custom caption, find and replace, and routes between forum topics"></td>
+    <td><img src="docs/screenshots/history.webp" alt="Processing history: every download attempt with its result"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Auto-forward</b> — custom captions, find and replace, topic-to-topic routes</td>
+    <td align="center"><b>Processing history</b> — what happened to every file, with filters and retry</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/chat-folders.webp" alt="Dashboard settings: start page, new content badges and chat folders"></td>
+    <td><img src="docs/screenshots/backup.webp" alt="Backup page: whole-app backup and archive locations"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Chat folders</b> — group chats your way and choose how new content is counted</td>
+    <td align="center"><b>Backup and archive</b> — one-file app backup; move old files to a drive or NAS</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/file-menu.webp" alt="Menu on a gallery file: show in conversation, open in Telegram, verify, download again"></td>
     <td><img src="docs/screenshots/viewer.webp" alt="Full-screen media viewer"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>File menu</b> — jump to the message, open in Telegram, verify or download again</td>
+    <td align="center"><b>Viewer</b> — swipe / arrow keys, pin, share link, download</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/palette.webp" alt="Go-anywhere palette (Ctrl+K)"></td>
     <td><img src="docs/screenshots/tools.webp" alt="Tools: library health, backup and sync, system"></td>
   </tr>
   <tr>
-    <td align="center"><b>Viewer</b> — swipe / arrow keys, pin, share link, download</td>
+    <td align="center"><b>Ctrl+K</b> — jump to any page, tool, setting or chat</td>
     <td align="center"><b>Tools</b> — duplicates, thumbnails, backups, cluster, maintenance</td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/screenshots/mobile-library.webp" alt="Library on a phone" width="24%">
-  <img src="docs/screenshots/mobile-viewer.webp" alt="Viewer on a phone" width="24%">
-  <img src="docs/screenshots/mobile-queue.webp" alt="Queue on a phone" width="24%">
-  <img src="docs/screenshots/mobile-chats-light.webp" alt="Chats on a phone, light theme" width="24%">
+  <img src="docs/screenshots/mobile-library.webp" alt="Library on a phone" width="19%">
+  <img src="docs/screenshots/mobile-conversation.webp" alt="Saved conversation on a phone" width="19%">
+  <img src="docs/screenshots/mobile-viewer.webp" alt="Viewer on a phone" width="19%">
+  <img src="docs/screenshots/mobile-queue.webp" alt="Queue on a phone" width="19%">
+  <img src="docs/screenshots/mobile-chats-light.webp" alt="Chats on a phone, light theme" width="19%">
 </p>
 <p align="center"><sub>The same dashboard on a phone, in dark or light theme. Screenshots use generated demo images and fictional chat names.</sub></p>
 
