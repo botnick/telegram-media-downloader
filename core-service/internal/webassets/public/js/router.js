@@ -45,6 +45,7 @@ const ADMIN_ROUTE_PREFIXES = [
     '/account/add',
     '/maintenance',
     '/messages',
+    '/search',
     '/import',
 ];
 // Settings sub-routes guests CAN reach. Everything else under /settings

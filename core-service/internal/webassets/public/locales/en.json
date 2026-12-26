@@ -3129,5 +3129,19 @@
     "alerts.err.blocked": "The bot cannot write to you. Open its chat in Telegram and press Start again.",
     "alerts.err.expired": "The link has expired. Start again with the token.",
     "alerts.err.offline": "Telegram cannot be reached from the server right now.",
-    "alerts.err.failed": "Something went wrong."
+    "alerts.err.failed": "Something went wrong.",
+    "search.title": "Search messages",
+    "search.subtitle": "Saved messages of every chat",
+    "search.placeholder": "Search every saved message",
+    "search.hint": "Type at least 2 characters. Words match in any order; put a phrase in \"quotes\" to match it exactly.",
+    "search.no_archive": "No messages are saved yet. Turn on “Save all messages” in a chat’s settings; a history backfill adds its older messages.",
+    "search.more": "Show more",
+    "search.all_chats": "All chats",
+    "search.count": "Messages found: {n}",
+    "search.chat": "Chat",
+    "search.from": "From",
+    "search.to": "To",
+    "palette.section.messages": "Messages",
+    "palette.search_messages": "Search messages for “{q}”",
+    "messages.search_all": "Search all chats"
 }

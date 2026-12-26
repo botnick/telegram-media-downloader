@@ -21,6 +21,7 @@ func registerMessageArchiveRoutes(mux *http.ServeMux, a *App) {
 	admin := func(h http.HandlerFunc) http.Handler { return a.requireAdmin(h) }
 	mux.Handle("GET /api/chats/{id}/messages", admin(a.handleArchivedMessages))
 	mux.Handle("GET /api/chats/{id}/messages/export", admin(a.handleArchivedExport))
+	mux.Handle("GET /api/messages/search", admin(a.handleMessageSearch))
 	registerMessageMediaRoutes(mux, a) // #147 per-message media actions
 }
 
@@ -84,19 +85,26 @@ func scanArchived(rows *sql.Rows) (archivedView, error) {
 	return v, err
 }
 
-// archiveSearchWhere matches q against text and sender names. Three or more
-// characters use the trigram index; shorter queries fall back to LIKE.
+// archiveSearchWhere matches q against text and sender names: every word, in
+// any order, and "quoted phrases" as they are. Words of three or more
+// characters use the trigram index; shorter ones fall back to LIKE.
 func archiveSearchWhere(q string) (string, []any) {
-	q = strings.TrimSpace(q)
-	if q == "" {
-		return "", nil
+	var phrases []string
+	var short string
+	var args []any
+	for _, term := range searchTerms(q) {
+		if utf8.RuneCountInString(term) >= 3 {
+			phrases = append(phrases, `"`+term+`"`)
+			continue
+		}
+		like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(term) + "%"
+		short += ` AND (text LIKE ? ESCAPE '\' OR sender_name LIKE ? ESCAPE '\')`
+		args = append(args, like, like)
 	}
-	if utf8.RuneCountInString(q) >= 3 {
-		phrase := `"` + strings.ReplaceAll(q, `"`, `""`) + `"`
-		return ` AND rowid IN (SELECT rowid FROM tgdl_chat_messages_fts WHERE tgdl_chat_messages_fts MATCH ?)`, []any{phrase}
+	if len(phrases) == 0 {
+		return short, args
 	}
-	like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q) + "%"
-	return ` AND (text LIKE ? ESCAPE '\' OR sender_name LIKE ? ESCAPE '\')`, []any{like, like}
+	return ` AND rowid IN (SELECT rowid FROM tgdl_chat_messages_fts WHERE tgdl_chat_messages_fts MATCH ?)` + short, append([]any{strings.Join(phrases, " AND ")}, args...)
 }
 
 // archivedPage lists messages of a chat, oldest first. before/after page by

@@ -480,7 +480,7 @@ export async function openAllSharesSheet() {
                             class="text-xs px-3 h-9 rounded-md border border-tg-border text-tg-textSecondary hover:text-red-400 hover:border-red-400/60 hover:bg-red-500/5 transition-colors inline-flex items-center gap-1.5 ${t0.expired === 0 ? 'opacity-50 cursor-not-allowed' : ''}"
                             ${t0.expired === 0 ? 'disabled' : ''}
                             title="${escapeHtml(i18nT('share.maint.cleanup_help', 'Revoke every link that already expired — keeps the list tidy.'))}">
-                        <i class="ri-broom-line" aria-hidden="true"></i>
+                        <i class="ri-brush-line" aria-hidden="true"></i>
                         <span data-i18n="share.maint.cleanup">Cleanup expired</span>
                     </button>
                 </div>

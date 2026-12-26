@@ -480,7 +480,7 @@ function _tileHtml(row) {
         `<button type="button" class="thumbs-tile-retry hidden" data-action="retry"` +
         ` aria-label="${i18nT('maintenance.thumbs.gallery.retry_aria', 'Rebuild this thumbnail')}"` +
         ` title="${i18nT('maintenance.thumbs.gallery.retry_title', 'Rebuild')}"><i class="ri-refresh-line"></i></button>` +
-        `<div class="thumbs-tile-failed-icon" aria-hidden="true"><i class="ri-image-off-line"></i></div>` +
+        `<div class="thumbs-tile-failed-icon" aria-hidden="true"><i class="ri-landscape-line"></i></div>` +
         '</div>'
     );
 }

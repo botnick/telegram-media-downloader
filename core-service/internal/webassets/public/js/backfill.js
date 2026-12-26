@@ -1015,7 +1015,7 @@ function renderActiveRow(job) {
                         ${escapeHtml(groupName)}
                     </a>
                     <div class="text-xs text-tg-textSecondary mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
-                        <span class="inline-flex items-center gap-1"><i class="ri-target-line"></i> ${escapeHtml(target)}${job.mode ? ` · ${escapeHtml(modeLabel(job.mode))}` : ''}</span>
+                        <span class="inline-flex items-center gap-1"><i class="ri-focus-3-line"></i> ${escapeHtml(target)}${job.mode ? ` · ${escapeHtml(modeLabel(job.mode))}` : ''}</span>
                         <span class="inline-flex items-center gap-1"><i class="ri-file-list-line"></i> <span data-row-processed>${escapeHtml(i18nTf('backfill.row.processed', { n: processed }, `${processed} processed`))}</span></span>
                         <span class="inline-flex items-center gap-1"><i class="ri-download-line"></i> <span data-row-downloaded>${escapeHtml(i18nTf('backfill.row.downloaded', { n: downloaded }, `${downloaded} downloaded`))}</span></span>
                         <span class="inline-flex items-center gap-1" data-elapsed="${job.startedAt || ''}"><i class="ri-time-line"></i><span data-elapsed-text>${escapeHtml(i18nTf('backfill.row.elapsed', { t: elapsed }, `elapsed ${elapsed}`))}</span></span>
@@ -1372,7 +1372,7 @@ function renderRecentRow(job, attempts = 1) {
                         ${attemptsBadge}
                     </div>
                     <div class="text-xs text-tg-textSecondary mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
-                        <span><i class="ri-target-line"></i> ${escapeHtml(target)}${job.mode ? ` · ${escapeHtml(modeLabel(job.mode))}` : ''}</span>
+                        <span><i class="ri-focus-3-line"></i> ${escapeHtml(target)}${job.mode ? ` · ${escapeHtml(modeLabel(job.mode))}` : ''}</span>
                         ${job.requeuedFailed ? `<span><i class="ri-restart-line"></i> ${escapeHtml(i18nTf('backfill.row.requeued_failed', { n: job.requeuedFailed }, `${job.requeuedFailed} failed retried`))}</span>` : ''}
                         <span><i class="ri-file-list-line"></i> ${escapeHtml(i18nTf('backfill.row.processed', { n: job.processed || 0 }, `${job.processed || 0} processed`))}</span>
                         <span><i class="ri-download-line"></i> ${escapeHtml(i18nTf('backfill.row.downloaded', { n: job.downloaded || 0 }, `${job.downloaded || 0} downloaded`))}</span>

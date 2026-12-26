@@ -28,6 +28,7 @@ const PLACE = {
     backfill: 'groups',
     chat: 'groups', // a chat's details page (#/groups/<id>, js/chat-details.js)
     messages: 'viewer', // a chat's archived conversation (#/messages/<id>)
+    search: 'viewer', // search over every saved message (#/search)
     import: 'groups', // import an existing collection into a chat (#/import/<id>)
     queue: 'queue',
     settings: 'settings',

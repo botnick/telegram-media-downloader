@@ -129,7 +129,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - **Message archive** (per chat, off by default): saves the text of every
   message with senders, replies, forwards, topics and service messages,
   keeps messages deleted on Telegram, and shows them as a conversation you
-  can read offline, search and export to HTML or JSON.
+  can read offline, search and export to HTML or JSON. One search looks
+  through the saved messages of every chat.
 - **Comments** of a channel: *Comments…* on the channel's page adds its
   discussion group, where Telegram keeps every comment, as a chat (joining
   it when needed). Live monitoring and backfills then download the files

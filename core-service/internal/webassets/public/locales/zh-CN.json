@@ -3129,5 +3129,19 @@
     "alerts.err.blocked": "机器人无法给您发消息。请在 Telegram 中打开它的聊天并再次点击“开始”。",
     "alerts.err.expired": "链接已过期，请重新输入令牌。",
     "alerts.err.offline": "服务器当前无法连接 Telegram。",
-    "alerts.err.failed": "出错了。"
+    "alerts.err.failed": "出错了。",
+  "search.title": "搜索消息",
+  "search.subtitle": "所有聊天中已保存的消息",
+  "search.placeholder": "搜索所有已保存的消息",
+  "search.hint": "请至少输入 2 个字符。词语顺序不限；用英文 \"引号\" 括起来可精确匹配短语。",
+  "search.no_archive": "尚未保存任何消息。请在聊天设置中开启“保存所有消息”；回填历史可补充较早的消息。",
+  "search.more": "显示更多",
+  "search.all_chats": "所有聊天",
+  "search.count": "找到 {n} 条消息",
+  "search.chat": "聊天",
+  "search.from": "从",
+  "search.to": "到",
+  "palette.section.messages": "消息",
+  "palette.search_messages": "在消息中搜索“{q}”",
+  "messages.search_all": "搜索所有聊天"
 }

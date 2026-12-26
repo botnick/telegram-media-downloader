@@ -3129,5 +3129,19 @@
     "alerts.err.blocked": "บอทส่งข้อความหาคุณไม่ได้ เปิดแชทของบอทใน Telegram แล้วกด Start อีกครั้ง",
     "alerts.err.expired": "ลิงก์หมดอายุแล้ว เริ่มใหม่ด้วยโทเคนอีกครั้ง",
     "alerts.err.offline": "ตอนนี้เซิร์ฟเวอร์ติดต่อ Telegram ไม่ได้",
-    "alerts.err.failed": "เกิดข้อผิดพลาด"
+    "alerts.err.failed": "เกิดข้อผิดพลาด",
+    "search.title": "ค้นหาข้อความ",
+    "search.subtitle": "ข้อความที่บันทึกไว้ของทุกแชต",
+    "search.placeholder": "ค้นหาในทุกข้อความที่บันทึกไว้",
+    "search.hint": "พิมพ์อย่างน้อย 2 ตัวอักษร คำที่พิมพ์สลับลำดับได้ ถ้าต้องการวลีตรงตัวให้ใส่ใน \"เครื่องหมายคำพูด\"",
+    "search.no_archive": "ยังไม่มีข้อความที่บันทึกไว้ เปิด “เก็บข้อความทั้งหมด” ในหน้าตั้งค่าของแชต แล้วดึงย้อนหลังเพื่อเก็บข้อความเก่า",
+    "search.more": "แสดงเพิ่ม",
+    "search.all_chats": "ทุกแชต",
+    "search.count": "พบ {n} ข้อความ",
+    "search.chat": "แชต",
+    "search.from": "ตั้งแต่",
+    "search.to": "ถึง",
+    "palette.section.messages": "ข้อความ",
+    "palette.search_messages": "ค้นหา “{q}” ในข้อความ",
+    "messages.search_all": "ค้นหาทุกแชต"
 }

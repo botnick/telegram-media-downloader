@@ -3129,5 +3129,19 @@
     "alerts.err.blocked": "Bot tidak bisa mengirim pesan kepada Anda. Buka obrolannya di Telegram dan tekan Start lagi.",
     "alerts.err.expired": "Tautan kedaluwarsa. Mulai lagi dengan token.",
     "alerts.err.offline": "Server tidak dapat menjangkau Telegram saat ini.",
-    "alerts.err.failed": "Terjadi kesalahan."
+    "alerts.err.failed": "Terjadi kesalahan.",
+    "search.title": "Cari pesan",
+    "search.subtitle": "Pesan tersimpan dari semua chat",
+    "search.placeholder": "Cari di semua pesan tersimpan",
+    "search.hint": "Ketik minimal 2 karakter. Urutan kata bebas; beri \"tanda kutip\" pada frasa agar dicari persis.",
+    "search.no_archive": "Belum ada pesan tersimpan. Aktifkan “Simpan semua pesan” di pengaturan chat; pengisian riwayat menambahkan pesan lamanya.",
+    "search.more": "Tampilkan lagi",
+    "search.all_chats": "Semua chat",
+    "search.count": "Pesan ditemukan: {n}",
+    "search.chat": "Chat",
+    "search.from": "Dari",
+    "search.to": "Sampai",
+    "palette.section.messages": "Pesan",
+    "palette.search_messages": "Cari “{q}” di pesan",
+    "messages.search_all": "Cari di semua chat"
 }

@@ -21,13 +21,14 @@ import { getLatest as monitorStatus, refreshNow as refreshMonitor } from './moni
 import { TOOL_GROUPS, TOOLS, getGroup, groupOfTool, toolHref, groupHref } from './tools-catalog.js';
 
 const MAX_RESULTS = 60;
-const SECTION_ORDER = ['actions', 'pages', 'tools', 'settings', 'chats'];
+const SECTION_ORDER = ['actions', 'pages', 'tools', 'settings', 'chats', 'messages'];
 const SECTION_LABEL = {
     actions: () => i18nT('palette.section.actions', 'Actions'),
     pages: () => i18nT('palette.section.pages', 'Pages'),
     tools: () => i18nT('palette.section.tools', 'Tools'),
     settings: () => i18nT('palette.section.settings', 'Settings'),
     chats: () => i18nT('palette.section.chats', 'Chats'),
+    messages: () => i18nT('palette.section.messages', 'Messages'),
 };
 
 let _open = null; // the open sheet handle
@@ -95,6 +96,11 @@ function pageItems() {
                 icon: 'ri-download-cloud-2-line',
                 href: '#/queue',
                 words: 'downloads active paused failed',
+            }),
+            item('pages', i18nT('search.title', 'Search messages'), 'Search messages', {
+                icon: 'ri-search-eye-line',
+                href: '#/search',
+                words: 'find text archive conversation saved',
             }),
             item('pages', i18nT('tools.title', 'Tools'), 'Tools', {
                 icon: 'ri-tools-line',
@@ -356,6 +362,17 @@ function score(it, q, tokens) {
     return 0;
 }
 
+// Last in every list: the same words in the saved messages.
+function messageItems(q) {
+    if (!isAdmin() || Array.from(q).length < 2) return [];
+    return [
+        item('messages', i18nTf('palette.search_messages', { q }, `Search messages for “${q}”`), '', {
+            icon: 'ri-search-eye-line',
+            href: `#/search?q=${encodeURIComponent(q)}`,
+        }),
+    ];
+}
+
 function search(all, raw) {
     const q = norm(raw);
     if (!q) {
@@ -379,7 +396,7 @@ function search(all, raw) {
             SECTION_ORDER.indexOf(a.it.section) - SECTION_ORDER.indexOf(b.it.section) ||
             a.it.label.localeCompare(b.it.label),
     );
-    return hits.slice(0, MAX_RESULTS).map((h) => h.it);
+    return [...hits.slice(0, MAX_RESULTS).map((h) => h.it), ...messageItems(raw.trim())];
 }
 
 // --------------------------------------------------------------- UI

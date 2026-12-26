@@ -115,6 +115,11 @@ not only its media. It is off by default.
   quotes (loaded even when it is far away) and open downloaded media in
   the viewer. *Show in conversation* in the media viewer opens the message
   a file came from.
+- **Searching every chat:** *Search messages* in **Search or jump to…**
+  (Ctrl+K) or `#/search` looks through the saved messages of all chats at
+  once, newest first, with filters for chat and date. Words match in any
+  order, in the text or the sender's name; `"quotes"` match a phrase
+  exactly. The search inside a conversation follows the same rules.
 - **Export:** HTML (one readable page) or JSON, oldest message first.
 - **Access:** admin only. Guests cannot read the archive.
 - **Removing it:** turning the switch off stops saving; messages already

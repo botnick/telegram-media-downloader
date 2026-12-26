@@ -1169,6 +1169,12 @@ function renderPage(page, params = {}) {
         el.className = 'hidden';
         document.getElementById('content-area')?.appendChild(el);
     }
+    if (page === 'search' && !document.getElementById('page-search')) {
+        const el = document.createElement('div');
+        el.id = 'page-search';
+        el.className = 'hidden';
+        document.getElementById('content-area')?.appendChild(el);
+    }
     if (page === 'chat') {
         // The page's container is created by js/chat-details.js; make sure
         // it's there before the show/hide pass below.
@@ -1270,6 +1276,12 @@ function renderPage(page, params = {}) {
         import('./import.js')
             .then((m) => m.showImport({ groupId: params.groupId, name }))
             .catch((e) => console.error('import', e));
+    } else if (page === 'search') {
+        _setPageText('title', 'search.title', 'Search messages');
+        _setPageText('subtitle', 'search.subtitle', 'Saved messages of every chat');
+        import('./message-search.js')
+            .then((m) => m.showMessageSearch())
+            .catch((e) => console.error('message search', e));
     } else if (page === 'messages') {
         const name = getGroupName(params.groupId);
         _setPageRaw('title', name);
@@ -1498,6 +1510,8 @@ function registerRoutes() {
         }
         renderPage('groups');
     });
+    // Search over every saved message (js/message-search.js).
+    router.route('/search', () => renderPage('search'));
     // A chat's archived conversation (#126, js/conversation.js).
     router.route('/messages/:groupId', ({ params }) => {
         renderPage('messages', { groupId: params.groupId, navKey: 'viewer' });
@@ -2091,6 +2105,7 @@ const PAGE_HEADER_ICON = {
     groups: 'ri-chat-3-line',
     backfill: 'ri-history-line',
     queue: 'ri-list-check-2',
+    search: 'ri-search-eye-line',
     settings: 'ri-settings-3-line',
     maintenance: 'ri-tools-line',
     'maintenance-duplicates': 'ri-file-copy-2-line',

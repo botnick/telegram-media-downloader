@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.27.0] — 2026-12-26
+### Added
+- **Search messages across every chat.** One page finds text and sender names in all saved messages, newest first, with the words highlighted. Filter by chat (each shows how many messages match) and by date. A result opens its conversation at that message, and Back returns to the same place in the results. Open it from **Search or jump to…** (Ctrl+K): type anything and choose *Search messages*, or from the ⋮ menu of a conversation. It covers chats with *Save all messages* on; admin only.
+- `GET /api/messages/search`.
+### Changed
+- Searching inside one conversation also matches words in any order. Put a phrase in "quotes" to match it exactly.
+- Service worker cache version `v327000`.
+### Fixed
+- Five buttons and labels showed an empty space instead of their icon (backfill target, share-link cleanup, thumbnail errors, seek-bar activity and the mini player's expand button).
+
 ## [3.26.0] — 2026-12-26
 ### Added
 - **Telegram alerts.** Get a message in Telegram when something needs you, even with the dashboard closed. Set it up under **Settings → Telegram alerts**: make a bot with @BotFather, paste its token and press Start. It tells you about:

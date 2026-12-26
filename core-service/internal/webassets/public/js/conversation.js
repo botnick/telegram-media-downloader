@@ -503,6 +503,11 @@ function pageMenuItems() {
                 return jumpLoad({ oldest: true });
             },
         },
+        {
+            icon: 'ri-search-eye-line',
+            label: i18nT('messages.search_all', 'Search all chats'),
+            run: () => navigate(`#/search${cur.q ? `?q=${encodeURIComponent(cur.q)}` : ''}`),
+        },
         { icon: 'ri-file-code-line', label: i18nT('messages.export.html', 'Export as a web page (HTML)'), run: () => download('html') },
         { icon: 'ri-braces-line', label: i18nT('messages.export.json', 'Export as JSON'), run: () => download('json') },
     ];
