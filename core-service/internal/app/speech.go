@@ -17,11 +17,12 @@ import (
 	"github.com/botnick/telegram-media-downloader/core-service/internal/asr"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/backup"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/seekbar"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/speech"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
-// Speech to text: one worker sends the sound of videos and voice messages to
-// the engine the operator connected and keeps the text (tgdl_transcripts).
+// Speech to text: one worker gives the sound of videos and voice messages to
+// the built-in engine, or to one the operator connected, and keeps the text (tgdl_transcripts).
 // What is left to do is read from the library each time, so a restart needs
 // no queue. A file somebody asked for goes first, then newest first.
 
@@ -32,6 +33,7 @@ const (
 	speechMissingFor = 1 * time.Hour    // until a file that is not there is tried again
 	speechMaxWait    = 30 * time.Minute // between tries while the engine is down
 	speechTries      = 3                // before a file counts as the problem
+	speechLocalModel = "built-in/"      // and the pack, where a model name is kept
 )
 
 // Row states. "long" was over the length limit and never sent; "removed"
@@ -45,6 +47,7 @@ const (
 )
 
 type speechState struct {
+	Local      string `json:"local"` // the pack of the built-in engine; empty: another engine
 	Endpoint   string `json:"endpoint"`
 	URL        string `json:"url"` // as typed
 	Key        string `json:"key"` // sealed, base64
@@ -60,7 +63,17 @@ type speechState struct {
 	LastError  string `json:"lastError"`
 }
 
-func (s *speechState) connected() bool { return s.Endpoint != "" }
+func (s *speechState) connected() bool { return s.Endpoint != "" || s.Local != "" }
+
+// speechEngine writes down one part of a recording; see asr.Engine.
+type speechEngine interface {
+	TranscribeAll(ctx context.Context, samples []int16) (result asr.Result, windows bool, err error)
+}
+
+type speechDownload struct {
+	Done  int64 `json:"done"`
+	Total int64 `json:"total"`
+}
 
 type speechCurrent struct {
 	ID       int64  `json:"id"`
@@ -72,10 +85,15 @@ type speechCurrent struct {
 type speechService struct {
 	app    *App
 	client *http.Client
+	local  *speech.Engine
+	// Downloads follow redirects, engines do not get to.
+	downloads *http.Client
 
 	mu      sync.Mutex // guards everything below
 	state   speechState
 	current *speechCurrent
+	fetch   *speechDownload
+	stop    context.CancelFunc  // of the download
 	missing map[int64]time.Time // files that were not there: when
 	tries   map[int64]int
 	waits   int // engine failures in a row
@@ -88,7 +106,7 @@ type speechService struct {
 
 func newSpeechService(a *App) *speechService {
 	return &speechService{
-		app: a, client: asr.NewHTTPClient(), wake: make(chan struct{}, 1), ffmpeg: seekbar.FFmpegPath,
+		app: a, client: asr.NewHTTPClient(), local: speech.New(filepath.Join(a.dataDir, "speech")), downloads: &http.Client{}, wake: make(chan struct{}, 1), ffmpeg: seekbar.FFmpegPath,
 		patience: []time.Duration{5 * time.Second, 20 * time.Second, time.Minute},
 		state:    defaultSpeechState(), missing: map[int64]time.Time{}, tries: map[int64]int{},
 	}
@@ -138,6 +156,15 @@ func (s *speechService) run(ctx context.Context) {
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		for s.step(ctx) {
+		}
+		s.local.Rest()
+		s.mu.Lock()
+		unused := s.state.Local == ""
+		s.mu.Unlock()
+		if unused {
+			if err := s.local.Remove(); err != nil {
+				s.logf("%v", err)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -199,6 +226,9 @@ func (s *speechService) step(ctx context.Context) bool {
 	if ctx.Err() != nil || !state.connected() || wait > 0 || s.ffmpeg() == "" {
 		return false
 	}
+	if missing := s.local.Missing(speech.Files(state.Local)); len(missing) > 0 {
+		return s.download(ctx, state, missing)
+	}
 	file, err := s.next(ctx, state)
 	if err != nil {
 		s.logf("looking for files failed: %v", err)
@@ -244,6 +274,63 @@ func (s *speechService) step(ctx context.Context) bool {
 		s.state.LastError = ""
 		_ = s.saveLocked(ctx)
 	}
+	return true
+}
+
+// download fetches the models of the built-in engine; false when it has to
+// wait before the next try.
+func (s *speechService) download(ctx context.Context, state speechState, files []speech.File) bool {
+	total := speech.Size(state.Local)
+	before := total
+	for _, f := range files {
+		before -= f.Size
+	}
+	work, cancel := context.WithCancel(ctx)
+	defer cancel()
+	s.mu.Lock()
+	if s.state != state {
+		s.mu.Unlock()
+		return true
+	}
+	s.fetch, s.stop = &speechDownload{Done: before, Total: total}, cancel
+	s.mu.Unlock()
+	s.publish()
+	defer s.publish()
+	shown := time.Now()
+	var err error
+	for _, f := range files {
+		err = s.local.Fetch(work, s.downloads, f, func(done int64) {
+			s.mu.Lock()
+			s.fetch = &speechDownload{Done: before + done, Total: total}
+			s.mu.Unlock()
+			if time.Since(shown) > 500*time.Millisecond {
+				shown = time.Now()
+				s.publish()
+			}
+		})
+		if err != nil {
+			break
+		}
+		before += f.Size
+	}
+	stopped := work.Err() != nil
+	s.mu.Lock()
+	s.fetch, s.stop = nil, nil
+	s.mu.Unlock()
+	if stopped {
+		return ctx.Err() == nil
+	}
+	if err != nil {
+		s.pause(ctx, state, err, 0)
+		return false
+	}
+	s.mu.Lock()
+	s.waits = 0
+	if s.state.LastError != "" {
+		s.state.LastError = ""
+		_ = s.saveLocked(ctx)
+	}
+	s.mu.Unlock()
 	return true
 }
 
@@ -364,9 +451,11 @@ func (s *speechService) transcribe(ctx context.Context, state speechState, file 
 	if !file.asked && state.MaxMinutes > 0 && length > float64(state.MaxMinutes)*60 {
 		return s.store(ctx, file.id, speechRow{status: speechLong})
 	}
-	engine, err := s.engine(ctx, state)
-	if err != nil {
-		return err
+	var engine speechEngine = s.local.Recording(state.Local, state.Language)
+	if state.Local == "" {
+		if engine, err = s.engine(ctx, state); err != nil {
+			return err
+		}
 	}
 	reader, err := asr.Open(ctx, s.ffmpeg(), path)
 	if err != nil {
@@ -408,7 +497,7 @@ func (s *speechService) transcribe(ctx context.Context, state speechState, file 
 
 // ask sends one part. In the middle of a file it waits for an engine that is
 // busy or restarting, so that the parts before are not sent again.
-func (s *speechService) ask(ctx context.Context, engine *asr.Engine, samples []int16, patient bool) (asr.Result, bool, error) {
+func (s *speechService) ask(ctx context.Context, engine speechEngine, samples []int16, patient bool) (asr.Result, bool, error) {
 	for _, wait := range s.patience {
 		result, windows, err := engine.TranscribeAll(ctx, samples)
 		var answer *asr.Error
@@ -554,7 +643,7 @@ func (s *speechService) pause(ctx context.Context, state speechState, err error,
 	s.logf("%v", err)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state.Endpoint != state.Endpoint || s.state.Model != state.Model || s.state.Key != state.Key {
+	if s.state.Local != state.Local || s.state.Endpoint != state.Endpoint || s.state.Model != state.Model || s.state.Key != state.Key {
 		return // another engine by now
 	}
 	if wait <= 0 {
@@ -601,7 +690,7 @@ func (s *speechService) progress(id int64, percent int) {
 func (s *speechService) publish() {
 	s.mu.Lock()
 	current := s.current
-	payload := map[string]any{"current": nil}
+	payload := map[string]any{"current": nil, "download": s.fetch}
 	if current != nil {
 		payload["current"] = map[string]any{"id": current.ID, "name": current.Name, "progress": current.Progress}
 	}
@@ -614,6 +703,9 @@ func (s *speechService) publish() {
 func (s *speechService) stopLocked() {
 	if s.current != nil {
 		s.current.cancel()
+	}
+	if s.stop != nil {
+		s.stop()
 	}
 	s.waits, s.retryAt = 0, time.Time{}
 	s.poke()

@@ -174,3 +174,18 @@ func (t *tail) Write(p []byte) (int, error) {
 }
 
 func (t *tail) String() string { return t.buf.String() }
+
+// Pieces cuts sound at quiet moments into pieces of at most longest samples,
+// as pairs of from and to.
+func Pieces(samples []int16, longest, slack int) [][2]int {
+	var out [][2]int
+	for at := 0; at < len(samples); {
+		end := len(samples)
+		if end-at > longest {
+			end = at + quietest(samples[at:at+longest], longest-slack)
+		}
+		out = append(out, [2]int{at, end})
+		at = end
+	}
+	return out
+}

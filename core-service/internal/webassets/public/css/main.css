@@ -11129,7 +11129,7 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
 }
 .sp-engines {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
 .sp-engines button {
@@ -11137,6 +11137,24 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
     padding: 6px 8px;
     border-radius: 8px;
     font-size: 13px;
+}
+.sp-engines .tg-btn-secondary[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 2px var(--tg-blue);
+    color: var(--tg-blue) !important;
+}
+.sp-start {
+    margin-top: 10px;
+}
+.sp-packs {
+    min-width: 0;
+    margin: 10px 0 0;
+}
+.sp-radio {
+    border-radius: 50%;
+}
+.sp-link {
+    color: var(--tg-blue);
+    text-decoration: underline;
 }
 
 /* Spoken text beside the player (js/viewer-transcript.js) */

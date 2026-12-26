@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -407,4 +409,60 @@ func TestSpeechStopsAndRestarts(t *testing.T) {
 	if err := fresh.load(context.Background()); err != nil || fresh.state != a.speech.state || !fresh.state.connected() {
 		t.Fatalf("loaded %+v (%v)", fresh.state, err)
 	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestSpeechBuiltIn(t *testing.T) {
+	a, token := archiveTestApp(t, true)
+	var asked atomic.Int64
+	hang := make(chan struct{})
+	a.speech.downloads = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		if asked.Add(1) == 1 {
+			return &http.Response{StatusCode: http.StatusBadGateway, Status: "502 Bad Gateway", Body: http.NoBody}, nil
+		}
+		select {
+		case <-hang:
+		case <-r.Context().Done():
+		}
+		return nil, errors.New("gone")
+	})}
+	for body, want := range map[string]string{`{"pack":"some"}`: "BAD_PACK", `{"pack":"th-en","language":"ja"}`: "BAD_LANGUAGE"} {
+		if code, out := speechCall(t, a, token, "PUT", "/api/speech/local", body); code != 400 || out["code"] != want {
+			t.Errorf("%s = %d %v", body, code, out)
+		}
+	}
+	code, out := speechCall(t, a, token, "PUT", "/api/speech/local", `{"pack":"all","auto":true}`)
+	if code != 200 || out["connected"] != true || out["local"] != "all" || out["auto"] != true || out["url"] != "" {
+		t.Fatalf("turn on = %d %v", code, out)
+	}
+	view := func() map[string]any {
+		_, out := speechCall(t, a, token, "GET", "/api/speech", "")
+		return out
+	}
+	// A download that fails says so and waits; asking again starts it at once.
+	waitSpeech(t, "the failed download shows", func() bool {
+		return strings.Contains(fmt.Sprint(view()["lastError"]), "502") && view()["download"] == nil
+	})
+	if code, out := speechCall(t, a, token, "PUT", "/api/speech/local", `{"pack":"th-en","language":"th"}`); code != 200 || out["lastError"] != "" || out["auto"] != true {
+		t.Fatalf("change = %d %v", code, out)
+	}
+	waitSpeech(t, "the download runs", func() bool { return view()["download"] != nil })
+	// Another engine ends the download.
+	fake := newSpeechFake(t, func(int, map[string]string) (int, string) { return 200, `{"text":"x"}` })
+	if out := connectSpeech(t, a, token, fake, "m"); out["local"] != "" || out["model"] != "m" {
+		t.Fatalf("connect = %v", out)
+	}
+	waitSpeech(t, "the download ends", func() bool { return view()["download"] == nil })
+	speechCall(t, a, token, "PUT", "/api/speech/local", `{"pack":"all"}`)
+	if code, out := speechCall(t, a, token, "DELETE", "/api/speech", ""); code != 200 || out["connected"] != false || out["local"] != "" {
+		t.Fatalf("turn off = %d %v", code, out)
+	}
+	waitSpeech(t, "the files are gone", func() bool {
+		_, err := os.Stat(filepath.Join(a.dataDir, "speech"))
+		return view()["download"] == nil && os.IsNotExist(err)
+	})
+	close(hang)
 }

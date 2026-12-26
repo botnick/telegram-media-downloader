@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/asr"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/auth"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/speech"
 )
 
 func registerSpeechRoutes(mux *http.ServeMux, a *App) {
@@ -21,6 +23,7 @@ func registerSpeechRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("GET /api/speech", a.requireAdmin(http.HandlerFunc(s.handleGet)))
 	mux.Handle("PUT /api/speech", a.requireAdmin(http.HandlerFunc(s.handleSave)))
 	mux.Handle("DELETE /api/speech", a.requireAdmin(http.HandlerFunc(s.handleRemove)))
+	mux.Handle("PUT /api/speech/local", a.requireAdmin(http.HandlerFunc(s.handleLocal)))
 	mux.Handle("PUT /api/speech/engine", a.requireAdmin(http.HandlerFunc(s.handleEngine)))
 	mux.Handle("POST /api/speech/existing", a.requireAdmin(http.HandlerFunc(s.handleExisting)))
 	mux.Handle("GET /api/downloads/{id}/transcript", a.requireSession(http.HandlerFunc(s.handleTranscript)))
@@ -38,6 +41,7 @@ func (s *speechService) view(ctx context.Context) (map[string]any, error) {
 	if s.current != nil {
 		current = map[string]any{"id": s.current.ID, "name": s.current.Name, "progress": s.current.Progress}
 	}
+	download := s.fetch
 	retryAt := int64(0)
 	if time.Until(s.retryAt) > 0 {
 		retryAt = s.retryAt.UnixMilli()
@@ -46,6 +50,7 @@ func (s *speechService) view(ctx context.Context) (map[string]any, error) {
 	view := map[string]any{
 		"connected": state.connected(), "url": state.URL, "hasKey": state.Key != "", "model": state.Model, "language": state.Language, "timed": !state.Plain,
 		"auto": state.Auto, "audio": state.Audio, "video": state.Video, "maxMinutes": state.MaxMinutes, "existing": state.Existing,
+		"local": state.Local, "download": download, "sizes": map[string]int64{speech.ThaiEnglish: speech.Size(speech.ThaiEnglish), speech.Every: speech.Size(speech.Every)},
 		"lastError": state.LastError, "retryAt": retryAt, "current": current, "ffmpeg": s.ffmpeg() != "",
 	}
 	var done, failed, long, queued, left, seconds int64
@@ -74,6 +79,50 @@ func (s *speechService) writeView(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *speechService) handleGet(w http.ResponseWriter, r *http.Request) { s.writeView(w, r) }
+
+// handleLocal switches the built-in engine on. Its models are downloaded by
+// the worker; until then files wait.
+func (s *speechService) handleLocal(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Pack     string `json:"pack"`
+		Language string `json:"language"`
+		Auto     bool   `json:"auto"` // also switch new files on
+	}
+	if err := decodeBody(w, r, &body); err != nil {
+		return
+	}
+	if speech.Files(body.Pack) == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "pack must be all or th-en", "code": "BAD_PACK"})
+		return
+	}
+	if body.Language != "" && !slices.Contains(speech.Languages(body.Pack), body.Language) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "this engine does not know the language", "code": "BAD_LANGUAGE"})
+		return
+	}
+	newest := int64(0)
+	if err := s.app.db.Reader.QueryRowContext(r.Context(), `SELECT COALESCE(MAX(id),0) FROM downloads`).Scan(&newest); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "speech to text settings could not be saved")
+		return
+	}
+	s.mu.Lock()
+	s.state.Local, s.state.Model, s.state.Language = body.Pack, speechLocalModel+body.Pack, body.Language
+	s.state.Endpoint, s.state.URL, s.state.Key, s.state.Plain, s.state.LastError = "", "", "", false, ""
+	if body.Auto && !s.state.Auto {
+		s.state.Auto = true
+		if !s.state.Existing {
+			s.state.Since = newest
+		}
+	}
+	s.tries = map[int64]int{}
+	s.stopLocked()
+	err := s.saveLocked(r.Context())
+	s.mu.Unlock()
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "speech to text settings could not be saved")
+		return
+	}
+	s.writeView(w, r)
+}
 
 // handleEngine connects an engine. It is asked first, so that a wrong
 // address, key or model shows up here and not on every file.
@@ -145,7 +194,7 @@ func (s *speechService) handleEngine(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	// Switches flipped while the engine was asked stay as they are now.
 	s.state.Endpoint, s.state.URL, s.state.Key, s.state.Model, s.state.Language = next.Endpoint, next.URL, next.Key, next.Model, next.Language
-	s.state.Plain, s.state.LastError = plain, ""
+	s.state.Plain, s.state.LastError, s.state.Local = plain, "", ""
 	s.tries = map[int64]int{}
 	s.stopLocked()
 	err = s.saveLocked(r.Context())
@@ -216,10 +265,12 @@ func (s *speechService) handleSave(w http.ResponseWriter, r *http.Request) {
 	s.writeView(w, r)
 }
 
-// handleRemove forgets the engine and its key. Texts stay.
+// handleRemove forgets the engine and its key, and deletes the models of the
+// built-in one. Texts stay.
 func (s *speechService) handleRemove(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.state.Endpoint, s.state.URL, s.state.Key, s.state.Model, s.state.Language, s.state.LastError = "", "", "", "", "", ""
+	s.state.Local = ""
 	s.state.Plain, s.state.Auto, s.state.Existing = false, false, false
 	s.stopLocked()
 	err := s.saveLocked(r.Context())

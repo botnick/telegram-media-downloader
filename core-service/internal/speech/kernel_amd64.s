@@ -1,0 +1,384 @@
+#include "textflag.h"
+
+// Rows of x are at DI, R8, R9, R10, read at index CX; the sums of row r are
+// in Y(2r) and Y(2r+1); Y8 and Y9 hold the weights.
+
+#define ZERO4 \
+	VXORPS Y0, Y0, Y0 \
+	VXORPS Y1, Y1, Y1 \
+	VXORPS Y2, Y2, Y2 \
+	VXORPS Y3, Y3, Y3 \
+	VXORPS Y4, Y4, Y4 \
+	VXORPS Y5, Y5, Y5 \
+	VXORPS Y6, Y6, Y6 \
+	VXORPS Y7, Y7, Y7
+
+#define ROW(X, A, B) \
+	VBROADCASTSS (X)(CX*4), Y10 \
+	VFMADD231PS Y8, Y10, A \
+	VFMADD231PS Y9, Y10, B
+
+#define FLOATS \
+	VMOVUPS (SI), Y8 \
+	VMOVUPS 32(SI), Y9 \
+	ADDQ $64, SI
+
+#define BYTES \
+	VPMOVSXBD (SI), Y8 \
+	VPMOVSXBD 8(SI), Y9 \
+	VCVTDQ2PS Y8, Y8 \
+	VCVTDQ2PS Y9, Y9 \
+	ADDQ $16, SI
+
+#define ADDTO(A, B) \
+	VADDPS (DX), A, A \
+	VADDPS 32(DX), B, B \
+	VMOVUPS A, (DX) \
+	VMOVUPS B, 32(DX)
+
+#define SCALETO(A, B) \
+	VMOVUPS (DX), Y10 \
+	VMOVUPS 32(DX), Y11 \
+	VFMADD231PS (AX), A, Y10 \
+	VFMADD231PS 32(AX), B, Y11 \
+	VMOVUPS Y10, (DX) \
+	VMOVUPS Y11, 32(DX)
+
+// func float1AVX2(n int, w, x, y *float32)
+TEXT ·float1AVX2(SB), NOSPLIT, $0-32
+	MOVQ n+0(FP), BX
+	MOVQ w+8(FP), SI
+	MOVQ x+16(FP), DI
+	MOVQ y+24(FP), DX
+	VXORPS Y0, Y0, Y0
+	VXORPS Y1, Y1, Y1
+	XORQ CX, CX
+	JMP test
+loop:
+	FLOATS
+	ROW(DI, Y0, Y1)
+	INCQ CX
+test:
+	CMPQ CX, BX
+	JLT loop
+	ADDTO(Y0, Y1)
+	VZEROUPPER
+	RET
+
+// func float4AVX2(n int, w, x *float32, xs int, y *float32, ys int)
+TEXT ·float4AVX2(SB), NOSPLIT, $0-48
+	MOVQ n+0(FP), BX
+	MOVQ w+8(FP), SI
+	MOVQ x+16(FP), DI
+	MOVQ xs+24(FP), R11
+	MOVQ y+32(FP), DX
+	MOVQ ys+40(FP), R12
+	SHLQ $2, R11
+	SHLQ $2, R12
+	LEAQ (DI)(R11*1), R8
+	LEAQ (R8)(R11*1), R9
+	LEAQ (R9)(R11*1), R10
+	ZERO4
+	XORQ CX, CX
+	JMP test
+loop:
+	FLOATS
+	ROW(DI, Y0, Y1)
+	ROW(R8, Y2, Y3)
+	ROW(R9, Y4, Y5)
+	ROW(R10, Y6, Y7)
+	INCQ CX
+test:
+	CMPQ CX, BX
+	JLT loop
+	ADDTO(Y0, Y1)
+	ADDQ R12, DX
+	ADDTO(Y2, Y3)
+	ADDQ R12, DX
+	ADDTO(Y4, Y5)
+	ADDQ R12, DX
+	ADDTO(Y6, Y7)
+	VZEROUPPER
+	RET
+
+// func byte1AVX2(n int, w *int8, scale, x, y *float32)
+TEXT ·byte1AVX2(SB), NOSPLIT, $0-40
+	MOVQ n+0(FP), BX
+	MOVQ w+8(FP), SI
+	MOVQ scale+16(FP), AX
+	MOVQ x+24(FP), DI
+	MOVQ y+32(FP), DX
+	VXORPS Y0, Y0, Y0
+	VXORPS Y1, Y1, Y1
+	XORQ CX, CX
+	JMP test
+loop:
+	BYTES
+	ROW(DI, Y0, Y1)
+	INCQ CX
+test:
+	CMPQ CX, BX
+	JLT loop
+	SCALETO(Y0, Y1)
+	VZEROUPPER
+	RET
+
+// func byte4AVX2(n int, w *int8, scale, x *float32, xs int, y *float32, ys int)
+TEXT ·byte4AVX2(SB), NOSPLIT, $0-56
+	MOVQ n+0(FP), BX
+	MOVQ w+8(FP), SI
+	MOVQ scale+16(FP), AX
+	MOVQ x+24(FP), DI
+	MOVQ xs+32(FP), R11
+	MOVQ y+40(FP), DX
+	MOVQ ys+48(FP), R12
+	SHLQ $2, R11
+	SHLQ $2, R12
+	LEAQ (DI)(R11*1), R8
+	LEAQ (R8)(R11*1), R9
+	LEAQ (R9)(R11*1), R10
+	ZERO4
+	XORQ CX, CX
+	JMP test
+loop:
+	BYTES
+	ROW(DI, Y0, Y1)
+	ROW(R8, Y2, Y3)
+	ROW(R9, Y4, Y5)
+	ROW(R10, Y6, Y7)
+	INCQ CX
+test:
+	CMPQ CX, BX
+	JLT loop
+	SCALETO(Y0, Y1)
+	ADDQ R12, DX
+	SCALETO(Y2, Y3)
+	ADDQ R12, DX
+	SCALETO(Y4, Y5)
+	ADDQ R12, DX
+	SCALETO(Y6, Y7)
+	VZEROUPPER
+	RET
+
+#define SSEROW \
+	MOVSS (DI)(CX*4), X8 \
+	SHUFPS $0, X8, X8 \
+	MULPS X8, X4 \
+	MULPS X8, X5 \
+	MULPS X8, X6 \
+	MULPS X8, X7 \
+	ADDPS X4, X0 \
+	ADDPS X5, X1 \
+	ADDPS X6, X2 \
+	ADDPS X7, X3 \
+	INCQ CX
+
+#define SSEZERO \
+	XORPS X0, X0 \
+	XORPS X1, X1 \
+	XORPS X2, X2 \
+	XORPS X3, X3
+
+#define SSEADDTO \
+	MOVUPS (DX), X4 \
+	MOVUPS 16(DX), X5 \
+	MOVUPS 32(DX), X6 \
+	MOVUPS 48(DX), X7 \
+	ADDPS X4, X0 \
+	ADDPS X5, X1 \
+	ADDPS X6, X2 \
+	ADDPS X7, X3 \
+	MOVUPS X0, (DX) \
+	MOVUPS X1, 16(DX) \
+	MOVUPS X2, 32(DX) \
+	MOVUPS X3, 48(DX)
+
+// func float1SSE(n int, w, x, y *float32)
+TEXT ·float1SSE(SB), NOSPLIT, $0-32
+	MOVQ n+0(FP), BX
+	MOVQ w+8(FP), SI
+	MOVQ x+16(FP), DI
+	MOVQ y+24(FP), DX
+	SSEZERO
+	XORQ CX, CX
+	JMP test
+loop:
+	MOVUPS (SI), X4
+	MOVUPS 16(SI), X5
+	MOVUPS 32(SI), X6
+	MOVUPS 48(SI), X7
+	ADDQ $64, SI
+	SSEROW
+test:
+	CMPQ CX, BX
+	JLT loop
+	SSEADDTO
+	RET
+
+// func byte1SSE(n int, w *int8, scale, x, y *float32)
+TEXT ·byte1SSE(SB), NOSPLIT, $0-40
+	MOVQ n+0(FP), BX
+	MOVQ w+8(FP), SI
+	MOVQ scale+16(FP), AX
+	MOVQ x+24(FP), DI
+	MOVQ y+32(FP), DX
+	SSEZERO
+	XORQ CX, CX
+	JMP test
+loop:
+	PMOVSXBD (SI), X4
+	PMOVSXBD 4(SI), X5
+	PMOVSXBD 8(SI), X6
+	PMOVSXBD 12(SI), X7
+	CVTPL2PS X4, X4
+	CVTPL2PS X5, X5
+	CVTPL2PS X6, X6
+	CVTPL2PS X7, X7
+	ADDQ $16, SI
+	SSEROW
+test:
+	CMPQ CX, BX
+	JLT loop
+	MOVUPS (AX), X4
+	MOVUPS 16(AX), X5
+	MOVUPS 32(AX), X6
+	MOVUPS 48(AX), X7
+	MULPS X4, X0
+	MULPS X5, X1
+	MULPS X6, X2
+	MULPS X7, X3
+	SSEADDTO
+	RET
+
+// The numbers of e^x (see exp in tensor.go), four times each.
+DATA exps<>+0(SB)/8, $0xc2ae0000c2ae0000 // low
+DATA exps<>+8(SB)/8, $0xc2ae0000c2ae0000
+DATA exps<>+16(SB)/8, $0x3fb8aa3b3fb8aa3b // log2e
+DATA exps<>+24(SB)/8, $0x3fb8aa3b3fb8aa3b
+DATA exps<>+32(SB)/8, $0x3f0000003f000000 // half
+DATA exps<>+40(SB)/8, $0x3f0000003f000000
+DATA exps<>+48(SB)/8, $0x3f3180003f318000 // ln2hi
+DATA exps<>+56(SB)/8, $0x3f3180003f318000
+DATA exps<>+64(SB)/8, $0xb95e8083b95e8083 // ln2lo
+DATA exps<>+72(SB)/8, $0xb95e8083b95e8083
+DATA exps<>+80(SB)/8, $0x3950696739506967 // p0
+DATA exps<>+88(SB)/8, $0x3950696739506967
+DATA exps<>+96(SB)/8, $0x3ab743ce3ab743ce // p1
+DATA exps<>+104(SB)/8, $0x3ab743ce3ab743ce
+DATA exps<>+112(SB)/8, $0x3c0889083c088908 // p2
+DATA exps<>+120(SB)/8, $0x3c0889083c088908
+DATA exps<>+128(SB)/8, $0x3d2aa9c13d2aa9c1 // p3
+DATA exps<>+136(SB)/8, $0x3d2aa9c13d2aa9c1
+DATA exps<>+144(SB)/8, $0x3e2aaaaa3e2aaaaa // p4
+DATA exps<>+152(SB)/8, $0x3e2aaaaa3e2aaaaa
+DATA exps<>+160(SB)/8, $0x3f0000003f000000 // p5
+DATA exps<>+168(SB)/8, $0x3f0000003f000000
+DATA exps<>+176(SB)/8, $0x3f8000003f800000 // one
+DATA exps<>+184(SB)/8, $0x3f8000003f800000
+GLOBL exps<>(SB), RODATA|NOPTR, $192
+
+// func expsAVX2(n int, x *float32, top float32) float32
+// Turns 8·n values into e^(x-top) and returns their sum.
+TEXT ·expsAVX2(SB), NOSPLIT, $0-28
+	MOVQ n+0(FP), CX
+	MOVQ x+8(FP), DI
+	VBROADCASTSS top+16(FP), Y15
+	LEAQ exps<>(SB), AX
+	VXORPS Y14, Y14, Y14
+	VBROADCASTSS 0(AX), Y13
+	VBROADCASTSS 16(AX), Y12
+	VBROADCASTSS 48(AX), Y11
+	VBROADCASTSS 64(AX), Y10
+	VBROADCASTSS 96(AX), Y9
+	VBROADCASTSS 112(AX), Y8
+	VBROADCASTSS 128(AX), Y7
+	VBROADCASTSS 144(AX), Y6
+	VBROADCASTSS 160(AX), Y5
+	VBROADCASTSS 176(AX), Y4
+	JMP test
+loop:
+	VMOVUPS (DI), Y0
+	VSUBPS Y15, Y0, Y0
+	VMAXPS Y13, Y0, Y0
+	VMULPS Y12, Y0, Y1
+	VROUNDPS $0, Y1, Y1
+	VFNMADD231PS Y11, Y1, Y0
+	VFNMADD231PS Y10, Y1, Y0
+	VBROADCASTSS 80(AX), Y2
+	VFMADD213PS Y9, Y0, Y2
+	VFMADD213PS Y8, Y0, Y2
+	VFMADD213PS Y7, Y0, Y2
+	VFMADD213PS Y6, Y0, Y2
+	VFMADD213PS Y5, Y0, Y2
+	VFMADD213PS Y4, Y0, Y2
+	VFMADD213PS Y4, Y0, Y2
+	VCVTPS2DQ Y1, Y1
+	VPSLLD $23, Y1, Y1
+	VPADDD Y1, Y2, Y2
+	VMOVUPS Y2, (DI)
+	VADDPS Y2, Y14, Y14
+	ADDQ $32, DI
+	DECQ CX
+test:
+	TESTQ CX, CX
+	JGT loop
+	VEXTRACTF128 $1, Y14, X0
+	VADDPS X0, X14, X0
+	VHADDPS X0, X0, X0
+	VHADDPS X0, X0, X0
+	VMOVSS X0, ret+24(FP)
+	VZEROUPPER
+	RET
+
+// func expsSSE(n int, x *float32, top float32) float32
+TEXT ·expsSSE(SB), NOSPLIT, $0-28
+	MOVQ n+0(FP), CX
+	SHLQ $1, CX
+	MOVQ x+8(FP), DI
+	MOVSS top+16(FP), X15
+	SHUFPS $0, X15, X15
+	LEAQ exps<>(SB), AX
+	XORPS X14, X14
+	JMP test
+loop:
+	MOVUPS (DI), X0
+	SUBPS X15, X0
+	MAXPS 0(AX), X0
+	MOVAPS X0, X1
+	MULPS 16(AX), X1
+	ROUNDPS $0, X1, X1
+	MOVAPS X1, X3
+	MULPS 48(AX), X3
+	SUBPS X3, X0
+	MOVAPS X1, X3
+	MULPS 64(AX), X3
+	SUBPS X3, X0
+	MOVAPS 80(AX), X2
+	MULPS X0, X2
+	ADDPS 96(AX), X2
+	MULPS X0, X2
+	ADDPS 112(AX), X2
+	MULPS X0, X2
+	ADDPS 128(AX), X2
+	MULPS X0, X2
+	ADDPS 144(AX), X2
+	MULPS X0, X2
+	ADDPS 160(AX), X2
+	MULPS X0, X2
+	ADDPS 176(AX), X2
+	MULPS X0, X2
+	ADDPS 176(AX), X2
+	CVTPS2PL X1, X1
+	PSLLL $23, X1
+	PADDL X1, X2
+	MOVUPS X2, (DI)
+	ADDPS X2, X14
+	ADDQ $16, DI
+	DECQ CX
+test:
+	TESTQ CX, CX
+	JGT loop
+	HADDPS X14, X14
+	HADDPS X14, X14
+	MOVSS X14, ret+24(FP)
+	RET

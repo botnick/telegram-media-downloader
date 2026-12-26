@@ -162,27 +162,23 @@ func (e *Engine) TranscribeAll(ctx context.Context, samples []int16) (result Res
 		e.Plain = true
 	}
 	result = Result{Language: result.Language}
-	for at := 0; at < len(samples); {
-		end := len(samples)
-		if end-at > samplesIn(piece) {
-			end = at + quietest(samples[at:at+samplesIn(piece)], samplesIn(piece-pieceSlack))
+	for _, p := range Pieces(samples, samplesIn(piece), samplesIn(pieceSlack)) {
+		if Silent(samples[p[0]:p[1]]) {
+			continue
 		}
-		if !Silent(samples[at:end]) {
-			one, err := e.Ask(ctx, samples[at:end])
-			if err != nil {
-				return Result{}, windows, err
-			}
-			offset := int64(at) * 1000 / SampleRate
-			for _, segment := range one.Segments {
-				segment.Start += offset
-				segment.End += offset
-				result.Segments = append(result.Segments, segment)
-			}
-			if result.Language == "" {
-				result.Language = one.Language
-			}
+		one, err := e.Ask(ctx, samples[p[0]:p[1]])
+		if err != nil {
+			return Result{}, windows, err
 		}
-		at = end
+		offset := int64(p[0]) * 1000 / SampleRate
+		for _, segment := range one.Segments {
+			segment.Start += offset
+			segment.End += offset
+			result.Segments = append(result.Segments, segment)
+		}
+		if result.Language == "" {
+			result.Language = one.Language
+		}
 	}
 	return result, windows, nil
 }

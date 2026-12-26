@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.29.0] — 2026-12-26
+### Added
+- **A built-in engine for speech to text.** One press on **Turn on** under **Settings → Speech to text**, and nothing else to install: no server, no graphics card, no account. The sound never leaves your machine.
+  - Thai and English use [Paxa PoopeyASR](https://huggingface.co/paxalabs/paxa-poopeyasr-50m) by Paxa Labs, a 57 MB download. On our test sentences it got about 7 of 100 Thai letters wrong, and it reads an hour in one or two minutes on a desktop processor.
+  - Every other language uses Whisper small by OpenAI (another 190 MB). The language is found out for each recording. Choose **Thai and English** if you want only the small download.
+  - The models are downloaded once, continue after an interruption and are checked before use. They take memory (up to about 800 MB) only while there is work, and at most half of the processor's cores.
+  - Lines end at pauses and between words, also in Thai.
+- `PUT /api/speech/local`.
+### Changed
+- The card for speech to text offers the built-in engine first; your own server, OpenAI and Groq are under **Choose the engine**. An engine that is connected stays connected.
+- Service worker cache version `v329000`.
+
 ## [3.28.0] — 2026-12-26
 ### Added
 - **Speech to text.** Read and search what is said in videos and voice messages. Connect an engine under **Settings → Speech to text**: any server with the OpenAI transcription API, your own (such as Speaches) or a cloud service (OpenAI, Groq and others). It is tried before it is saved. Nothing is sent anywhere until you connect one.

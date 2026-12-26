@@ -255,9 +255,34 @@ through Telegram's servers, like any bot message.
 
 **Settings → Speech to text** turns what is said in videos and voice
 messages into text you can read beside the player and find with **Search
-messages**. The dashboard does not contain a speech model: connect an engine
-that has the OpenAI transcription API (`POST /v1/audio/transcriptions`).
-`ffmpeg` must be installed where the dashboard runs; the Docker image has it.
+messages**. `ffmpeg` must be installed where the dashboard runs; the Docker
+image has it.
+
+**Turn on** starts the built-in engine. It runs on the processor of the
+server, needs no graphics card and no other program, and no sound leaves the
+machine. The first time it downloads its models into `data/speech`:
+
+| What is spoken | Download | Models |
+|---|---|---|
+| Every language | 247 MB | the one below, and [Whisper](https://github.com/openai/whisper) small for the other languages |
+| Thai and English | 57 MB | [Paxa PoopeyASR](https://huggingface.co/paxalabs/paxa-poopeyasr-50m) by Paxa Labs (CC BY-SA 4.0) |
+
+With **Every language** each recording goes to the model that knows its
+language. Thai is written in spoken form: numbers as words, no punctuation.
+How good the text is depends on the language. On short read sentences this
+version got this many of 100 letters wrong: Spanish 1, Russian 1, English 2,
+Indonesian 2, Korean 4, Arabic 7, Thai 7, Vietnamese 9, Chinese 14, Japanese
+17, Hindi 24 (seven sentences each, Thai twenty). Expect more on noisy
+recordings. Lao and Burmese do not work.
+
+The engine uses at most half of the processor's cores and up to about 800
+MB of memory, only while there is work and less with Thai and English alone. An hour of Thai takes a current
+desktop processor one or two minutes and an hour in another language ten to
+twenty; a small NAS can need as long as the recording. The 32-bit builds work
+but are much slower.
+
+**Choose the engine** offers the two packs, and engines elsewhere that have
+the OpenAI transcription API (`POST /v1/audio/transcriptions`):
 
 | Engine | Address | Model |
 |---|---|---|
@@ -285,13 +310,12 @@ docker compose exec telegram-downloader \
   wget -qO- --post-data='' http://speaches:8000/v1/models/Systran/faster-whisper-large-v3
 ```
 
-For Thai, `sub247/typhoon-whisper-turbo-ct2` (a community conversion of
-Typhoon Whisper Turbo) is smaller and was tested with this version. Speech
-models are slow without a graphics card: expect a processor to need about as
-long as the recording, or longer.
+Large models are slow without a graphics card: expect a processor to need
+about as long as the recording, or longer.
 
-- **Language of the speech**: choose it when almost everything is in one
-  language. Detecting it often guesses wrong.
+- **Language of the speech**: the built-in engine finds it out. Choose it for
+  other engines when almost everything is in one language, or when the
+  guesses are wrong.
 - **Make text for new files as they arrive** starts with files that come
   after you switch it on. **Make text for them** does the files already
   here; **Stop** ends that at any time.
@@ -301,7 +325,8 @@ long as the recording, or longer.
   waits, up to 30 minutes between tries.
 - Some engines give no times. The text then comes in pieces of up to 20
   seconds, and a tap jumps to the start of the piece.
-- **Disconnect** deletes the address and the key. Texts stay; delete one in
+- **Turn off** deletes the downloaded models, **Disconnect** the address and
+  the key of another engine. Texts stay; delete one in
   the viewer. Deleting a file deletes its text.
 
 ### Recovering failed downloads

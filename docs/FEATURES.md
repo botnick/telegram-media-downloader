@@ -170,8 +170,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 Details and setup: [AI: faces, NSFW and previews](AI.md).
 
 - **[Speech to text](CONFIGURATION.md#speech-to-text)**: text of videos and
-  voice messages beside the player, in the search and as subtitles, made by
-  your own or a cloud engine with the OpenAI transcription API.
+  voice messages beside the player, in the search and as subtitles. The
+  built-in engine needs no graphics card and sends no sound anywhere; your
+  own server or a cloud service with the OpenAI transcription API works too.
 - **Seekbar previews** built in the server, automatically after each video
   download (on by default) and from Maintenance → Seekbar.
 - **NSFW scanning and review** through the `tgdl-nsfw` container
