@@ -183,7 +183,7 @@ func (a *Account) run(ctx context.Context, ready func(), jobsOnly bool) error {
 			return err
 		}
 		if !status.Authorized || status.User == nil {
-			return errors.New("Telegram session expired; sign in again in Accounts")
+			return ErrSignedOut
 		}
 		a.selfID = status.User.ID
 		a.self.Store(status.User.ID)

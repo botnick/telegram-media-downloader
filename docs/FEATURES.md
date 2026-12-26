@@ -158,6 +158,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   login.
 - Installable **PWA**, dark and light theme, **English, Thai, Indonesian
   and Simplified Chinese**.
+- **[Telegram alerts](CONFIGURATION.md#telegram-alerts)**: a message from your
+  own bot when the disk is almost full, an account was signed out, monitoring
+  is down or files could not be backed up, and a daily summary.
 - Ctrl+K palette to jump to any page, setting or chat.
 
 ## AI (optional)

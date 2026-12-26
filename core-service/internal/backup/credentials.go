@@ -85,3 +85,11 @@ func payloadKey(passphrase string, salt []byte) ([]byte, error) {
 	}
 	return pbkdf2.Key([]byte(passphrase), salt, 200000, 32, sha256.New), nil
 }
+
+// SealSecret and OpenSecret keep one small credential object (a bot token)
+// in the same sealed format as the backup destinations.
+func SealSecret(value map[string]any, secret []byte) ([]byte, error) {
+	return sealConfig(value, secret)
+}
+
+func OpenSecret(blob, secret []byte) (map[string]any, error) { return openConfig(blob, secret) }

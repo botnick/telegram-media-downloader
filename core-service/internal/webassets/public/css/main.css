@@ -10871,3 +10871,62 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
         min-width: 0;
     }
 }
+/* Telegram alerts card (js/telegram-alerts.js) */
+.al-bot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 12px;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--tg-bg);
+}
+.al-bot-name {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--tg-text);
+    overflow-wrap: anywhere;
+}
+.al-bot-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.al-events,
+.al-fields {
+    min-width: 0;
+    margin: 10px 0 0;
+    padding: 0;
+    border: 0;
+}
+.al-events legend {
+    margin-bottom: 4px;
+}
+.al-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 10px 12px;
+}
+.al-events .cd-topic-name {
+    white-space: normal;
+}
+.al-events:disabled,
+.al-fields:disabled {
+    opacity: 0.5;
+}
+.al-events:disabled .cd-topic-option {
+    cursor: default;
+}
+.al-open {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+@media (max-width: 639px) {
+    .al-bot-actions button {
+        min-height: 44px;
+    }
+}

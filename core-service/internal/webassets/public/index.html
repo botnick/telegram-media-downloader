@@ -767,6 +767,10 @@
                             <i class="ri-download-line" aria-hidden="true"></i>
                             <span data-i18n="settings.download">Download</span>
                         </button>
+                        <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-alerts" aria-selected="false">
+                            <i class="ri-notification-3-line" aria-hidden="true"></i>
+                            <span data-i18n="alerts.title">Telegram alerts</span>
+                        </button>
                         <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-dashboard" aria-selected="false">
                             <i class="ri-layout-left-line" aria-hidden="true"></i>
                             <span data-i18n="settings.dashboard.title">Dashboard</span>
@@ -1405,6 +1409,11 @@
                          first-run; rare revisitors never used them. The
                          applyPreset(slug) function remains in settings.js for
                          programmatic callers, but no UI surface invokes it. -->
+                    </section>
+
+                    <!-- Telegram alerts (js/telegram-alerts.js renders the card). -->
+                    <section id="settings-alerts" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
+                    <div id="settings-card-alerts" data-settings-section="card-alerts" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only></div>
                     </section>
 
                     <!-- Dashboard behaviour (#143, js/dashboard-prefs.js): start page,

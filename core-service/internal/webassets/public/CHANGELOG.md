@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.26.0] — 2026-12-26
+### Added
+- **Telegram alerts.** Get a message in Telegram when something needs you, even with the dashboard closed. Set it up under **Settings → Telegram alerts**: make a bot with @BotFather, paste its token and press Start. It tells you about:
+  - a disk that is almost full (you choose the limit) and downloads that are paused because the disk is full;
+  - a Telegram account that was signed out;
+  - monitoring that has been down for more than 10 minutes;
+  - files that could not be backed up, grouped by destination;
+  - a daily summary: new files and size, the busiest chats, failures, the queue and free disk space, at the time you choose in your own time zone.
+- Each problem is reported once when it starts. Disk, account and monitoring problems are reported once more when they are over. Messages that cannot be delivered are kept for 24 hours, also across a restart. Every kind can be switched off, and messages come in English, Thai, Indonesian or Simplified Chinese.
+- The bot token is stored encrypted and never sent back to the browser. Only the person who opens the one-time link becomes the receiver. Alerts use the SOCKS proxy from **Settings → Proxy** when one is set.
+- `TGDL_BOT_API_URL`: address of a self-hosted Bot API server, for networks where `api.telegram.org` is blocked.
+### Changed
+- Service worker cache version `v326000`.
+
 ## [3.25.0] — 2026-12-23
 ### Changed
 - **New look for the saved conversation.** The page now reads like a chat app, on phones and computers, in the dark and light themes:

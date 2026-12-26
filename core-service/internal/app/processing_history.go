@@ -50,8 +50,10 @@ func (a *App) finishProcessingAttempt(ctx context.Context, id int64, outcome, re
 	if len(deleteAfter) > 0 && deleteAfter[0] {
 		deleteStatus = "pending"
 	}
+	now := time.Now().UnixMilli()
 	_, err := a.db.Writer.ExecContext(ctx, `UPDATE tgdl_processing_attempts SET outcome=?,reason=?,media_hash=?,forward_status=?,local_delete_status=?,
-		completed_at=CASE WHEN ?='pending' THEN 0 ELSE ? END WHERE id=?`, outcome, reason, hash, forward, deleteStatus, forward, time.Now().UnixMilli(), id)
+		completed_at=CASE WHEN ?='pending' THEN 0 ELSE ? END,
+		downloaded_at=CASE WHEN ?='downloaded' AND downloaded_at=0 THEN ? ELSE downloaded_at END WHERE id=?`, outcome, reason, hash, forward, deleteStatus, forward, now, outcome, now, id)
 	if err == nil {
 		a.notifyProcessingHistory()
 	}

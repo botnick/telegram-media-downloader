@@ -215,6 +215,37 @@ on iPhone) for **Mark as seen**. The sidebar header has **New only** and
 browser. It never changes what is read in Telegram. After an upgrade,
 everything already in the library counts as seen.
 
+### Telegram alerts
+
+**Settings → Telegram alerts** sends a Telegram message when something needs
+you, even while no dashboard is open. The messages come from a bot of your
+own: an account's messages to itself never ring, and an account that was
+signed out cannot send any.
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`
+   and follow its questions. It answers with a token.
+2. Press **Connect Telegram**, paste the token, then open the bot with the
+   button and press **Start**. The link works once, for 15 minutes, and only
+   the chat that opens it receives alerts.
+
+Use a bot made for this. A bot whose messages another program reads cannot
+be connected.
+
+| Alert | Sent when |
+|---|---|
+| Disk | Free space on the downloads disk falls below **Warn below** (default 5 GB, `0` turns this warning off), or downloads pause because the disk is full. |
+| Account | A Telegram account was signed out, which stops monitoring for every account until you remove it and add it again. Checked at every start and every 15 minutes while monitoring runs. |
+| Monitoring | Monitoring is switched on but has been down for more than 10 minutes. Not sent when an account alert already explains it. |
+| Backup | Files were given up after all retries, grouped by destination, at most every 6 hours for each. |
+| Daily summary | At **Summary time**, in the time zone of the browser that set it. Skipped when the server was off for the two hours after it. |
+
+Every problem is reported once when it starts. Disk problems are reported
+once more when they are over, and so are account and monitoring problems
+when monitoring runs again. Messages that cannot be
+delivered are tried again for 24 hours. The token is stored encrypted.
+Chat names, account names and error texts are part of the messages and pass
+through Telegram's servers, like any bot message.
+
 ### Recovering failed downloads
 
 - The Queue page's **Failed** list holds every failed download, not only
@@ -316,6 +347,7 @@ ignored.
 | `TGDL_SECURE_COOKIES` | `0` | Set to `1` when the dashboard is served over HTTPS. |
 | `TGDL_RESTART_ON_EXIT` | detected | `1` when a supervisor starts the server again after it exits with code 75 (needed for *Restart now and restore* after a whole-app restore); `0` turns the button off. Docker/Podman, systemd and PM2 are detected. |
 | `TRUST_PROXY` | `loopback` when unset | Which proxies may set `X-Forwarded-*`: a hop count (`1`), a comma list of IPs, CIDRs or `loopback`, `linklocal`, `uniquelocal`, or empty to trust none. The Compose file sets `1`. |
+| `TGDL_BOT_API_URL` | `https://api.telegram.org` | Bot API server used by [Telegram alerts](#telegram-alerts), e.g. a self-hosted one where Telegram's address is blocked. |
 | `TGDL_CSP` | on | `off` disables the Content-Security-Policy header (emergency use only). |
 | `COMPRESSION_LEVEL` | `6` | gzip/deflate response compression level, 0–9. |
 | `TGDL_METRICS_TOKEN` | unset | When set, `GET /metrics` requires `?token=<value>`. |

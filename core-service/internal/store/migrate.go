@@ -143,6 +143,16 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 	)`); err != nil {
 		return 0, fmt.Errorf("create processing history: %w", err)
 	}
+	// When the file was saved: completed_at also waits for the forward.
+	var downloadedColumn int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('tgdl_processing_attempts') WHERE name='downloaded_at'`).Scan(&downloadedColumn); err != nil {
+		return 0, err
+	}
+	if downloadedColumn == 0 {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE tgdl_processing_attempts ADD COLUMN downloaded_at INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return 0, fmt.Errorf("add processing history download time: %w", err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_tgdl_processing_attempts_group_id ON tgdl_processing_attempts(group_id,id DESC)`); err != nil {
 		return 0, err
 	}

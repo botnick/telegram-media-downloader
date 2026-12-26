@@ -670,6 +670,12 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `POST` | `/api/config` | Admin | Save settings. Connected dashboards get `config_updated`. |
 | `GET` | `/api/maintenance/config/raw` | Admin | Raw stored configuration, with secrets redacted. |
 | `GET` | `/api/csp` | Admin | The Content-Security-Policy currently in effect. |
+| `GET` | `/api/alerts` | Admin | Telegram alerts: connected bot and chat, settings, last delivery and error. Never the token. |
+| `PUT` | `/api/alerts` | Admin | Any of `enabled`, `events` (`disk`, `account`, `monitor`, `backup`, `daily`), `diskGB`, `dailyTime` (`HH:MM`), `timezone` (IANA name), `lang` (`en`, `th`, `id`, `zh-CN`). |
+| `POST` | `/api/alerts/bot` | Admin | `{token}`. Checks the bot and returns its one-time `link` (15 minutes). |
+| `POST` | `/api/alerts/link` | Admin | Looks once for the chat that opened the link: `{linked:false}` until it did. Optional `lang` and `timezone`. |
+| `POST` | `/api/alerts/test` | Admin | Sends a test message now. |
+| `DELETE` | `/api/alerts` | Admin | Disconnects the bot and deletes its token. |
 
 ## Backup
 
