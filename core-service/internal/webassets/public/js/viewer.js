@@ -6,6 +6,7 @@ import { getMediaUrl, getDownloadUrl, isPeerRow } from './media-url.js';
 import { api } from './api.js';
 import { pushOverlay, popOverlay } from './overlay-history.js';
 import { ws } from './ws.js';
+import { syncTranscript, closeTranscript } from './viewer-transcript.js';
 import { renderTextInto, renderCodeInto, renderMarkdownInto, langFromExt } from './viewer-text.js';
 import { renderArchiveInto } from './viewer-archive.js';
 import { mountTgs } from './tgs.js';
@@ -781,6 +782,8 @@ export function openMediaViewer(index) {
             if (c && audio) {
                 c.classList.remove('hidden');
                 audio.src = url;
+                // #t= is where a search hit is spoken.
+                if (file.startAt > 0) audio.src += `#t=${file.startAt}`;
                 audio.load();
                 if (titleEl) titleEl.textContent = file.name || '';
                 if (metaEl) {
@@ -900,6 +903,7 @@ export function openMediaViewer(index) {
     _syncPinButton(file);
     _syncConversationButton(file);
     _syncTelegramButton(file);
+    syncTranscript(file, kind, { show: file.startAt != null });
 
     const wasHidden = modal.classList.contains('hidden');
     modal.classList.remove('hidden');
@@ -1635,6 +1639,11 @@ class VideoPlayer {
         const applyResume = () => {
             if (this._resumePlayed) return;
             this._resumePlayed = true;
+            if (file?.startAt != null) {
+                // Opened from a search hit: that second, not the last position.
+                this.video.currentTime = file.startAt;
+                return;
+            }
             if (!resumeAllowed) return;
             const saved = localStorage.getItem(this._storageKey);
             if (!saved) return;
@@ -2727,6 +2736,7 @@ export function closeMediaViewer() {
         } catch {}
     }
     _stopSlideshow();
+    closeTranscript();
     modal.classList.add('hidden');
     document.body.style.overflow = '';
     if (_viewerOverlay != null) {

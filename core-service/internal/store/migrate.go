@@ -506,6 +506,31 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("unseen badge schema: %w", err)
 		}
 	}
+	// Transcripts: what is said in a video or a voice message, one row per
+	// file. segments is [{s,e,t}] in milliseconds; text is all of it, for the
+	// same trigram search the messages have.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_transcripts (
+			download_id INTEGER PRIMARY KEY NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,
+			status TEXT NOT NULL, date INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL DEFAULT '', segments TEXT NOT NULL DEFAULT '[]',
+			language TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL)`,
+		`CREATE INDEX IF NOT EXISTS idx_transcripts_status ON tgdl_transcripts(status, updated_at)`,
+		`CREATE VIRTUAL TABLE IF NOT EXISTS tgdl_transcripts_fts USING fts5(text, content='tgdl_transcripts', content_rowid='download_id', tokenize='trigram')`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_transcripts_ai AFTER INSERT ON tgdl_transcripts BEGIN
+			INSERT INTO tgdl_transcripts_fts(rowid, text) VALUES (new.download_id, new.text);
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_transcripts_ad AFTER DELETE ON tgdl_transcripts BEGIN
+			INSERT INTO tgdl_transcripts_fts(tgdl_transcripts_fts, rowid, text) VALUES ('delete', old.download_id, old.text);
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_transcripts_au AFTER UPDATE OF text ON tgdl_transcripts BEGIN
+			INSERT INTO tgdl_transcripts_fts(tgdl_transcripts_fts, rowid, text) VALUES ('delete', old.download_id, old.text);
+			INSERT INTO tgdl_transcripts_fts(rowid, text) VALUES (new.download_id, new.text);
+		END`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("transcript schema: %w", err)
+		}
+	}
 	var version int
 	// The old runtime placed stories in the message ID namespace. Relocate
 	// only positively identified story rows; keep row IDs, files and metadata.

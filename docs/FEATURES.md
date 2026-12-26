@@ -130,7 +130,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   message with senders, replies, forwards, topics and service messages,
   keeps messages deleted on Telegram, and shows them as a conversation you
   can read offline, search and export to HTML or JSON. One search looks
-  through the saved messages of every chat.
+  through the saved messages of every chat and the spoken words of their
+  videos and voice messages.
 - **Comments** of a channel: *Comments…* on the channel's page adds its
   discussion group, where Telegram keeps every comment, as a chat (joining
   it when needed). Live monitoring and backfills then download the files
@@ -168,6 +169,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 
 Details and setup: [AI: faces, NSFW and previews](AI.md).
 
+- **[Speech to text](CONFIGURATION.md#speech-to-text)**: text of videos and
+  voice messages beside the player, in the search and as subtitles, made by
+  your own or a cloud engine with the OpenAI transcription API.
 - **Seekbar previews** built in the server, automatically after each video
   download (on by default) and from Maintenance → Seekbar.
 - **NSFW scanning and review** through the `tgdl-nsfw` container

@@ -1,0 +1,282 @@
+// What is said in a video or a voice message, next to the player.
+//
+// The button in the viewer's bar opens a panel (right side on a computer,
+// lower half on a phone). Every line carries its time; a tap jumps there.
+// Making the text is admin only (POST /api/downloads/<id>/transcript);
+// guests see finished ones.
+
+import { api } from './api.js';
+import { ws } from './ws.js';
+import { state } from './store.js';
+import { isPeerRow } from './media-url.js';
+import { escapeHtml, formatDuration, showToast } from './utils.js';
+import { confirmSheet } from './sheet.js';
+import { t as i18nT, tf as i18nTf, onLanguageChange } from './i18n.js';
+
+const OPEN_KEY = 'viewer-transcript';
+
+let file = null;
+let data = null; // the server's answer for `file`
+let open = false;
+let failed = false;
+let busy = false;
+let active = -1;
+let seq = 0;
+let wired = false;
+
+const modal = () => document.getElementById('media-modal');
+const player = () => document.getElementById(file?.kind === 'video' ? 'modal-video' : 'modal-audio');
+
+function wantsOpen() {
+    try {
+        return localStorage.getItem(OPEN_KEY) === '1';
+    } catch {
+        return false;
+    }
+}
+
+function toSrt(segments) {
+    const stamp = (ms) => {
+        const pad = (n, l = 2) => String(Math.floor(n)).padStart(l, '0');
+        return `${pad(ms / 3600000)}:${pad((ms / 60000) % 60)}:${pad((ms / 1000) % 60)},${pad(ms % 1000, 3)}`;
+    };
+    return segments.map((s, i) => `${i + 1}\n${stamp(s.s)} --> ${stamp(s.e)}\n${s.t}\n`).join('\n');
+}
+
+const action = (name, icon, label, cls = 'tr-icon') =>
+    `<button type="button" class="${cls}" data-tr="${name}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><i class="${icon}" aria-hidden="true"></i></button>`;
+
+function noteHtml(text, button = '') {
+    return `<div class="tr-note"><p>${escapeHtml(text)}</p>${button}</div>`;
+}
+
+const makeButton = (label) => `<button type="button" class="tg-btn text-sm px-4 py-2" data-tr="make" ${busy ? 'disabled' : ''}>${escapeHtml(label)}</button>`;
+const cancelButton = () => `<button type="button" class="tr-text-btn" data-tr="cancel">${escapeHtml(i18nT('common.cancel', 'Cancel'))}</button>`;
+
+function bodyHtml() {
+    if (failed) return noteHtml(i18nT('transcript.load_failed', 'The text could not be loaded.'), `<button type="button" class="tr-text-btn" data-tr="reload">${escapeHtml(i18nT('tools.run.retry', 'Retry'))}</button>`);
+    if (!data) return noteHtml(i18nT('common.loading', 'Loading…'));
+    if (data.status === 'running') {
+        return noteHtml(data.progress >= 0 ? i18nTf('transcript.running', { n: data.progress }, `Listening… ${data.progress}%`) : i18nT('transcript.starting', 'Listening…'), cancelButton());
+    }
+    if (data.status === 'queued') {
+        return noteHtml(data.error ? i18nTf('transcript.engine_down', { error: data.error }, `The engine does not answer; it is tried again soon. ${data.error}`) : i18nT('transcript.queued', 'Waiting in line…'), cancelButton());
+    }
+    if (data.status === 'failed') {
+        return noteHtml(`${i18nT('transcript.failed', 'No text could be made from this file.')} ${data.error || ''}`, data.available ? makeButton(i18nT('tools.run.retry', 'Retry')) : '');
+    }
+    if (data.status !== 'done') {
+        return noteHtml(i18nT('transcript.none', 'This file has no text yet.'), data.available ? makeButton(i18nT('transcript.make', 'Make text from speech')) : '');
+    }
+    if (!data.segments.length) return noteHtml(i18nT('transcript.empty', 'Nothing is said in this file.'));
+    return `${data.error ? `<p class="tr-warning">${escapeHtml(i18nTf('transcript.kept', { error: data.error }, `The new try failed; this is the text from before. ${data.error}`))}</p>` : ''}
+        <ol class="tr-lines">${data.segments.map((s, i) => `<li><button type="button" class="tr-line" data-tr-line="${i}"><span class="tr-time">${formatDuration(s.s / 1000)}</span><span class="tr-words" dir="auto">${escapeHtml(s.t)}</span></button></li>`).join('')}</ol>`;
+}
+
+function panel() {
+    let el = document.getElementById('viewer-transcript');
+    if (el) return el;
+    el = document.createElement('section');
+    el.id = 'viewer-transcript';
+    el.className = 'tr-panel';
+    el.hidden = true;
+    document.getElementById('modal-swipe').after(el);
+    el.addEventListener('click', onClick);
+    return el;
+}
+
+function paint() {
+    const el = panel();
+    const show = open && !!file;
+    el.hidden = !show;
+    modal()?.classList.toggle('has-transcript', show);
+    const btn = button();
+    if (btn) {
+        // Without an engine only finished texts have anything to show.
+        const useful = !!file && !!data && (data.available || data.status === 'done');
+        btn.classList.toggle('hidden', !useful && !show);
+        btn.classList.toggle('flex', useful || show);
+        btn.setAttribute('aria-expanded', String(show));
+    }
+    if (!show) return;
+    const top = el.querySelector('.tr-body')?.scrollTop || 0;
+    const done = data?.status === 'done';
+    const title = i18nT('transcript.title', 'Spoken text');
+    el.setAttribute('aria-label', title);
+    el.innerHTML = `<header class="tr-head"><h3>${escapeHtml(title)}</h3>
+            ${done && data.segments.length ? action('copy', 'ri-file-copy-line', i18nT('transcript.copy', 'Copy the text')) + action('srt', 'ri-download-2-line', i18nT('transcript.srt', 'Download as subtitles (.srt)')) : ''}
+            ${done && data.available ? action('make', 'ri-refresh-line', i18nT('transcript.again', 'Make the text again')) : ''}
+            ${done && state.role === 'admin' ? action('delete', 'ri-delete-bin-line', i18nT('transcript.delete', 'Delete the text')) : ''}
+            ${action('close', 'ri-close-line', i18nT('common.close', 'Close'))}
+        </header><div class="tr-body" aria-live="polite">${bodyHtml()}</div>`;
+    el.querySelector('.tr-body').scrollTop = top;
+    active = -1;
+    follow(!top);
+}
+
+function button() {
+    let btn = document.getElementById('modal-transcript');
+    if (btn) return btn;
+    const share = document.getElementById('modal-share');
+    if (!share?.parentElement) return null;
+    btn = document.createElement('button');
+    btn.id = 'modal-transcript';
+    btn.type = 'button';
+    btn.className =
+        'hidden min-w-[44px] min-h-[40px] justify-center px-2.5 sm:px-4 py-1.5 sm:py-2 bg-tg-panel hover:bg-tg-hover rounded-lg text-xs sm:text-sm text-tg-text items-center font-medium transition';
+    btn.setAttribute('aria-controls', 'viewer-transcript');
+    btn.dataset.i18nTitle = btn.dataset.i18nAriaLabel = 'transcript.title';
+    btn.title = i18nT('transcript.title', 'Spoken text');
+    btn.setAttribute('aria-label', btn.title);
+    btn.innerHTML = `<i class="ri-closed-captioning-line sm:mr-1.5" aria-hidden="true"></i><span class="hidden sm:inline" data-i18n="transcript.short">${escapeHtml(i18nT('transcript.short', 'Text'))}</span>`;
+    btn.addEventListener('click', () => toggle(!open));
+    share.before(btn);
+    return btn;
+}
+
+function toggle(next) {
+    open = next;
+    try {
+        localStorage.setItem(OPEN_KEY, open ? '1' : '0');
+    } catch {}
+    paint();
+}
+
+// Marks the line being spoken and keeps it in sight.
+function follow(jump = false) {
+    if (!open || data?.status !== 'done' || !data.segments.length) return;
+    const now = (player()?.currentTime || 0) * 1000;
+    let i = data.segments.length - 1;
+    while (i >= 0 && data.segments[i].s > now + 50) i--;
+    if (i === active) return;
+    active = i;
+    const body = panel().querySelector('.tr-body');
+    body.querySelector('.is-active')?.classList.remove('is-active');
+    const line = body.querySelector(`[data-tr-line="${i}"]`);
+    if (!line) return;
+    line.classList.add('is-active');
+    const top = line.offsetTop - body.clientHeight / 3;
+    if (body.contains(document.activeElement) && !jump) return; // reading along by keyboard
+    body.scrollTo({ top, behavior: jump || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+async function load() {
+    const id = ++seq;
+    const target = file;
+    if (!target) return;
+    try {
+        const answer = await api.get(`/api/downloads/${target.id}/transcript`);
+        if (id !== seq) return;
+        data = answer;
+        failed = false;
+    } catch {
+        if (id !== seq) return;
+        failed = !data;
+    }
+    paint();
+}
+
+async function send(method) {
+    if (busy || !file) return;
+    const id = ++seq;
+    busy = true;
+    try {
+        const answer = await api[method](`/api/downloads/${file.id}/transcript`, {});
+        if (id === seq) data = answer;
+    } catch (e) {
+        showToast(e?.data?.code === 'NO_FFMPEG' ? i18nT('speech.no_ffmpeg', 'ffmpeg is not installed on the server, so sound cannot be read.') : e?.data?.error || e?.message, 'error');
+    } finally {
+        busy = false;
+        if (id === seq) paint();
+    }
+}
+
+async function onClick(e) {
+    const line = e.target.closest('[data-tr-line]');
+    if (line) {
+        const el = player();
+        if (!el) return;
+        el.currentTime = data.segments[Number(line.dataset.trLine)].s / 1000;
+        el.play?.()?.catch(() => {});
+        return;
+    }
+    const what = e.target.closest('[data-tr]')?.dataset.tr;
+    if (what === 'close') {
+        toggle(false);
+        button()?.focus();
+    } else if (what === 'make') send('post');
+    else if (what === 'cancel') send('delete');
+    else if (what === 'reload') load();
+    else if (what === 'copy') {
+        try {
+            await navigator.clipboard.writeText(data.segments.map((s) => s.t).join('\n'));
+            showToast(i18nT('maintenance.export.copied', 'Copied.'), 'success', 1500);
+        } catch {
+            showToast(i18nT('transcript.copy_failed', 'Copying is blocked by the browser.'), 'error');
+        }
+    } else if (what === 'srt') {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([toSrt(data.segments)], { type: 'application/x-subrip' }));
+        a.download = `${(file.name || 'file').replace(/\.[^.]+$/, '')}.srt`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } else if (what === 'delete') {
+        const target = file;
+        const ok = await confirmSheet({
+            title: i18nT('transcript.delete', 'Delete the text'),
+            message: i18nT('transcript.delete_body', 'The text is removed here and from the search. The file stays.'),
+            confirmLabel: i18nT('common.delete', 'Delete'),
+            danger: true,
+        });
+        if (ok && file === target) send('delete');
+    }
+}
+
+function wire() {
+    if (wired) return;
+    wired = true;
+    for (const id of ['modal-video', 'modal-audio']) document.getElementById(id)?.addEventListener('timeupdate', () => follow());
+    ws.on('transcript', (m) => file && Number(m.downloadId) === Number(file.id) && load());
+    ws.on('speech_status', (m) => {
+        if (!file || !data) return;
+        if (m.current && Number(m.current.id) === Number(file.id)) {
+            data = { ...data, status: 'running', progress: m.current.progress };
+            paint();
+        } else if (data.status === 'running' || data.status === 'queued') load();
+    });
+    onLanguageChange(() => file && paint());
+}
+
+/** Called for every file the viewer opens; kind is 'video', 'audio' or other. */
+export function syncTranscript(next, kind, { show = false } = {}) {
+    seq++;
+    data = null;
+    failed = false;
+    active = -1;
+    const fits = (kind === 'video' || kind === 'audio') && next?.id != null && !isPeerRow(next);
+    file = fits ? { id: next.id, name: next.name, kind } : null;
+    open = fits && (show || wantsOpen());
+    if (fits) wire();
+    paint();
+    if (!fits) return;
+    // With the panel left open, files without any text keep it closed.
+    const auto = open && !show;
+    if (auto) {
+        open = false;
+        paint();
+    }
+    load().then(() => {
+        if (auto && file?.id === next.id && data && (data.available || data.status === 'done')) {
+            open = true;
+            paint();
+        }
+    });
+}
+
+export function closeTranscript() {
+    seq++;
+    file = null;
+    data = null;
+    open = false;
+    paint();
+}

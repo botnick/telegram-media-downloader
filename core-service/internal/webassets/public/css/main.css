@@ -10858,13 +10858,15 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
         flex: 1 1 100%;
         min-width: 0;
     }
-    /* Six buttons on a phone: the chat name gives way, not the last button. */
+    /* Seven buttons on a phone: the chat name gives way, not the last button. */
     .viewer-info-actions {
         gap: 4px;
     }
     .viewer-info-actions > button,
     .viewer-info-actions > a {
-        flex: none;
+        flex: 0 1 44px;
+        min-width: 36px;
+        padding-inline: 0;
     }
     .viewer-info-actions #modal-group-chip {
         flex: 0 1 auto;
@@ -11102,5 +11104,184 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
     .ms-filter > .tg-input {
         height: 44px;
         font-size: 16px;
+    }
+}
+
+/* Speech to text card (js/speech-settings.js) */
+.sp-problem {
+    margin: 0 0 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: color-mix(in srgb, #f59e0b 14%, transparent);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--tg-text);
+    overflow-wrap: anywhere;
+}
+.sp-progress {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    margin-top: 14px;
+    font-size: 12px;
+    color: var(--tg-textSecondary);
+    overflow-wrap: anywhere;
+}
+.sp-engines {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+.sp-engines button {
+    min-height: 40px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+/* Spoken text beside the player (js/viewer-transcript.js) */
+.tr-panel {
+    display: flex;
+    flex: 0 0 42%;
+    flex-direction: column;
+    min-height: 0;
+    border-top: 1px solid rgb(255 255 255 / 0.1);
+    background: #17212b;
+    color: #f5f5f5;
+}
+.tr-panel[hidden] {
+    display: none;
+}
+.tr-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 6px 4px 16px;
+}
+.tr-head h3 {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.tr-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    font-size: 18px;
+    color: #a8b6c2;
+}
+.tr-icon:hover {
+    background: rgb(255 255 255 / 0.08);
+    color: #fff;
+}
+.tr-body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.tr-line {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 16px;
+    font-size: 15px;
+    line-height: 1.55;
+    text-align: start;
+}
+.tr-line:hover {
+    background: rgb(255 255 255 / 0.05);
+}
+.tr-line.is-active {
+    background: color-mix(in srgb, var(--tg-blue) 22%, transparent);
+}
+.tr-panel button:focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: -2px;
+}
+.tr-time {
+    flex: none;
+    min-width: 34px;
+    padding-top: 2px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: #6ab3f3;
+}
+.tr-words {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.tr-note {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    max-width: 340px;
+    margin: 0 auto;
+    padding: 28px 20px;
+    font-size: 14px;
+    line-height: 1.6;
+    text-align: center;
+    color: #a8b6c2;
+    overflow-wrap: anywhere;
+}
+.tr-text-btn {
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: 14px;
+    color: #6ab3f3;
+}
+.tr-warning {
+    margin: 0 16px 8px;
+    font-size: 12px;
+    color: #f5b942;
+    overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+    .viewer-info-actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        white-space: nowrap;
+    }
+}
+/* The viewer is black in both themes. */
+html.theme-light #media-modal .text-white,
+html.theme-light #media-modal #audio-title {
+    color: #fff !important;
+}
+html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
+    color: #a8b6c2 !important;
+}
+@media (max-width: 899.98px) {
+    /* The arrows stay beside the picture, above the panel. */
+    #media-modal.has-transcript :is(#modal-prev, #modal-next) {
+        top: 24%;
+    }
+}
+@media (min-width: 900px) {
+    .tr-panel {
+        position: absolute;
+        inset: 0 0 0 auto;
+        z-index: 31;
+        width: 380px;
+        border-top: 0;
+        border-left: 1px solid rgb(255 255 255 / 0.1);
+    }
+    #media-modal.has-transcript {
+        padding-right: 380px;
+    }
+    #media-modal.has-transcript #modal-top-bar {
+        right: 380px;
+    }
+    #media-modal.has-transcript #modal-next {
+        right: calc(380px + 1rem);
     }
 }

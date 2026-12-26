@@ -221,6 +221,9 @@ func (a *App) ingestTelegramWithForward(ctx context.Context, message *tg.Message
 		// History backfill yields to live downloads in the sprite queue.
 		a.enqueueSeekbar(record.ID, engine.Origin(ctx) != "history")
 	}
+	if attachment.Type == "video" || attachment.Type == "audio" {
+		a.speech.poke()
+	}
 	a.queueNSFW(record.ID, payload["key"].(string))
 	// Background face detection; live downloads go ahead of history backfill.
 	a.faces.enqueue(record.ID, engine.Origin(ctx) != "history")

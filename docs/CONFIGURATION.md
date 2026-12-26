@@ -251,6 +251,59 @@ delivered are tried again for 24 hours. The token is stored encrypted.
 Chat names, account names and error texts are part of the messages and pass
 through Telegram's servers, like any bot message.
 
+### Speech to text
+
+**Settings → Speech to text** turns what is said in videos and voice
+messages into text you can read beside the player and find with **Search
+messages**. The dashboard does not contain a speech model: connect an engine
+that has the OpenAI transcription API (`POST /v1/audio/transcriptions`).
+`ffmpeg` must be installed where the dashboard runs; the Docker image has it.
+
+| Engine | Address | Model |
+|---|---|---|
+| Your own [Speaches](https://github.com/speaches-ai/speaches) | `http://speaches:8000` | `Systran/faster-whisper-large-v3`, or any Whisper model in CTranslate2 format |
+| OpenAI | `https://api.openai.com/v1` | `gpt-transcribe` |
+| Groq | `https://api.groq.com/openai/v1` | `whisper-large-v3-turbo` |
+
+With your own server the sound stays with you. A cloud service receives the
+sound of every file that is sent and may charge for it.
+
+To run Speaches beside the dashboard, add it to your Compose file:
+
+```yaml
+  speaches:
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    restart: unless-stopped
+    volumes:
+      - speaches-models:/home/ubuntu/.cache/huggingface/hub
+```
+
+Add `speaches-models:` under `volumes:`, start it, and download a model once:
+
+```bash
+docker compose exec telegram-downloader \
+  wget -qO- --post-data='' http://speaches:8000/v1/models/Systran/faster-whisper-large-v3
+```
+
+For Thai, `sub247/typhoon-whisper-turbo-ct2` (a community conversion of
+Typhoon Whisper Turbo) is smaller and was tested with this version. Speech
+models are slow without a graphics card: expect a processor to need about as
+long as the recording, or longer.
+
+- **Language of the speech**: choose it when almost everything is in one
+  language. Detecting it often guesses wrong.
+- **Make text for new files as they arrive** starts with files that come
+  after you switch it on. **Make text for them** does the files already
+  here; **Stop** ends that at any time.
+- **Skip files longer than** (default 120 minutes, `0` = no limit) applies
+  to both. In the viewer, **Text → Make text from speech** does any file.
+- One file is worked on at a time. When the engine is down or busy the work
+  waits, up to 30 minutes between tries.
+- Some engines give no times. The text then comes in pieces of up to 20
+  seconds, and a tap jumps to the start of the piece.
+- **Disconnect** deletes the address and the key. Texts stay; delete one in
+  the viewer. Deleting a file deletes its text.
+
 ### Recovering failed downloads
 
 - The Queue page's **Failed** list holds every failed download, not only

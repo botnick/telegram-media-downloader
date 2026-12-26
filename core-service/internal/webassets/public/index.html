@@ -771,6 +771,10 @@
                             <i class="ri-notification-3-line" aria-hidden="true"></i>
                             <span data-i18n="alerts.title">Telegram alerts</span>
                         </button>
+                        <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-speech" aria-selected="false">
+                            <i class="ri-closed-captioning-line" aria-hidden="true"></i>
+                            <span data-i18n="speech.title">Speech to text</span>
+                        </button>
                         <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-dashboard" aria-selected="false">
                             <i class="ri-layout-left-line" aria-hidden="true"></i>
                             <span data-i18n="settings.dashboard.title">Dashboard</span>
@@ -1414,6 +1418,11 @@
                     <!-- Telegram alerts (js/telegram-alerts.js renders the card). -->
                     <section id="settings-alerts" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
                     <div id="settings-card-alerts" data-settings-section="card-alerts" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only></div>
+                    </section>
+
+                    <!-- Speech to text (js/speech-settings.js renders the card). -->
+                    <section id="settings-speech" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
+                    <div id="settings-card-speech" data-settings-section="card-speech" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only></div>
                     </section>
 
                     <!-- Dashboard behaviour (#143, js/dashboard-prefs.js): start page,

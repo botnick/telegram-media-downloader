@@ -175,7 +175,7 @@ Saved text of chats with `archiveMessages` on (see
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | `GET` | `/api/chats/{id}/messages` | Admin | Saved messages, oldest first in the page. Query: `limit` (1–200, default 60), `before` / `after` (message ID), `topic` (forum topic ID), `q` (search text). Jump instead of paging with `around=<message id>` (page centred on it), `date=<unix seconds>` (first message at or after it) or `oldest=1`; these add `jump: {anchor, found}`, where `found` is false when that message was never saved. Returns `messages`, `hasOlder`, `hasNewer`, `total`, `deleted`, `firstDate`, `lastDate`, `enabled` and the chat's `topics`. Each message carries its `media` (downloaded files with `id`, `fullPath`, `type`, `storage`) and a short `reply` preview. |
-| `GET` | `/api/messages/search` | Admin | Search the saved messages of every chat, newest first. Query: `q` (at least 2 characters; words in any order, `"exact phrases"`), `chat` (chat ID), `from` / `to` (unix seconds, `to` not included), `limit` (1–100, default 40), `before` (the `next` of the previous page). Returns `messages` (`groupId`, `id`, `date`, sender, `snippet`, media, `deleted`), `next` (empty on the last page) and `terms`; the first page adds `total` and `chats` (`groupId`, `count`), which ignore `chat`. |
+| `GET` | `/api/messages/search` | Admin | Search the saved messages of every chat and the spoken words of their files, newest first. Query: `q` (at least 2 characters; words in any order, `"exact phrases"`), `chat` (chat ID), `from` / `to` (unix seconds, `to` not included), `limit` (1–100, default 40), `before` (the `next` of the previous page). Returns `messages` (`groupId`, `id`, `date`, sender, `snippet`, media, `deleted`; for spoken words `speech: true`, `at` in milliseconds, `fileId`, `path` and `archive`, whether the message itself is saved), `next` (empty on the last page) and `terms`; the first page adds `total` and `chats` (`groupId`, `count`), which ignore `chat`. |
 | `GET` | `/api/chats/{id}/messages/export?format=json\|html` | Admin | Download the whole archive of one chat, oldest first. |
 
 ### Unseen content badges (#148)
@@ -677,6 +677,14 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `POST` | `/api/alerts/link` | Admin | Looks once for the chat that opened the link: `{linked:false}` until it did. Optional `lang` and `timezone`. |
 | `POST` | `/api/alerts/test` | Admin | Sends a test message now. |
 | `DELETE` | `/api/alerts` | Admin | Disconnects the bot and deletes its token. |
+| `GET` | `/api/speech` | Admin | Speech to text: engine, settings, counts, the file in work, last error. Never the key. |
+| `PUT` | `/api/speech` | Admin | Any of `auto`, `audio`, `video`, `maxMinutes` (`0` = no limit). |
+| `PUT` | `/api/speech/engine` | Admin | `{url, model, key, language}`. Tries the engine, then saves it. Without `key` the stored one is kept for the same server. `422` with a `code` when it does not work. |
+| `DELETE` | `/api/speech` | Admin | Disconnects the engine and deletes its key. Texts stay. |
+| `POST` | `/api/speech/existing` | Admin | `{run}`. Starts or stops the pass over files already in the library. |
+| `GET` | `/api/downloads/{id}/transcript` | Session | `status` (`none`, `queued`, `running`, `done`, `failed`), `segments` (`s` and `e` in milliseconds, `t` text), `language`, `model`, `error`. Guests see finished ones only. |
+| `POST` | `/api/downloads/{id}/transcript` | Admin | Makes the text of one file next, whatever the settings say. |
+| `DELETE` | `/api/downloads/{id}/transcript` | Admin | Deletes the text, or takes the file out of line. |
 
 ## Backup
 

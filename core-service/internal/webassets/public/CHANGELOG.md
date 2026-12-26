@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.28.0] — 2026-12-26
+### Added
+- **Speech to text.** Read and search what is said in videos and voice messages. Connect an engine under **Settings → Speech to text**: any server with the OpenAI transcription API, your own (such as Speaches) or a cloud service (OpenAI, Groq and others). It is tried before it is saved. Nothing is sent anywhere until you connect one.
+  - New files can get their text as they arrive; **Make text for them** does the files already in the library, with progress and a **Stop** button. The work goes on after a restart. Identical files are sent once, and files over a length you choose are skipped.
+  - In the viewer, **Text** opens the spoken words beside the player. The line being spoken is marked and a tap on a line jumps to it. Copy the text, or download it as subtitles (.srt). Guests can read finished texts.
+  - **Search messages** also finds spoken words, in the same list. A result opens the file at that second.
+  - Long recordings are cut in quiet moments. Loud stretches an engine skipped are asked again, and models that give no times get short pieces, which also keeps them from dropping words in fast or Thai speech.
+  - An engine that is down or busy is tried again later and no file is lost; a file it refuses is marked and can be tried again. The API key is stored encrypted and is never sent to another server.
+- `GET`/`PUT`/`DELETE /api/speech`, `PUT /api/speech/engine`, `POST /api/speech/existing` and `GET`/`POST`/`DELETE /api/downloads/{id}/transcript`. Results of `GET /api/messages/search` have `speech` and `at` for spoken words.
+### Changed
+- Service worker cache version `v328000`.
+### Fixed
+- In the light theme the viewer showed dark text and icons on its black background.
+- On narrow phones the last button of the viewer could be cut off.
+
 ## [3.27.0] — 2026-12-26
 ### Added
 - **Search messages across every chat.** One page finds text and sender names in all saved messages, newest first, with the words highlighted. Filter by chat (each shows how many messages match) and by date. A result opens its conversation at that message, and Back returns to the same place in the results. Open it from **Search or jump to…** (Ctrl+K): type anything and choose *Search messages*, or from the ⋮ menu of a conversation. It covers chats with *Save all messages* on; admin only.

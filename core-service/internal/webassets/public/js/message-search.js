@@ -1,10 +1,11 @@
-// Search over the saved messages of every chat (#/search, admin only).
-// GET /api/messages/search answers newest first; a result opens its
-// conversation centred on the message. The search lives in the address
+// Search over the saved messages of every chat (#/search, admin only)
+// and over what is said in their videos and voice messages.
+// GET /api/messages/search answers newest first; a written result opens its
+// conversation centred on the message, a spoken one the file at that second. The search lives in the address
 // (?q=&chat=&from=&to=), so Back returns to the same results.
 
 import { api } from './api.js';
-import { escapeHtml, createAvatar } from './utils.js';
+import { escapeHtml, createAvatar, formatBytes, formatDuration } from './utils.js';
 import { t as i18nT, tf as i18nTf, onLanguageChange } from './i18n.js';
 import { getActiveRoute } from './router.js';
 import { getGroupName } from './store.js';
@@ -82,20 +83,25 @@ export function highlight(text, terms) {
         .join('');
 }
 
-function rowHtml(m) {
+// Where a row leads without the viewer: its message, or its chat's media.
+const rowHref = (m) => (m.speech && !m.archive ? `#/viewer/${encodeURIComponent(m.groupId)}` : `#/messages/${encodeURIComponent(m.groupId)}?msg=${m.id}`);
+
+function rowHtml(m, index) {
     const chat = getGroupName(m.groupId);
     const sender = m.senderId === 'self' ? i18nT('messages.you', 'You') : m.senderName || '';
-    const file = m.mediaKind
+    const file = m.speech
+        ? `<span class="ms-kind"><i class="ri-closed-captioning-line" aria-hidden="true"></i>${escapeHtml(i18nTf('search.spoken', { time: formatDuration(m.at / 1000 || 0) || '0:00' }, `Spoken at ${formatDuration(m.at / 1000 || 0) || '0:00'}`))} · ${escapeHtml(m.mediaName)}</span>`
+        : m.mediaKind
         ? `<span class="ms-kind"><i class="${KIND_ICON[m.mediaKind] || 'ri-attachment-2'}" aria-hidden="true"></i>${escapeHtml(m.mediaName || (m.mediaKind === 'photo' ? i18nT('messages.kind.photo', 'Photo') : m.mediaKind === 'video' ? i18nT('messages.kind.video', 'Video') : i18nT('messages.kind.file', 'File')))}</span>`
         : '';
-    return `<li><a class="ms-row" href="#/messages/${encodeURIComponent(m.groupId)}?msg=${m.id}">
+    return `<li><a class="ms-row" href="${rowHref(m)}"${m.speech && m.path ? ` data-ms-file="${index}"` : ''}>
         ${createAvatar({ id: m.groupId, name: chat, size: 'md' })}
         <span class="ms-main">
             <span class="ms-head"><span class="ms-chat">${escapeHtml(chat)}</span><time datetime="${new Date(m.date * 1000).toISOString()}" title="${escapeHtml(new Date(m.date * 1000).toLocaleString())}">${escapeHtml(when(m.date))}</time></span>
             <span class="ms-text">${sender && sender !== chat ? `<span class="ms-sender">${highlight(sender, result.terms)}:</span> ` : ''}${highlight(m.snippet, result.terms)}</span>
             ${file || m.deleted ? `<span class="ms-foot">${file}${m.deleted ? `<span class="cv-deleted"><i class="ri-delete-bin-line" aria-hidden="true"></i> ${escapeHtml(i18nT('messages.deleted', 'deleted on Telegram'))}</span>` : ''}</span>` : ''}
         </span>
-        ${m.fileId ? `<span class="ms-thumb"><img src="${escapeHtml(getThumbUrl({ id: m.fileId }, 160))}" alt="" loading="lazy" onerror="this.parentNode.remove()">${m.fileType === 'videos' ? '<i class="ri-play-fill" aria-hidden="true"></i>' : ''}</span>` : ''}
+        ${m.fileId && m.fileType !== 'audio' ? `<span class="ms-thumb"><img src="${escapeHtml(getThumbUrl({ id: m.fileId }, 160))}" alt="" loading="lazy" onerror="this.parentNode.remove()">${m.fileType === 'videos' ? '<i class="ri-play-fill" aria-hidden="true"></i>' : ''}</span>` : ''}
     </a></li>`;
 }
 
@@ -194,6 +200,25 @@ async function run() {
     paint();
 }
 
+async function openSpoken(m) {
+    const file = {
+        id: m.fileId,
+        name: m.mediaName,
+        fullPath: m.path,
+        type: m.fileType,
+        size: m.size,
+        sizeFormatted: m.size ? formatBytes(m.size) : '',
+        modified: m.date * 1000,
+        peer_id: 'self',
+        groupId: m.groupId,
+        groupName: getGroupName(m.groupId),
+        messageId: m.archive ? m.id : 0,
+        startAt: (m.at || 0) / 1000,
+    };
+    const Viewer = await import('./viewer.js');
+    Viewer.openMediaViewerList([file], 0);
+}
+
 async function more() {
     if (loading || !result?.next) return;
     const id = ++seq;
@@ -247,6 +272,11 @@ function wire() {
         if (matchMedia('(pointer: coarse)').matches) document.activeElement?.blur(); // hides the keyboard
     });
     el.addEventListener('click', (e) => {
+        const spoken = e.target.closest('[data-ms-file]');
+        if (spoken && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+            e.preventDefault();
+            return void openSpoken(result.messages[Number(spoken.dataset.msFile)]);
+        }
         if (e.target.closest('[data-ms-more]')) return void more();
         if (e.target.closest('[data-ms-retry]')) return void run();
         if (e.target.closest('[data-ms-clear]')) {
