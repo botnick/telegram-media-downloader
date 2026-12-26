@@ -417,6 +417,8 @@ func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f
 
 func TestSpeechBuiltIn(t *testing.T) {
 	a, token := archiveTestApp(t, true)
+	// Nothing is played here, so it also runs where ffmpeg is not installed.
+	a.speech.ffmpeg = func() string { return "ffmpeg" }
 	var asked atomic.Int64
 	hang := make(chan struct{})
 	a.speech.downloads = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {

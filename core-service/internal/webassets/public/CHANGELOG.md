@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.29.1] — 2026-12-26
+The first 3.29 with files to install. 3.29.0 was only published as a Docker image, because a test in its release build needed ffmpeg. The program works the same.
+
+New in 3.29: **a built-in engine for speech to text.** Press **Turn on** under **Settings → Speech to text**; no server, graphics card or account is needed, and the sound never leaves your server. Details are under 3.29.0 in the changelog.
+### Fixed
+- The tests for the built-in engine also run where ffmpeg is not installed.
+### Changed
+- Service worker cache version `v329001`.
+
 ## [3.29.0] — 2026-12-26
 ### Added
 - **A built-in engine for speech to text.** One press on **Turn on** under **Settings → Speech to text**, and nothing else to install: no server, no graphics card, no account. The sound never leaves your machine.
