@@ -227,6 +227,7 @@ func (a *App) ingestTelegramWithForward(ctx context.Context, message *tg.Message
 	}
 	if attachment.Type == "photo" || attachment.Type == "video" {
 		a.pictureText.poke()
+		a.pictureSearch.poke()
 	}
 	a.queueNSFW(record.ID, payload["key"].(string))
 	poke(a.automations.wake)

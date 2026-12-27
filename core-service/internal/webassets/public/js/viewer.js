@@ -16,6 +16,7 @@ import { renderTextInto, renderCodeInto, renderMarkdownInto, langFromExt } from 
 import { renderArchiveInto } from './viewer-archive.js';
 import { mountTgs } from './tgs.js';
 import { navigate } from './router.js';
+import { canFindLike, findLike } from './like.js';
 import { telegramTarget, telegramMenuItems } from './media-actions.js';
 import { openActionMenu, closeTileMenu, actionMenuOwner } from './gallery-tile-menu.js';
 
@@ -1677,7 +1678,8 @@ class VideoPlayer {
         // the file's own per-clip path (so old saves don't disappear)
         // but we never SEEK to it.
         const canResume = resumeAllowed();
-        const startAt = file?.startAt;
+        // Found by what it shows: from that moment on.
+        const startAt = file?.startAt ?? (file?.shownAt ? file.shownAt / 1000 : undefined);
         const watch = followPlayback(this.video, file);
         this._watch = watch;
         // The place another browser left counts more than this one's.
@@ -2975,6 +2977,31 @@ function _syncTelegramButton(file) {
         pin.parentElement.insertBefore(btn, pin);
     }
     const visible = telegramMenuItems(telegramTarget(file)).length > 0;
+    syncLikeButton(file, btn);
+    btn.classList.toggle('hidden', !visible);
+    btn.classList.toggle('flex', visible);
+}
+
+// "More like this", next to the Telegram button.
+function syncLikeButton(file, beside) {
+    let btn = document.getElementById('viewer-like');
+    if (!btn) {
+        const label = i18nT('psearch.like', 'More like this');
+        btn = document.createElement('button');
+        btn.id = 'viewer-like';
+        btn.type = 'button';
+        btn.className = beside.className;
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        btn.innerHTML = '<i class="ri-search-eye-line" aria-hidden="true"></i>';
+        btn.addEventListener('click', () => {
+            const { id } = state.files[state.currentFileIndex];
+            closeMediaViewer();
+            findLike(id);
+        });
+        beside.before(btn);
+    }
+    const visible = canFindLike(file);
     btn.classList.toggle('hidden', !visible);
     btn.classList.toggle('flex', visible);
 }

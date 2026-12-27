@@ -10,6 +10,7 @@ import { t as i18nT } from './i18n.js';
 import { escapeHtml } from './utils.js';
 import { getDownloadUrl, isPeerRow } from './media-url.js';
 import { navigate } from './router.js';
+import { canFindLike, findLike } from './like.js';
 import { telegramTarget, telegramMenuItems } from './media-actions.js';
 
 let _menu = null; // open menu element
@@ -50,6 +51,7 @@ function _items(tile, file) {
     const items = [{ icon: 'ri-eye-line', label: i18nT('gallery.context.open', 'Open'), run: () => tile.click() }];
     const conv = _conversationItem(file);
     if (conv) items.push(conv);
+    if (canFindLike(file)) items.push({ icon: 'ri-search-eye-line', label: i18nT('psearch.like', 'More like this'), run: () => findLike(file.id) });
     const pinChip = tile.querySelector('[data-tile-pin]');
     if (pinChip && local && admin) {
         items.push({

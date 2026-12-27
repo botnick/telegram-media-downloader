@@ -7,6 +7,7 @@ import { state, getGroupName, updateGroupNameCache, isUnresolvedName } from './s
 import { api } from './api.js';
 import { escapeHtml, getFileIcon, showToast, formatBytes } from './utils.js';
 import { getThumbUrl, getMediaUrl, isPeerRow, initFileToken } from './media-url.js';
+import { canFindLike, findLike } from './like.js';
 import { mountTgs } from './tgs.js';
 import * as Viewer from './viewer.js';
 import { initEngine, handleEngineWsMessage } from './engine.js';
@@ -446,6 +447,7 @@ async function init() {
         const ac = await api.get('/api/auth_check');
         state.role = ac?.role || 'admin';
         state.assistant = !!ac?.assistant;
+        state.pictureSearch = !!ac?.pictureSearch;
     } catch {
         state.role = 'admin';
     }
@@ -1622,6 +1624,7 @@ function registerRoutes() {
     router.route('/deleted', () => _openCollection({ kind: 'gone', id: 1, name: i18nT('gone.title', 'Deleted on Telegram') }));
     router.route('/album/:id', ({ params }) => _openCollection({ kind: 'album', id: Number(params.id) || 0 }));
     router.route('/tag/:tag', ({ params }) => _openCollection({ kind: 'tag', id: params.tag, name: `#${params.tag}` }));
+    router.route('/like/:id', ({ params }) => _openCollection({ kind: 'like', id: Number(params.id) || 0, name: i18nT('psearch.like', 'More like this') }));
     router.route('/file/:id', ({ params }) => _openFile(Number(params.id) || 0));
     // Search over every saved message (js/message-search.js).
     router.route('/search', () => renderPage('search'));
@@ -2241,7 +2244,7 @@ async function _openCollection(c) {
     if (state.collection === c && state.currentPage === 'viewer') _paintCollectionHead();
 }
 
-const COLLECTION_ICON = { album: 'ri-folder-image-line', tag: 'ri-hashtag', gone: 'ri-chat-delete-line' };
+const COLLECTION_ICON = { album: 'ri-folder-image-line', tag: 'ri-hashtag', gone: 'ri-chat-delete-line', like: 'ri-search-eye-line' };
 
 function _paintCollectionHead() {
     const c = state.collection;
@@ -2859,7 +2862,9 @@ async function _loadGalleryPage(groupId) {
         if (state.searchQuery) setSearchResultCount(total);
     } catch (e) {
         if (seq === _galleryLoadSeq) {
-            showToast(i18nT('viewer.error.load', 'Error loading files'), 'error');
+            const unseen = e?.data?.code === 'NOT_LOOKED_AT';
+            showToast(unseen ? i18nT('psearch.not_yet', 'The server has not looked at this video yet.') : i18nT('viewer.error.load', 'Error loading files'), unseen ? 'info' : 'error');
+            if (unseen) renderMediaGrid(); // the empty page explains
         }
     } finally {
         if (seq === _galleryLoadSeq) state.loading = false;
@@ -3078,12 +3083,12 @@ ${tileMenuBtn}
             data-tile-open title="${escapeHtml(i18nT('viewer.open', 'Open'))}" aria-label="${escapeHtml(i18nT('viewer.open', 'Open'))}">
         <i class="ri-eye-line"></i>
     </button>
-    <button type="button" class="w-7 h-7 rounded-md hover:bg-tg-hover flex items-center justify-center text-tg-textSecondary"
+    ${canFindLike(file) ? `<button type="button" class="w-7 h-7 rounded-md hover:bg-tg-hover flex items-center justify-center text-tg-textSecondary"
             data-tile-similar data-id="${file.id}"
-            title="${escapeHtml(i18nT('viewer.find_similar', 'Find similar photos'))}"
-            aria-label="${escapeHtml(i18nT('viewer.find_similar', 'Find similar photos'))}">
+            title="${escapeHtml(i18nT('psearch.like', 'More like this'))}"
+            aria-label="${escapeHtml(i18nT('psearch.like', 'More like this'))}">
         <i class="ri-search-eye-line"></i>
-    </button>
+    </button>` : ''}
 </div>
 ${checkBadge}
 ${rescueBadge}
@@ -3313,16 +3318,11 @@ function _wireMediaGridDelegation(grid) {
         // Pin chip — toggles pinned state via the API and flips the
         // visual class in place. Stops propagation so clicking the
         // chip doesn't also open the viewer.
-        // "Find similar" chip — runs /api/ai/search/similar against
-        // this tile's id and replaces the gallery with the result set.
-        // Same behaviour as the dual-mode search-bar Enter path.
-        const simBtn = ev.target.closest('[data-tile-similar]');
-        if (simBtn) {
+        const likeBtn = ev.target.closest('[data-tile-similar]');
+        if (likeBtn) {
             ev.preventDefault();
             ev.stopPropagation();
-            const id = Number(simBtn.dataset.id);
-            if (!Number.isFinite(id) || id <= 0) return;
-            await _runSimilarSearch(id);
+            findLike(likeBtn.dataset.id);
             return;
         }
         const pinBtn = ev.target.closest('[data-tile-pin]');
@@ -3465,10 +3465,12 @@ function renderGalleryEmptyState() {
         actions.push(clearFiltersAction);
     } else if (collection) {
         icon = COLLECTION_ICON[collection.kind];
-        title = i18nT('albums.empty_album', 'Nothing in here yet');
+        title = collection.kind === 'like' ? i18nT('psearch.like_none', 'Nothing like it') : i18nT('albums.empty_album', 'Nothing in here yet');
         body =
             collection.kind === 'gone'
                 ? i18nT('gone.empty', 'When a post is deleted on Telegram and its file is here, it shows up in this place.')
+                : collection.kind === 'like'
+                ? i18nT('psearch.like_empty', 'No other file shows something like it. Files are found once the server has looked at them.')
                 : collection.kind === 'tag' || collection.search
                 ? i18nT('albums.empty_search', 'No file matches at the moment.')
                 : i18nT('albums.empty_album_hint', 'Select files in the library and press Album.');
@@ -3790,13 +3792,15 @@ function _setupSelectHint() {
 const _monthNames = new Map();
 let _lastSection = ''; // of the last file handed to the grid; the next page goes on from it
 function _sectionLabels() {
-    if (['liked', 'size'].includes(gallerySort())) return () => '';
+    if (state.collection?.kind === 'like') return () => '';
+    if (['liked', 'size'].includes(gallerySort())) return (file) => (file.shown ? i18nT('psearch.section', 'By what they show') : '');
     const now = new Date();
     const day = (back) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime();
     const [startOfToday, startOfYesterday, startOfWeek] = [day(0), day(1), day(6)];
     const pinnedFirst = isPinnedFirst() && !state.pinnedFilter;
     const lang = document.documentElement.lang || undefined;
     return (file) => {
+        if (file.shown) return i18nT('psearch.section', 'By what they show');
         if (pinnedFirst && file.pinned) return i18nT('viewer.section.pinned', 'Pinned');
         const t = parseServerTime(galleryTime(file));
         if (!Number.isFinite(t)) return i18nT('viewer.section.older', 'Older');
@@ -4871,141 +4875,6 @@ function setupEventListeners() {
     // still matches when the user types it.
     // Media tabs
     setupMediaTabs();
-}
-
-// v2.16 — "Find similar" from a single tile. Routes via
-// `/api/ai/search/similar` with the seed download id; results replace
-// the gallery the same way the text-search path does.
-async function _runSimilarSearch(downloadId) {
-    try {
-        const r = await api.post('/api/ai/search/similar', { downloadId, limit: 60 });
-        if (!r || !r.success) {
-            const code = r?.code || '';
-            if (code === 'AI_DISABLED') {
-                showToast(
-                    i18nT(
-                        'maintenance.ai.search_disabled',
-                        'AI search is disabled — enable it in Maintenance → AI.',
-                    ),
-                    'warning',
-                );
-                return;
-            }
-            throw new Error(r?.error || 'similar search failed');
-        }
-        const results = Array.isArray(r.results) ? r.results : [];
-        if (!results.length) {
-            showToast(
-                i18nT(
-                    'maintenance.ai.no_results',
-                    'No similar photos found — run an index scan first.',
-                ),
-                'info',
-            );
-            return;
-        }
-        const mapped = results.map((row) => ({
-            id: row.download_id || row.id,
-            group_id: row.group_id,
-            group_name: row.group_name,
-            file_name: row.file_name,
-            file_path: row.file_path,
-            file_type: row.file_type,
-            file_size: row.file_size,
-            created_at: row.created_at,
-            _aiScore: typeof row.score === 'number' ? row.score : null,
-            fullPath: row.file_path,
-        }));
-        state.files = mapped;
-        _loadedViewKey = null;
-        // Result set is complete — don't let infinite scroll append the
-        // next page of the previous view underneath it.
-        state.hasMore = false;
-        try {
-            renderMediaGrid();
-        } catch (e) {
-            console.warn('renderMediaGrid after similar search:', e);
-        }
-        _setPageRaw(
-            'title',
-            `🔍 ${i18nT('viewer.find_similar', 'Similar')} — ${mapped.length} ${i18nT('common.results', 'results')}`,
-        );
-    } catch (e) {
-        showToast(`${i18nT('common.error', 'Error')}: ${e.message}`, 'error');
-    }
-}
-
-// v2.16 — semantic search on the gallery. Triggered by Enter from
-// `#search-input`. POSTs to `/api/ai/search`, replaces `state.files`
-// with the result list, re-renders the gallery, and updates the
-// header to show the active query. AI-disabled / no-results states
-// fall through to a toast — operator stays on the current view.
-async function _runSemanticSearch(q) {
-    if (!q) return;
-    showToast(i18nT('maintenance.ai.searching', `Searching: ${q}`), 'info');
-    try {
-        const r = await api.post('/api/ai/search', { q, limit: 60 });
-        if (!r || !r.success) {
-            const code = r?.code || '';
-            if (code === 'AI_DISABLED') {
-                showToast(
-                    i18nT(
-                        'maintenance.ai.search_disabled',
-                        'AI search is disabled — enable it in Maintenance → AI.',
-                    ),
-                    'warning',
-                );
-                return;
-            }
-            throw new Error(r?.error || 'search failed');
-        }
-        const results = Array.isArray(r.results) ? r.results : [];
-        if (!results.length) {
-            showToast(
-                i18nT(
-                    'maintenance.ai.no_results',
-                    'No results — try another query or run an index scan first.',
-                ),
-                'info',
-            );
-            return;
-        }
-        // Map API rows to gallery-tile shape. The `/api/ai/search`
-        // response carries the same columns as `/api/downloads` rows
-        // (joined from `downloads` table inside vector-store.topK), so
-        // a shallow remap is enough — `renderMediaGrid` reads the same
-        // fields either way.
-        const mapped = results.map((row) => ({
-            id: row.download_id || row.id,
-            group_id: row.group_id,
-            group_name: row.group_name,
-            file_name: row.file_name,
-            file_path: row.file_path,
-            file_type: row.file_type,
-            file_size: row.file_size,
-            created_at: row.created_at,
-            // surface relevance score on the tile via a small overlay
-            _aiScore: typeof row.score === 'number' ? row.score : null,
-            // The viewer treats `fullPath` as the canonical resource
-            // — copy from file_path so click-to-open works.
-            fullPath: row.file_path,
-        }));
-        state.files = mapped;
-        _loadedViewKey = null;
-        // Result set is complete — don't let infinite scroll append the
-        // next page of the previous view underneath it.
-        state.hasMore = false;
-        try {
-            renderMediaGrid();
-        } catch (e) {
-            console.warn('renderMediaGrid after AI search:', e);
-        }
-        // Update the page title so the operator knows they're in
-        // search-results mode.
-        _setPageRaw('title', `🔍 "${q}" — ${mapped.length} ${i18nT('common.results', 'results')}`);
-    } catch (e) {
-        showToast(`${i18nT('common.error', 'Error')}: ${e.message}`, 'error');
-    }
 }
 
 function setupStoriesPanel() {

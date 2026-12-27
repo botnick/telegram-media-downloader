@@ -843,6 +843,10 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `DELETE` | `/api/assistant/services/{id}` | Admin | Disconnects a service and deletes its key. |
 | `POST` | `/api/assistant/ask` | Admin | `{q, chat, timezone}`. Answers while it is written, as events (`text/event-stream`), each a JSON object with a `type`: `sources` (the numbered messages), `text`, `again` (start over, another model goes on), `done` (`by`, or `none` when nothing was found), `error` (`code`). |
 | `POST` | `/api/assistant/summary` | Admin | `{chat, topic, from, last, lang, timezone}`: sums up a chat since `from` (seconds) or its `last` messages, in the language `lang` names in English. The same events. |
+| `GET` | `/api/picture-search` | Admin | Search by picture: `pack` (empty while off), `ready`, settings, counts (`done`, `failed`, `queued`, `leftPhotos`, `leftVideos`), the file in work, `download`, last `error`. |
+| `PUT` | `/api/picture-search` | Admin | Any of `pack` (`standard`; switches it on and downloads the model in the background), `auto`, `photo`, `video`. `DELETE` switches it off and deletes the model. |
+| `POST` | `/api/picture-search/existing` | Admin | `{run}`. Starts or stops the pass over files already in the library. |
+| `GET` | `/api/downloads/all?like={id}` | Session | Files that show the same kind of thing as this one, the closest first. `409` with `NOT_LOOKED_AT` when the server has not seen it. In results of a search and of `like`, `shown` marks files found by what they show, `shownAt` the moment in a video (ms). |
 | `GET` | `/api/picture-text` | Admin | Text in pictures: `pack` (empty while off), settings, counts (`done`, `withText`, `failed`, `queued`, `leftPhotos`, `leftVideos`), the file in work, `download`, last `error`. |
 | `PUT` | `/api/picture-text` | Admin | Any of `pack` (`all` or `th-en`; switches it on and downloads the models in the background), `auto`, `photo`, `video`. |
 | `DELETE` | `/api/picture-text` | Admin | Switches it off and deletes the models. Texts stay. |

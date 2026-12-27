@@ -907,6 +907,41 @@ again.
   names of their writers and chats. A summary sends the messages of that time.
 - Models make mistakes. The numbers are there so that you can check.
 
+### Search by picture
+
+**Settings → Search by picture** looks at your photos and videos once and
+remembers what they show. After that the search of the library also finds
+files by a description: `dog on a beach`, `ถนนในป่า`, `secangkir kopi`. Files whose
+name, caption or text has the words come first, the others follow under **By
+what they show**, the closest first. A video opens at the moment that fits.
+
+**More like this**, in the menu of a file and in the viewer, finds files that
+show the same kind of thing.
+
+It runs on the processor of the server, needs no graphics card, and no picture
+leaves the machine. The model is downloaded once (286 MB, into
+`data/picture-search`): [CLIP ViT-B/32 with XLM-RoBERTa](https://huggingface.co/laion/CLIP-ViT-B-32-xlm-roberta-base-laion5B-s13B-b90k)
+by LAION (MIT), made smaller for this app. It knows about a hundred languages.
+Among 3,600 photos the one described was in the first ten results this often:
+
+| Thai | English | Indonesian | Chinese | Russian |
+|---|---|---|---|---|
+| 81% | 82% | 88% | 85% | 92% |
+
+It knows things, places and scenes, not names of people, and it can be wrong:
+a description always gets the closest files, not proven ones.
+
+- A photo takes about half a second on one core, less on several. It uses at
+  most half of the cores, and about 200 MB of memory while it works. A search
+  holds about 250 MB for ten minutes.
+- **Look at new files as they arrive** starts with files that come after you
+  switch it on. **Look at them** does the files already here; **Stop** ends
+  that at any time.
+- **Videos** need `ffmpeg`; up to 100 pictures of each are looked at, and up to
+  24 different scenes are kept.
+- Switching it off deletes the model. What is known about your files stays, so
+  you can switch it on again without starting over.
+
 ### Text in pictures
 
 **Settings → Text in pictures** reads the words in photos and videos: signs,

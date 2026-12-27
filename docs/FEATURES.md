@@ -237,6 +237,9 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   language and get an answer with links to where it comes from, or catch up on
   a chat you missed. With a model that runs on your server, or services with a
   free allowance (Google, OpenRouter, Groq, Z.ai, Cloudflare), or your own Ollama.
+- **[Search by picture](CONFIGURATION.md#search-by-picture)**: describe a photo
+  or a moment in a video in your own language and find it, or open one and ask
+  for more like it. Built in, no graphics card, no picture leaves the server.
 - **[Text in pictures](CONFIGURATION.md#text-in-pictures)**: find photos and
   videos by the words in them, Thai included: signs, screenshots, memes and
   captions. Built in, 12 to 33 MB, no graphics card, no picture leaves the

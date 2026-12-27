@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.58.0] — 2026-12-28
+### Added
+- **Search by picture.** Describe what you remember, like “dog on a beach” or “ถนนในป่า”, and the search of the library finds the photo, or the moment in a video. It works in about a hundred languages, on your own server, without a graphics card. Switch it on under **Settings → Search by picture**; the model (286 MB) is downloaded once.
+- **More like this** in the menu of a file and in the viewer.
+### Changed
+- The search box of the library has room for a sentence.
+- Service worker cache version `v358000`.
+### Fixed
+- The button *Find similar photos* on every file led to an error. It is now *More like this* and shows once search by picture is on.
+
 ## [3.57.0] — 2026-12-28
 ### Added
 - **Ask your messages.** Write a question in **Search messages** and press **Ask**: the answer comes in the language you asked in, with a link to every message it uses. It looks at saved messages, captions, file names, spoken text and text in pictures.

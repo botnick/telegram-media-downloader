@@ -216,6 +216,7 @@ type App struct {
 	memories             memoriesStore
 	speech               *speechService
 	pictureText          *pictureTextService
+	pictureSearch        *pictureSearchService
 }
 
 var wsUpgrader = websocket.Upgrader{
@@ -290,6 +291,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.assistant = newAssistantService(a)
 	a.speech = newSpeechService(a)
 	a.pictureText = newPictureTextService(a)
+	a.pictureSearch = newPictureSearchService(a)
 	a.downloadsDir = cfg.DownloadsDir
 	if a.downloadsDir == "" {
 		a.downloadsDir = filepath.Join(cfg.DataDir, "downloads")
@@ -419,6 +421,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerSpeechRoutes(mux, a)
 	registerPictureTextRoutes(mux, a)
 	registerAssistantRoutes(mux, a)
+	registerPictureSearchRoutes(mux, a)
 	registerReadRoutes(mux, read, a.requireSession)
 	mux.HandleFunc("GET /ws", a.handleWebSocket)
 	mux.Handle("/", newStaticHandler(cfg.Static))
@@ -472,6 +475,9 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	}
 	if err := a.assistant.load(ctx); err != nil && a.output != nil {
 		fmt.Fprintf(a.output, "Assistant: %v\n", err)
+	}
+	if err := a.pictureSearch.load(ctx); err != nil && a.output != nil {
+		fmt.Fprintf(a.output, "Search by picture: %v\n", err)
 	}
 	a.startAmbient()
 	a.resumeSeekbarBuild()

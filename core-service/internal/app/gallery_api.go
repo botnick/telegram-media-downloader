@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,6 +20,10 @@ func (a *App) handleAPIDownloadsAll(w http.ResponseWriter, r *http.Request) {
 	files, total, err := a.queryGalleryFiles(r, galleryQuery{typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), sort: r.URL.Query().Get("sort"), limit: limit, offset: (page - 1) * limit})
 	if errors.Is(err, errNoAlbum) {
 		albumError(w, err)
+		return
+	}
+	if errors.Is(err, errNotLookedAt) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "code": "NOT_LOOKED_AT"})
 		return
 	}
 	if err != nil {
@@ -54,7 +59,7 @@ func (a *App) handleAPIDownloadsSearch(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"files": []any{}, "total": 0, "page": page, "totalPages": 0})
 		return
 	}
-	files, total, err := a.queryGalleryFiles(r, galleryQuery{newest: r.URL.Query().Get("order") == "newest", search: q, groupID: r.URL.Query().Get("groupId"), typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), sort: r.URL.Query().Get("sort"), limit: limit, offset: (page - 1) * limit})
+	files, total, err := a.queryGalleryFiles(r, galleryQuery{newest: r.URL.Query().Get("order") == "newest", search: q, shown: true, groupID: r.URL.Query().Get("groupId"), typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), sort: r.URL.Query().Get("sort"), limit: limit, offset: (page - 1) * limit})
 	if errors.Is(err, errNoAlbum) {
 		albumError(w, err)
 		return
@@ -85,6 +90,8 @@ type galleryQuery struct {
 	without                                   []string      // with memories: not from these chats
 	months                                    *[]monthCount // count per month of the post instead of reading files
 	ahead                                     int           // seconds the reader's clock is ahead of UTC, for months
+	like                                      int64         // looks like this file
+	shown                                     bool          // search also finds by what pictures show
 	limit, offset                             int
 }
 
@@ -117,6 +124,9 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	if q.album == 0 {
 		q.album, _ = strconv.ParseInt(r.URL.Query().Get("album"), 10, 64)
 	}
+	if q.like == 0 {
+		q.like, _ = strconv.ParseInt(r.URL.Query().Get("like"), 10, 64)
+	}
 	if q.file == 0 {
 		q.file, _ = strconv.ParseInt(r.URL.Query().Get("file"), 10, 64)
 	}
@@ -140,6 +150,17 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	session, _ := auth.SessionFromContext(r.Context())
 	include := r.URL.Query().Get("include")
 	peers := session.Role == "admin" && !q.watching && (include == "peers" || include == "all")
+	// Before the snapshot: a picture nobody looked at yet is looked at now.
+	var vectors [][]float32
+	if q.like != 0 {
+		if vectors, err = a.pictureSearch.shownBy(r.Context(), q.like); err != nil {
+			return nil, 0, err
+		}
+	} else if q.shown && q.search != "" {
+		if v := a.pictureSearch.about(q.search); v != nil {
+			vectors = [][]float32{v}
+		}
+	}
 	tx, err := a.db.Reader.BeginTx(r.Context(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, 0, err
@@ -147,7 +168,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	defer tx.Rollback()
 
 	where, args := galleryNarrowing(q)
-	collected := q.album != 0 || q.none || q.gone || q.file != 0
+	collected := q.like != 0 || q.album != 0 || q.none || q.gone || q.file != 0
 	for _, tag := range q.tags {
 		if tag = foldTag(tag); tag == "" {
 			continue
@@ -160,6 +181,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		args = append(args, ids)
 		collected = true
 	}
+	all, allArgs := where, args // before the search
 	// Albums and tags are about this library's own files.
 	peers = peers && !collected
 	from := " FROM downloads d LEFT JOIN seekbar_sprites sb ON sb.download_id = d.id"
@@ -167,7 +189,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	localColumns := `d.id, CAST(d.group_id AS TEXT) AS group_id, d.group_name, d.file_name,
         d.file_path, d.file_size, d.file_type, CAST(d.created_at AS TEXT) AS created_at,
         d.pending_until, d.rescued_at, d.pinned, sb.duration_sec, 'self' AS peer_id,
-        NULL AS peer_name, d.message_id, NULLIF(d.posted_at,0) AS posted_at, d.caption, d.reactions, d.views`
+        NULL AS peer_name, d.message_id, NULLIF(d.posted_at,0) AS posted_at, d.caption, d.reactions, d.views, `
 	var total int64
 	var orderArgs []any
 	localWhere, localArgs := where, args
@@ -192,6 +214,27 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 			orderArgs = []any{pattern, pattern}
 		}
 	}
+	var seen []sighting
+	shown := "NULL AS shown"
+	if len(vectors) > 0 {
+		if seen, err = a.sightings(r.Context(), tx, vectors, q.like == 0, all, allArgs); err != nil {
+			return nil, 0, err
+		}
+		join := " LEFT JOIN"
+		if q.like != 0 {
+			seen = slices.DeleteFunc(seen, func(s sighting) bool { return s.id == q.like })
+			join = " JOIN"
+		} else {
+			if seen, err = withoutWords(r.Context(), tx, seen, localWhere, localArgs); err != nil {
+				return nil, 0, err
+			}
+			localWhere = "(shown.id IS NOT NULL OR " + localWhere + ")"
+		}
+		shown = "shown.rank AS shown"
+		from += join + " (SELECT value AS id, key AS rank FROM json_each(?)) shown ON shown.id = d.id"
+		localArgs = append([]any{sightingIDs(seen)}, localArgs...)
+	}
+	localColumns += shown
 	switch q.sort {
 	case "posted":
 		order = postedOrder + " DESC, d.message_id DESC, d.id DESC"
@@ -209,7 +252,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		peerColumns := `d.remote_id AS id, d.group_id, d.group_name, d.file_name, d.file_path,
             d.file_size, d.file_type, d.created_at, NULL AS pending_until, NULL AS rescued_at,
             0 AS pinned, NULL AS duration_sec, d.peer_id, p.name AS peer_name, NULL AS message_id,
-            NULL AS posted_at, NULL AS caption, NULL AS reactions, NULL AS views, CAST(d.created_at AS INTEGER) AS sort_ts, CAST(d.created_at AS INTEGER) AS posted_ts`
+            NULL AS posted_at, NULL AS caption, NULL AS reactions, NULL AS views, NULL AS shown, CAST(d.created_at AS INTEGER) AS sort_ts, CAST(d.created_at AS INTEGER) AS posted_ts`
 		peerWhere := strings.ReplaceAll(where, "d.pinned = 1", "0 = 1")
 		// Peers share when a file came, not when it was posted.
 		peerWhere = strings.ReplaceAll(peerWhere, postedOrder, "CAST(d.created_at AS INTEGER) / 1000")
@@ -224,7 +267,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		from = " FROM (SELECT " + localColumns + from + " WHERE " + localWhere +
 			" UNION ALL SELECT " + peerColumns + " FROM peer_downloads d LEFT JOIN peers p ON p.peer_id = d.peer_id WHERE " + peerWhere + ") d"
 		localWhere, localArgs = "1 = 1", append(append([]any(nil), localArgs...), peerArgs...)
-		localColumns = "d.id, d.group_id, d.group_name, d.file_name, d.file_path, d.file_size, d.file_type, d.created_at, d.pending_until, d.rescued_at, d.pinned, d.duration_sec, d.peer_id, d.peer_name, d.message_id, d.posted_at, d.caption, d.reactions, d.views"
+		localColumns = "d.id, d.group_id, d.group_name, d.file_name, d.file_path, d.file_size, d.file_type, d.created_at, d.pending_until, d.rescued_at, d.pinned, d.duration_sec, d.peer_id, d.peer_name, d.message_id, d.posted_at, d.caption, d.reactions, d.views, d.shown"
 		orderArgs = nil
 		switch q.sort {
 		case "posted":
@@ -246,6 +289,15 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		order = "d.pinned DESC, " + order
 	}
 	from += " WHERE " + localWhere
+	if len(vectors) > 0 {
+		// What the words found, then what looks like it, the closest first.
+		rank := "shown.rank"
+		if peers {
+			rank = "d.shown"
+		}
+		order = rank + " IS NOT NULL, " + rank + ", " + order
+		total = 0
+	}
 	if q.months != nil {
 		posted := postedOrder
 		if peers {
@@ -282,10 +334,10 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	for rows.Next() {
 		var id, pinned int64
 		var groupID, groupName, name, filePath, kind, peerID, peerName, caption sql.NullString
-		var size, pending, rescued, messageID, posted, reactions, views sql.NullInt64
+		var size, pending, rescued, messageID, posted, reactions, views, rank sql.NullInt64
 		var duration sql.NullFloat64
 		var created any
-		if err := rows.Scan(&id, &groupID, &groupName, &name, &filePath, &size, &kind, &created, &pending, &rescued, &pinned, &duration, &peerID, &peerName, &messageID, &posted, &caption, &reactions, &views); err != nil {
+		if err := rows.Scan(&id, &groupID, &groupName, &name, &filePath, &size, &kind, &created, &pending, &rescued, &pinned, &duration, &peerID, &peerName, &messageID, &posted, &caption, &reactions, &views, &rank); err != nil {
 			return nil, 0, err
 		}
 		displayName := groupName.String
@@ -326,6 +378,12 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		}
 		if posted.Valid {
 			item["postedAt"] = posted.Int64 * 1000
+		}
+		if rank.Valid && int(rank.Int64) < len(seen) {
+			item["shown"] = true
+			if at := seen[rank.Int64].at; at > 0 {
+				item["shownAt"] = at
+			}
 		}
 		if reactions.Int64 > 0 {
 			item["reactions"] = reactions.Int64

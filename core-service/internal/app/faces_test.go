@@ -379,9 +379,6 @@ func TestFacesWithoutSidecarIsAClearErrorAndReclusterStillWorks(t *testing.T) {
 	if rec, body := fx.do("POST", "/api/ai/faces/restart", map[string]any{}); rec.Code != 200 || body["available"] != false {
 		t.Fatalf("restart=%d %s", rec.Code, rec.Body.String())
 	}
-	if rec, _ := fx.do("POST", "/api/ai/search", map[string]any{"q": "cat"}); rec.Code != http.StatusNotImplemented {
-		t.Fatalf("search=%d", rec.Code)
-	}
 
 	// Faces stored by 2.x cluster without any sidecar.
 	id := fx.addPhoto("old.jpg", "")

@@ -507,6 +507,17 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("look-alike schema: %w", err)
 		}
 	}
+	// What photos and videos show, one row per file, as internal/sight packs it.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_sights (
+			download_id INTEGER PRIMARY KEY NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,
+			status TEXT NOT NULL, moments BLOB, model TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL)`,
+		`CREATE INDEX IF NOT EXISTS idx_sights_status ON tgdl_sights(status, updated_at)`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("sight schema: %w", err)
+		}
+	}
 	// How far each video or long recording was played (Continue watching).
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS tgdl_watch (
 		download_id INTEGER PRIMARY KEY REFERENCES downloads(id) ON DELETE CASCADE,

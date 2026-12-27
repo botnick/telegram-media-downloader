@@ -43,8 +43,6 @@ func registerFacesRoutes(mux *http.ServeMux, a *App) {
 		writeJSON(w, http.StatusOK, a.faces.quality.Status())
 	}))
 	mux.Handle("POST /api/ai/auto-scan", admin(a.handleAIAutoScan))
-	mux.Handle("POST /api/ai/search", session(a.handleAISearch))
-	mux.Handle("POST /api/ai/search/similar", session(a.handleAISearch))
 }
 
 // facesConfig loads the effective advanced.ai block and the resolved
@@ -652,14 +650,4 @@ func (a *App) handleAIAutoScan(w http.ResponseWriter, r *http.Request) {
 	}
 	a.faces.configChanged()
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "state": next})
-}
-
-// handleAISearch: semantic search was removed from the Node app before
-// 2.32 (faces-only build); the gallery buttons get a clear answer.
-func (a *App) handleAISearch(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusNotImplemented, map[string]any{
-		"success": false,
-		"code":    "SEARCH_UNAVAILABLE",
-		"error":   "AI search is not available: this build only clusters faces (Safety & AI → Faces).",
-	})
 }

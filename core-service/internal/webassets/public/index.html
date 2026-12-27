@@ -852,6 +852,10 @@
                             <i class="ri-character-recognition-line" aria-hidden="true"></i>
                             <span data-i18n="ptext.title">Text in pictures</span>
                         </button>
+                        <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-psearch" aria-selected="false">
+                            <i class="ri-search-eye-line" aria-hidden="true"></i>
+                            <span data-i18n="psearch.title">Search by picture</span>
+                        </button>
                         <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-apps" aria-selected="false">
                             <i class="ri-puzzle-line" aria-hidden="true"></i>
                             <span data-i18n="apps.title">Browser and apps</span>
@@ -1523,9 +1527,14 @@
                     <div id="settings-card-assistant" data-settings-section="card-assistant" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only></div>
                     </section>
 
-                    <!-- Text in pictures (js/picture-text-settings.js renders the card). -->
+                    <!-- Text in pictures (js/picture-settings.js renders the card). -->
                     <section id="settings-ptext" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
                     <div id="settings-card-ptext" data-settings-section="card-ptext" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only></div>
+                    </section>
+
+                    <!-- Search by what pictures show (js/picture-settings.js renders the card). -->
+                    <section id="settings-psearch" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
+                    <div id="settings-card-psearch" data-settings-section="card-psearch" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only></div>
                     </section>
 
                     <!-- Browser button, phones and API tokens (js/connections.js renders the card). -->

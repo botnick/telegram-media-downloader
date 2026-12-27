@@ -163,7 +163,7 @@ export async function loadSettings() {
             import('./assistant-settings.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] AI', e));
-            import('./picture-text-settings.js')
+            import('./picture-settings.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] text in pictures', e));
         }

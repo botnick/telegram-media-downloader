@@ -222,6 +222,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
     <td align="center"><b>Catch up</b> — what a chat said while you were away</td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/search-by-picture.webp" alt="The search a road through the forest and the photos it finds"></td>
+    <td><img src="docs/screenshots/more-like-this.webp" alt="Photos that show the same kind of thing as one of them"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Search by picture</b> — describe a photo in your own language and find it</td>
+    <td align="center"><b>More like this</b> — other files that show the same kind of thing</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/pick-from-telegram.webp" alt="Pick from Telegram: thumbnails of a chat with several ticked for download"></td>
     <td><img src="docs/screenshots/text-viewer.webp" alt="A screenshot of a chat with its words listed beside it"></td>
   </tr>

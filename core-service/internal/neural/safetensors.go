@@ -67,6 +67,15 @@ func (t *Tensors) bytes(name, kind string, size int, shape ...int) []byte {
 	return t.data[from:to]
 }
 
+// Has says whether the file has a tensor of that name.
+func (t *Tensors) Has(name string) bool { _, ok := t.entries[name]; return ok }
+
+// Shape is the size of a tensor, nil when there is none of that name.
+func (t *Tensors) Shape(name string) []int { return t.entries[name].Shape }
+
+// Raw is a tensor of int8 as its bytes, which stay part of the file.
+func (t *Tensors) Raw(name string, shape ...int) []byte { return t.bytes(name, "I8", 1, shape...) }
+
 func (t *Tensors) Floats(name string, shape ...int) []float32 {
 	raw := t.bytes(name, "F32", 4, shape...)
 	out := make([]float32, len(raw)/4)
@@ -77,7 +86,13 @@ func (t *Tensors) Floats(name string, shape ...int) []float32 {
 }
 
 func (t *Tensors) Linear(name string, in, out int) Linear {
-	l := Linear{Bias: t.Floats(name+".bias", out)}
+	l := t.Turn(name, in, out)
+	l.Bias = t.Floats(name+".bias", out)
+	return l
+}
+
+// Turn is a Linear without a bias.
+func (t *Tensors) Turn(name string, in, out int) (l Linear) {
 	if t.entries[name+".weight"].Type != "I8" {
 		l.Matrix = NewMatrix(t.Floats(name+".weight", out, in), in, out)
 		return l

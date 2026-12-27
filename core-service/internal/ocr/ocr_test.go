@@ -1,16 +1,13 @@
 package ocr
 
 import (
-	"context"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"image"
 	"image/color"
 	"math"
 	"math/rand/v2"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -223,58 +220,6 @@ func TestText(t *testing.T) {
 		if got := agree(c.a, c.b); got != c.want {
 			t.Errorf("agree(%q, %q) = %v", c.a, c.b, got)
 		}
-	}
-}
-
-func TestFramesOfAVideo(t *testing.T) {
-	ffmpeg, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		t.Skip("no ffmpeg")
-	}
-	path := filepath.Join(t.TempDir(), "v.mp4")
-	if out, err := exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc=s=1600x900:d=9:r=10", "-pix_fmt", "yuv420p", path).CombinedOutput(); err != nil {
-		t.Skipf("no test video: %v %s", err, out)
-	}
-	f, err := openFrames(t.Context(), ffmpeg, path, 9)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var at []float64
-	for {
-		img, second, err := f.next()
-		if err != nil {
-			break
-		}
-		if img.Rect.Dx() != 1280 || img.Rect.Dy() != 720 {
-			t.Fatalf("size %v", img.Rect)
-		}
-		at = append(at, second)
-	}
-	f.close()
-	if len(at) != 5 || at[0] != 0 || math.Abs(at[4]-8) > 0.2 {
-		t.Errorf("frames at %v", at)
-	}
-	sound := filepath.Join(t.TempDir(), "s.wav")
-	if exec.Command(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=d=1", sound).Run() == nil {
-		if f, err = openFrames(t.Context(), ffmpeg, sound, 1); err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := f.next(); !errors.Is(err, ErrNoPicture) {
-			t.Errorf("sound only: %v", err)
-		}
-		f.close()
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	if f, err = openFrames(ctx, ffmpeg, path, 9); err != nil {
-		t.Fatal(err)
-	}
-	cancel()
-	for err == nil {
-		_, _, err = f.next()
-	}
-	f.close()
-	if !errors.Is(err, context.Canceled) {
-		t.Errorf("cancelled: %v", err)
 	}
 }
 

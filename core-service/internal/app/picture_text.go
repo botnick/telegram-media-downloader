@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -12,47 +11,22 @@ import (
 	"image"
 	"io"
 	"math"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/botnick/telegram-media-downloader/core-service/internal/modelfile"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/frames"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ocr"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/seekbar"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
 // Text in pictures: one worker has the built-in engine read photos and the
-// frames of videos, and keeps what they say (tgdl_picture_texts). It works
-// like speech to text: what is left to do is read from the library each
-// time, a file somebody asked for goes first, then newest first.
+// frames of videos, and keeps what they say (tgdl_picture_texts).
 
-const (
-	pictureTextKey   = "picture_text"
-	pictureTextModel = "built-in/"
-	pictureMost      = 200e6 // places; larger pictures are not opened
-)
-
-type pictureTextState struct {
-	Pack      string `json:"pack"` // empty: off
-	Auto      bool   `json:"auto"`
-	Photo     bool   `json:"photo"`
-	Video     bool   `json:"video"`
-	Since     int64  `json:"since"`    // files after this id are new
-	Existing  bool   `json:"existing"` // also the files before it
-	LastError string `json:"lastError"`
-}
-
-func (s pictureTextState) model() string { return pictureTextModel + s.Pack }
-
-type pictureTextFile struct {
-	speechFile
-	kind string
-}
+const pictureMost = 200e6 // places; larger pictures are not opened
 
 // pictureLine is a line as it is stored; see migrate.go.
 type pictureLine struct {
@@ -66,308 +40,32 @@ type pictureLine struct {
 
 // pictureReader is *ocr.Engine.
 type pictureReader interface {
-	Missing([]modelfile.File) []modelfile.File
-	Fetch(context.Context, *http.Client, modelfile.File, func(done int64)) error
-	Use(threads int)
+	pictureEngine
 	Read(ctx context.Context, pack string, img image.Image) (lines []ocr.Line, w, h int, err error)
 	Video(ctx context.Context, pack, ffmpeg, path string, seconds float64, progress func(second float64)) ([]ocr.Shown, error)
-	Rest()
-	Remove() error
 }
 
 // newPictureReader is replaced in tests.
 var newPictureReader = func(dir string) pictureReader { return ocr.New(dir) }
 
 type pictureTextService struct {
-	app       *App
-	local     pictureReader
-	downloads *http.Client
-
-	mu      sync.Mutex // guards everything below
-	state   pictureTextState
-	current *speechCurrent
-	fetch   *speechDownload
-	stop    context.CancelFunc  // of the download
-	missing map[int64]time.Time // files that were not there: when
-	waits   int                 // failures in a row that are no file's fault
-	retryAt time.Time
-	shown   time.Time // when open pages last heard of progress
-
-	wake   chan struct{}
-	ffmpeg func() string
+	*pictureWorker
+	reader pictureReader
 }
 
 func newPictureTextService(a *App) *pictureTextService {
-	return &pictureTextService{
-		app: a, local: newPictureReader(filepath.Join(a.dataDir, "picture-text")), downloads: &http.Client{}, wake: make(chan struct{}, 1), ffmpeg: seekbar.FFmpegPath,
-		state: pictureTextState{Photo: true, Video: true}, missing: map[int64]time.Time{},
+	reader := newPictureReader(filepath.Join(a.dataDir, "picture-text"))
+	s := &pictureTextService{newPictureWorker(a, reader), reader}
+	s.key, s.table, s.event, s.title = "picture_text", "tgdl_picture_texts", "picture_text", "Text in pictures"
+	s.packs = []string{ocr.ThaiEnglish, ocr.Every}
+	s.files, s.work, s.status, s.answer = ocr.Files, s.read, s.view, s.writeText
+	s.fail = func(ctx context.Context, id int64, model, problem string) error {
+		return s.store(ctx, id, speechFailed, model, nil, problem)
 	}
+	return s
 }
 
-func (s *pictureTextService) load(ctx context.Context) error {
-	var raw string
-	err := s.app.db.Reader.QueryRowContext(ctx, `SELECT value FROM kv WHERE key=?`, pictureTextKey).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := json.Unmarshal([]byte(raw), &s.state); err != nil {
-		return fmt.Errorf("read the settings: %w", err)
-	}
-	return nil
-}
-
-func (s *pictureTextService) saveLocked(ctx context.Context) error {
-	raw, err := json.Marshal(s.state)
-	if err != nil {
-		return err
-	}
-	_, err = s.app.db.Writer.ExecContext(ctx, `INSERT INTO kv(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, pictureTextKey, string(raw), time.Now().UnixMilli())
-	return err
-}
-
-func (s *pictureTextService) poke() {
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
-}
-
-func (s *pictureTextService) run(ctx context.Context) {
-	ticker := time.NewTicker(speechEvery)
-	defer ticker.Stop()
-	for ctx.Err() == nil {
-		for s.step(ctx) {
-		}
-		s.local.Rest()
-		s.mu.Lock()
-		off := s.state.Pack == ""
-		s.mu.Unlock()
-		if off {
-			if err := s.local.Remove(); err != nil {
-				s.logf("%v", err)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		case <-s.wake:
-		}
-	}
-}
-
-// step works on one file; false when there is nothing to do right now.
-func (s *pictureTextService) step(ctx context.Context) bool {
-	s.mu.Lock()
-	state, wait := s.state, time.Until(s.retryAt)
-	s.mu.Unlock()
-	if ctx.Err() != nil || state.Pack == "" || wait > 0 {
-		return false
-	}
-	if missing := s.local.Missing(ocr.Files(state.Pack)); len(missing) > 0 {
-		return s.download(ctx, state, missing)
-	}
-	file, err := s.next(ctx, state)
-	if err != nil {
-		s.logf("looking for files failed: %v", err)
-		return false
-	}
-	if file == nil {
-		s.finishExisting(ctx, state)
-		return false
-	}
-	done, ok := s.app.beginMaintenance()
-	if !ok {
-		return false
-	}
-	defer done()
-	work, cancel := context.WithCancel(ctx)
-	defer cancel()
-	s.mu.Lock()
-	if s.state != state { // changed while looking
-		s.mu.Unlock()
-		return true
-	}
-	s.current = &speechCurrent{ID: file.id, Name: file.name, Progress: -1, cancel: cancel}
-	s.mu.Unlock()
-	s.publish(file.asked)
-	err = s.read(work, state, file)
-	stopped := work.Err() != nil
-	s.mu.Lock()
-	s.current = nil
-	s.mu.Unlock()
-	defer s.publish(file.asked)
-	if stopped {
-		return ctx.Err() == nil // cancelled for this file only: go on
-	}
-	if errors.Is(err, errSpeechMissing) && !file.asked {
-		s.mu.Lock()
-		s.missing[file.id] = time.Now()
-		s.mu.Unlock()
-		return true
-	}
-	if err != nil {
-		s.logf("%s (%d): %v", file.name, file.id, err)
-		if err = s.store(ctx, file.id, speechFailed, state.model(), nil, err.Error()); err != nil {
-			s.pause(ctx, err)
-			return false
-		}
-		return true
-	}
-	s.settle(ctx)
-	return true
-}
-
-// settle forgets a problem that is over.
-func (s *pictureTextService) settle(ctx context.Context) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.waits = 0
-	if s.state.LastError != "" {
-		s.state.LastError = ""
-		_ = s.saveLocked(ctx)
-	}
-}
-
-func (s *pictureTextService) pause(ctx context.Context, err error) {
-	s.logf("%v", err)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.retryAt = time.Now().Add(min(speechMaxWait, time.Minute<<min(s.waits, 10)))
-	s.waits++
-	s.state.LastError = truncateRunes(err.Error(), 500)
-	_ = s.saveLocked(ctx)
-}
-
-// download fetches the models; false when it has to wait before the next try.
-func (s *pictureTextService) download(ctx context.Context, state pictureTextState, files []modelfile.File) bool {
-	total := ocr.Size(state.Pack)
-	before := total
-	for _, f := range files {
-		before -= f.Size
-	}
-	work, cancel := context.WithCancel(ctx)
-	defer cancel()
-	s.mu.Lock()
-	if s.state != state {
-		s.mu.Unlock()
-		return true
-	}
-	s.fetch, s.stop = &speechDownload{Done: before, Total: total}, cancel
-	s.mu.Unlock()
-	s.publish(true)
-	defer s.publish(true)
-	var err error
-	for _, f := range files {
-		err = s.local.Fetch(work, s.downloads, f, func(done int64) {
-			s.mu.Lock()
-			s.fetch = &speechDownload{Done: before + done, Total: total}
-			s.mu.Unlock()
-			s.publish(false)
-		})
-		if err != nil {
-			break
-		}
-		before += f.Size
-	}
-	stopped := work.Err() != nil
-	s.mu.Lock()
-	s.fetch, s.stop = nil, nil
-	s.mu.Unlock()
-	if stopped {
-		return ctx.Err() == nil
-	}
-	if err != nil {
-		s.pause(ctx, err)
-		return false
-	}
-	s.settle(ctx)
-	return true
-}
-
-// kinds are the files the worker takes by itself, as SQL.
-func (s *pictureTextService) kinds(state pictureTextState) string {
-	var kinds []string
-	if state.Photo {
-		kinds = append(kinds, "'photo'")
-	}
-	if state.Video && s.ffmpeg() != "" {
-		kinds = append(kinds, "'video'")
-	}
-	return strings.Join(kinds, ",")
-}
-
-// next picks the file to work on, or nil.
-func (s *pictureTextService) next(ctx context.Context, state pictureTextState) (*pictureTextFile, error) {
-	const columns = `d.id,COALESCE(d.file_name,''),COALESCE(d.file_hash,''),COALESCE(NULLIF(d.file_path,''),d.archive_path,''),
-		CASE WHEN COALESCE(d.file_path,'')='' THEN COALESCE(d.archive_location,'') ELSE '' END,COALESCE(d.file_type,'')`
-	file, err := s.firstThere(ctx, true, `SELECT `+columns+` FROM tgdl_picture_texts t JOIN downloads d ON d.id=t.download_id WHERE t.status=? ORDER BY t.updated_at, d.id`, speechQueued)
-	if file != nil || err != nil {
-		return file, err
-	}
-	kinds := s.kinds(state)
-	if kinds == "" || (!state.Auto && !state.Existing) {
-		return nil, nil
-	}
-	newer, args := "", []any{}
-	switch {
-	case !state.Existing:
-		newer, args = ` AND d.id>?`, append(args, state.Since)
-	case !state.Auto:
-		newer, args = ` AND d.id<=?`, append(args, state.Since)
-	}
-	return s.firstThere(ctx, false, `SELECT `+columns+` FROM downloads d LEFT JOIN tgdl_picture_texts t ON t.download_id=d.id
-		WHERE t.download_id IS NULL AND d.file_type IN (`+kinds+`)
-		AND (COALESCE(d.file_path,'')<>'' OR d.archive_location IS NOT NULL) AND COALESCE(d.file_path,'') NOT LIKE '\_clusterref/%' ESCAPE '\'`+newer+` ORDER BY d.id DESC`, args...)
-}
-
-// firstThere skips files that were not on disk a short while ago.
-func (s *pictureTextService) firstThere(ctx context.Context, asked bool, query string, args ...any) (*pictureTextFile, error) {
-	rows, err := s.app.db.Reader.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		file := pictureTextFile{speechFile: speechFile{asked: asked}}
-		if err := rows.Scan(&file.id, &file.name, &file.hash, &file.path, &file.archive, &file.kind); err != nil {
-			return nil, err
-		}
-		s.mu.Lock()
-		at, gone := s.missing[file.id]
-		if gone && time.Since(at) > speechMissingFor {
-			delete(s.missing, file.id)
-			gone = false
-		}
-		s.mu.Unlock()
-		if !gone || asked {
-			return &file, nil
-		}
-	}
-	return nil, rows.Err()
-}
-
-// finishExisting ends the pass over the older files once none is left.
-func (s *pictureTextService) finishExisting(ctx context.Context, state pictureTextState) {
-	s.mu.Lock()
-	if !state.Existing || s.state != state {
-		s.mu.Unlock()
-		return
-	}
-	s.state.Existing = false
-	if err := s.saveLocked(ctx); err != nil {
-		s.logf("%v", err)
-	}
-	s.mu.Unlock()
-	s.publish(true)
-}
-
-func (s *pictureTextService) read(ctx context.Context, state pictureTextState, file *pictureTextFile) error {
+func (s *pictureTextService) read(ctx context.Context, state pictureState, file *pictureJob) error {
 	if lines := s.sameFile(ctx, state, file); lines != nil {
 		return s.store(ctx, file.id, speechDone, state.model(), lines, "")
 	}
@@ -391,12 +89,12 @@ func (s *pictureTextService) read(ctx context.Context, state pictureTextState, f
 		if err != nil {
 			length = 0 // unknown; ffmpeg decides whether the file is readable
 		}
-		shown, err := s.local.Video(ctx, state.Pack, ffmpeg, path, length, func(second float64) {
+		shown, err := s.reader.Video(ctx, state.Pack, ffmpeg, path, length, func(second float64) {
 			if length > 0 {
 				s.progress(file.id, min(99, int(second*100/length)))
 			}
 		})
-		if err != nil && !errors.Is(err, ocr.ErrNoPicture) {
+		if err != nil && !errors.Is(err, frames.ErrNoPicture) {
 			return err
 		}
 		for _, l := range shown {
@@ -408,7 +106,7 @@ func (s *pictureTextService) read(ctx context.Context, state pictureTextState, f
 	if err != nil {
 		return err
 	}
-	found, w, h, err := s.local.Read(ctx, state.Pack, img)
+	found, w, h, err := s.reader.Read(ctx, state.Pack, img)
 	if err != nil {
 		return err
 	}
@@ -427,7 +125,7 @@ func thousandths(at float64, of int) int {
 }
 
 // sameFile finds the text of a file with the same content.
-func (s *pictureTextService) sameFile(ctx context.Context, state pictureTextState, file *pictureTextFile) []pictureLine {
+func (s *pictureTextService) sameFile(ctx context.Context, state pictureState, file *pictureJob) []pictureLine {
 	if file.hash == "" || file.asked {
 		return nil
 	}
@@ -563,52 +261,4 @@ func (s *pictureTextService) store(ctx context.Context, id int64, status, model 
 		poke(s.app.automations.wake)
 	}
 	return err
-}
-
-func (s *pictureTextService) progress(id int64, percent int) {
-	s.mu.Lock()
-	changed := s.current != nil && s.current.ID == id && s.current.Progress != percent
-	if changed {
-		s.current.Progress = percent
-	}
-	s.mu.Unlock()
-	if changed {
-		s.publish(false)
-	}
-}
-
-// publish tells open dashboards to look again, at most twice a second unless
-// it matters.
-func (s *pictureTextService) publish(now bool) {
-	s.mu.Lock()
-	if !now && time.Since(s.shown) < 500*time.Millisecond {
-		s.mu.Unlock()
-		return
-	}
-	s.shown = time.Now()
-	payload := map[string]any{"current": nil, "download": s.fetch}
-	if c := s.current; c != nil {
-		payload["current"] = map[string]any{"id": c.ID, "name": c.Name, "progress": c.Progress}
-	}
-	s.mu.Unlock()
-	s.app.hub.Broadcast(ws.Event{Type: "picture_text_status", Flat: true, Payload: payload, Roles: []string{"admin"}})
-}
-
-// stopLocked ends the file in work; the worker goes on with what the
-// settings say now.
-func (s *pictureTextService) stopLocked() {
-	if s.current != nil {
-		s.current.cancel()
-	}
-	if s.stop != nil {
-		s.stop()
-	}
-	s.waits, s.retryAt = 0, time.Time{}
-	s.poke()
-}
-
-func (s *pictureTextService) logf(format string, args ...any) {
-	if s.app.output != nil {
-		fmt.Fprintf(s.app.output, "Text in pictures: "+format+"\n", args...)
-	}
 }

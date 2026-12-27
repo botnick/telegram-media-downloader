@@ -6354,6 +6354,26 @@ body {
         margin-left: 4px;
     }
 }
+/* A description of a picture is a whole sentence: with one in it, the box
+   gets a line of its own on small screens and more room elsewhere, where the number
+   of results stands under the title. */
+@media (max-width: 1100px) {
+    .gallery-search-row:has(#gallery-search-input:not(:placeholder-shown)) {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+    .gallery-search-row:has(#gallery-search-input:not(:placeholder-shown)) > .gallery-search {
+        flex-basis: 100%;
+    }
+}
+@media (min-width: 768px) {
+    .gallery-search-row:has(#gallery-search-input:not(:placeholder-shown)) {
+        flex-basis: 640px;
+    }
+    .gallery-search-count {
+        display: none;
+    }
+}
 .gallery-search {
     position: relative;
     flex: 1 1 auto;

@@ -49,8 +49,9 @@ func (a *App) startAmbient() {
 	go func() { defer a.ambientWG.Done(); a.speech.run(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.pictureText.run(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.runPostReader(a.ctx) }()
-	a.ambientWG.Add(3)
+	a.ambientWG.Add(4)
 	go func() { defer a.ambientWG.Done(); a.assistant.run(a.ctx) }()
+	go func() { defer a.ambientWG.Done(); a.pictureSearch.run(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.unsent.run(a.ctx) }()
 	go func() {
 		defer a.ambientWG.Done()
