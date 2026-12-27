@@ -18,6 +18,7 @@ The routes are internal to the dashboard rather than a versioned public contract
 ### Session cookie
 
 - `POST /api/login` with `{"password": "..."}` sets the **`tg_dl_session`** cookie (`HttpOnly`, `SameSite=Strict`, path `/`; `Secure` only when `TGDL_SECURE_COOKIES=1`). Send that cookie on every later request.
+- With [two-step sign-in](CONFIGURATION.md#two-step-sign-in) on, the admin password alone answers `403 {"code": "TWO_STEP_REQUIRED"}`. Send both together: `{"password": "...", "code": "123456"}`; `code` is from the app or a recovery code.
 - The password decides the role: the admin password gives **`admin`**, the optional guest password gives **`guest`**.
 - Sessions are stored server-side. They last 7 days by default (`TGDL_SESSION_TTL_DAYS`, or the dashboard's session-length setting, 1–365 days) and are renewed as they are used. Logging out, changing a password, turning guest access off or *Revoke all sessions* deletes them on the server and closes their WebSockets.
 - Until a dashboard password exists (or while the dashboard is disabled), `/api/*`, `/v1/*` and WebSocket requests get `503 {"setupRequired": true}` and pages redirect to `/setup-needed.html`. Set the first password with `tgdl-server setup --password-stdin` (see [Deploy](DEPLOY.md)).
@@ -74,13 +75,18 @@ curl -b jar http://localhost:3000/api/stats
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | `GET` | `/api/auth_check` | Public | `{configured, enabled, authenticated, role, setupRequired, guestEnabled}`. |
-| `POST` | `/api/login` | Public | `{password}` → sets the cookie and returns `{success, role}`. Wrong password: `401`. |
+| `POST` | `/api/login` | Public | `{password, code?}` → sets the cookie and returns `{success, role}`. Wrong password: `401`. Two-step sign-in on and no `code`: `403` `TWO_STEP_REQUIRED`. Wrong code: `401` with `BAD_CODE` or `CODE_USED`; `429` `TOO_MANY_CODES` after 20 wrong codes in 15 minutes from all callers together. |
 | `POST` | `/api/logout` | Public | Revokes the current session (if any), closes its WebSockets and clears the cookie. |
 | `POST` | `/api/auth/setup` | Public, loopback only | First password, `{password}` (at least 8 characters). Refused through a proxy (`Forwarded`/`X-Forwarded-For` present) or from a non-loopback address. `409` once a password exists. |
 | `POST` | `/api/auth/change-password` | Admin | `{currentPassword, newPassword}`. Must differ from the guest password. Issues a fresh session. |
 | `POST` | `/api/auth/guest-password` | Admin | Exactly one of `{password}`, `{enabled}` or `{clear: true}`. Changing or disabling guest access revokes guest sessions. |
-| `POST` | `/api/auth/reset/request` | Public | Prints a single-use reset token, valid 10 minutes, to the **server log/stdout**. Nothing is returned to the caller. |
-| `POST` | `/api/auth/reset/confirm` | Public | Uses that token to set a new admin password. |
+| `GET` | `/api/auth/two-step` | Admin | `{enabled, since, recoveryLeft}`. |
+| `POST` | `/api/auth/two-step/start` | Admin | `{password}` → `{secret, uri, qrImage}`. Nothing changes until it is confirmed. |
+| `POST` | `/api/auth/two-step/confirm` | Admin | `{code}` within 15 minutes, from the same session → `{recoveryCodes}`. Ends every other admin session. |
+| `POST` | `/api/auth/two-step/recovery-codes` | Admin | `{password, code}` → ten new `recoveryCodes`; the old ones stop working. |
+| `POST` | `/api/auth/two-step/off` | Admin | `{password, code}`. |
+| `POST` | `/api/auth/reset/request` | Public | Prints a single-use reset token, valid 10 minutes, to the **server log/stdout**. The answer holds only `twoStep`: whether two-step sign-in is on. |
+| `POST` | `/api/auth/reset/confirm` | Public | `{token, newPassword, twoStepOff?}` sets a new admin password. Two-step sign-in stays on unless `twoStepOff` is `true`. |
 | `POST` | `/api/maintenance/sessions/revoke-all` | Admin | Signs out every dashboard session. |
 | `POST` | `/api/maintenance/session/export` | Admin | Export one account's saved Telegram session. Requires `{confirm: true, password, accountId}` and re-checks the admin password. |
 

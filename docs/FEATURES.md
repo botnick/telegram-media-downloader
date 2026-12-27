@@ -290,6 +290,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
 - scrypt password hashing; `HttpOnly`, `SameSite=Strict` session cookies
   that are revoked on the server; login is limited to 10 attempts per
   15 minutes per client.
+- [Two-step sign-in](CONFIGURATION.md#two-step-sign-in): a code from an authenticator app after the
+  password, with ten recovery codes.
 - Optional read-only **guest** password; changes are admin-only.
 - Telegram sessions encrypted at rest with a key in `data/secret.key`.
 - Content Security Policy, security headers and forwarded-header trust

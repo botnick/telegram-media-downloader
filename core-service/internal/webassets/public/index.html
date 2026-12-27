@@ -1745,73 +1745,60 @@
 
                     <!-- Security (web auth) -->
                     <div id="settings-card-security" data-settings-section="card-security" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only>
-                        <h3 class="text-tg-text font-medium mb-4 flex items-center gap-2">
-                            <i class="ri-lock-2-line text-tg-blue"></i> <span data-i18n="settings.security">Dashboard security</span>
-                        </h3>
-                        <div class="space-y-3">
-                            <div class="flex items-start justify-between gap-3 py-1">
-                                <div class="min-w-0">
-                                    <div class="text-tg-text text-sm" data-i18n="settings.security.force_https">Force HTTPS</div>
-                                    <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="settings.security.force_https_help">Redirect HTTP requests to HTTPS. Localhost is exempt. Set <code>TRUST_PROXY=1</code> if running behind a reverse proxy.</p>
-                                </div>
-                                <div id="setting-force-https" class="tg-toggle shrink-0 mt-0.5"></div>
+                        <div class="st-head"><h3><i class="ri-lock-2-line" aria-hidden="true"></i> <span data-i18n="settings.security">Dashboard security</span></h3></div>
+                        <div class="st-list">
+                            <!-- js/two-step.js -->
+                            <div id="two-step"></div>
+                            <div class="st-row">
+                                <div class="st-text"><span class="st-label" data-i18n="settings.security.force_https">Force HTTPS</span><span class="st-help" data-i18n="settings.security.force_https_help">Send HTTP visitors to HTTPS. This computer itself is exempt. Behind a reverse proxy, set TRUST_PROXY=1 first.</span></div>
+                                <div id="setting-force-https" class="tg-toggle"></div>
                             </div>
-                            <div class="flex items-start justify-between gap-3 py-1 border-t border-tg-border/50 pt-3">
-                                <div class="min-w-0">
-                                    <div class="text-tg-text text-sm" data-i18n="settings.security.rate_limit">API rate limit</div>
-                                    <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="settings.security.rate_limit_help">Throttles <code>/api/*</code> per IP (default off). Enable only if exposing the dashboard publicly. Login + setup limiters stay on regardless.</p>
-                                </div>
-                                <div id="setting-rate-limit" class="tg-toggle shrink-0 mt-0.5"></div>
+                            <div class="st-row">
+                                <div class="st-text"><span class="st-label" data-i18n="settings.security.rate_limit">Limit requests</span><span class="st-help" data-i18n="settings.security.rate_limit_help">Only needed when the dashboard is open to the internet. Sign-in attempts are always limited.</span></div>
+                                <div id="setting-rate-limit" class="tg-toggle"></div>
                             </div>
-                            <div class="flex items-center justify-between gap-3 py-1">
-                                <label for="setting-rate-limit-rpm" class="text-tg-text text-sm" data-i18n="settings.security.rate_limit_rpm">Requests per minute</label>
-                                <input id="setting-rate-limit-rpm" type="number" min="10" max="1000000" step="500" class="tg-input text-sm w-32 text-right" placeholder="10000">
-                            </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label class="text-tg-text text-sm block mb-1" data-i18n="settings.security.current">Current password</label>
-                                    <input type="password" id="sec-current" autocomplete="current-password" class="tg-input w-full text-sm">
-                                </div>
-                                <div>
-                                    <label class="text-tg-text text-sm block mb-1" data-i18n="settings.security.new">New password (min 8)</label>
-                                    <input type="password" id="sec-new" autocomplete="new-password" minlength="8" class="tg-input w-full text-sm">
-                                </div>
-                            </div>
-                            <button id="change-password-btn" class="tg-btn-secondary w-full text-sm">
-                                <i class="ri-key-line mr-2"></i><span data-i18n="settings.security.change">Change password</span>
-                            </button>
-                            <button id="logout-btn" class="tg-btn-secondary w-full text-sm">
-                                <i class="ri-logout-box-line mr-2"></i><span data-i18n="settings.security.signout">Sign out</span>
-                            </button>
-
-                            <!-- Guest access (read-only role) -->
-                            <div class="mt-4 pt-4 border-t border-tg-border/50">
-                                <h4 class="text-tg-text text-sm font-medium mb-1 flex items-center gap-2">
-                                    <i class="ri-eye-line text-tg-blue"></i>
-                                    <span data-i18n="settings.security.guest_section">Guest access</span>
-                                </h4>
-                                <p class="text-xs text-tg-textSecondary mb-3" data-i18n="settings.security.guest_password_help">Guests can browse and watch media but cannot delete files, change settings, or manage Telegram accounts.</p>
-                                <div class="flex items-start justify-between gap-3 py-1">
-                                    <div class="min-w-0">
-                                        <div class="text-tg-text text-sm" data-i18n="settings.security.guest_enable">Enable guest access</div>
-                                        <p class="text-xs text-tg-textSecondary mt-0.5" id="guest-enable-status">—</p>
-                                    </div>
-                                    <div id="setting-guest-enabled" class="tg-toggle shrink-0 mt-0.5"></div>
-                                </div>
-                                <div class="mt-2">
-                                    <label for="setting-guest-password" class="text-tg-text text-sm block mb-1" data-i18n="settings.security.guest_password_label">Guest password (min 8)</label>
-                                    <input type="password" id="setting-guest-password" autocomplete="new-password" minlength="8" class="tg-input w-full text-sm" placeholder="••••••••">
-                                </div>
-                                <div class="grid grid-cols-2 gap-2 mt-2">
-                                    <button id="guest-set-btn" class="tg-btn-secondary w-full text-sm">
-                                        <i class="ri-key-line mr-2"></i><span data-i18n="settings.security.guest_set">Set guest password</span>
-                                    </button>
-                                    <button id="guest-clear-btn" class="tg-btn-secondary w-full text-sm">
-                                        <i class="ri-eraser-line mr-2"></i><span data-i18n="settings.security.guest_clear">Clear</span>
-                                    </button>
-                                </div>
+                            <div class="st-row st-row--field">
+                                <label for="setting-rate-limit-rpm" class="st-text"><span class="st-label" data-i18n="settings.security.rate_limit_rpm">Requests per minute</span></label>
+                                <input id="setting-rate-limit-rpm" type="number" min="10" max="1000000" step="500" class="tg-input st-field st-field--short" placeholder="10000">
                             </div>
                         </div>
+
+                        <section class="st-group">
+                            <h4 data-i18n="settings.security.change">Change password</h4>
+                            <div class="st-form">
+                                <div>
+                                    <label for="sec-current" class="cd-label" data-i18n="settings.security.current">Current password</label>
+                                    <input type="password" id="sec-current" autocomplete="current-password" class="tg-input cd-input w-full">
+                                </div>
+                                <div>
+                                    <label for="sec-new" class="cd-label" data-i18n="settings.security.new">New password (min 8)</label>
+                                    <input type="password" id="sec-new" autocomplete="new-password" minlength="8" class="tg-input cd-input w-full">
+                                </div>
+                                <button type="button" id="change-password-btn" class="tg-btn-secondary st-button"><span data-i18n="settings.security.change">Change password</span></button>
+                            </div>
+                        </section>
+
+                        <!-- Guest access (read-only role) -->
+                        <section class="st-group">
+                            <h4 data-i18n="settings.security.guest_section">Guest access</h4>
+                            <p class="st-subtitle" data-i18n="settings.security.guest_password_help">Guests can browse and watch media but cannot delete files, change settings, or manage Telegram accounts.</p>
+                            <div class="st-list">
+                            <div class="st-row">
+                                <div class="st-text"><span class="st-label" data-i18n="settings.security.guest_enable">Enable guest access</span><span class="st-help" id="guest-enable-status">—</span></div>
+                                <div id="setting-guest-enabled" class="tg-toggle"></div>
+                            </div>
+                            </div>
+                            <div class="st-form">
+                                <div>
+                                    <label for="setting-guest-password" class="cd-label" data-i18n="settings.security.guest_password_label">Guest password (min 8)</label>
+                                    <input type="password" id="setting-guest-password" autocomplete="new-password" minlength="8" class="tg-input cd-input w-full">
+                                </div>
+                                <button type="button" id="guest-set-btn" class="tg-btn-secondary st-button"><span data-i18n="settings.security.guest_set">Set guest password</span></button>
+                                <button type="button" id="guest-clear-btn" class="tg-btn-secondary st-button"><span data-i18n="settings.security.guest_clear">Clear</span></button>
+                            </div>
+                        </section>
+
+                        <button type="button" id="logout-btn" class="tg-btn-secondary st-button st-last"><i class="ri-logout-box-line" aria-hidden="true"></i> <span data-i18n="settings.security.signout">Sign out</span></button>
                     </div>
                     </section>
 

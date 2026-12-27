@@ -84,6 +84,12 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if role == "admin" {
+		code, _ := body["code"].(string)
+		if !a.passTwoStep(w, r, code) {
+			return
+		}
+	}
 	if !a.issueSession(w, r, role) {
 		return
 	}
@@ -330,7 +336,9 @@ func (a *App) handleResetRequest(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, 500, "Operator output failed")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"success": true, "ttlSeconds": 600})
+	// The page then offers to switch off two-step sign-in with the token.
+	record, err := a.config.TwoStep(r.Context())
+	writeJSON(w, 200, map[string]any{"success": true, "ttlSeconds": 600, "twoStep": record != nil || err != nil})
 }
 
 func (a *App) handleResetConfirm(w http.ResponseWriter, r *http.Request) {
@@ -367,6 +375,14 @@ func (a *App) handleResetConfirm(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSONError(w, 500, "Internal error")
 		return
+	}
+	// The token came from the server's log, so its owner may also drop a
+	// second step they have lost; it is never dropped unasked.
+	if body["twoStepOff"] == true {
+		if err := a.config.SaveTwoStep(r.Context(), nil, false); err != nil {
+			writeJSONError(w, 500, "Internal error")
+			return
+		}
 	}
 	web := ensureMap(config, "web")
 	web["passwordHash"] = hash.JSON()

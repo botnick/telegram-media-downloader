@@ -27,6 +27,7 @@ Out of scope: anything that requires a compromised Telegram account, self-XSS, o
 ## Hardening tips for operators
 
 - **Set a dashboard password** (`tgdl-server setup --password-stdin` inside the running container, or the setup form on the same machine). Until then the dashboard fails closed.
+- **Turn on [two-step sign-in](docs/CONFIGURATION.md#two-step-sign-in)**, above all when the dashboard can be reached from the internet.
 - **Don't expose port 3000 directly.** Put it behind a reverse proxy with TLS, then set `TGDL_SECURE_COOKIES=1` and a `TRUST_PROXY` value that matches only your proxy. For a native install with the proxy on the same host, set `TGDL_BIND_HOST=127.0.0.1`.
 - **Back up `data/secret.key`.** It encrypts the saved Telegram sessions; without it you have to sign in to Telegram again.
 - **Run one server per data folder** (one writer to `data/db.sqlite`); the server refuses a second one.

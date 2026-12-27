@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.41.0] — 2026-12-27
+### Added
+- **Two-step sign-in.** After the password, the dashboard asks for a code from an authenticator app (Google Authenticator, Aegis, 2FAS, Passwords on an iPhone and others). Set it up under **Settings → Dashboard security**: scan a QR code, enter one code, done.
+  - Ten recovery codes let you in once each if the phone is lost.
+  - Turning it on signs out every other browser. A code works once, and wrong codes are limited for all callers together.
+  - Lost the phone and the codes? The password reset through the server's log can switch it off.
+  - The guest password stays as it is.
+- The sign-in page speaks Thai, Indonesian and Simplified Chinese too.
+- `/api/auth/two-step`, and `code` in `POST /api/login`.
+### Changed
+- **Dashboard security** is tidier: one line for each setting, shorter explanations.
+- Service worker cache version `v341000`.
+
 ## [3.40.0] — 2026-12-27
 ### Added
 - **File names your way.** Files can be called `2026-12-27 Sunset at the beach.jpg` instead of the name on Telegram with a random code. Choose a ready-made form under **Settings → Download → File names**, or put your own together from date, caption, chat, topic and more; a `/` makes folders. You see it on files of your library before it is saved.

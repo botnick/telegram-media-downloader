@@ -125,6 +125,9 @@ type App struct {
 	clusterSweep         clusterSweepState
 	loginRL              *rateLimiter
 	loginGlobalRL        *rateLimiter
+	codeRL               *rateLimiter
+	twoStepRL            *rateLimiter
+	twoStepPending       *pendingTwoStep // guarded by configMu
 	handler              http.Handler
 	configMu             sync.Mutex
 	dedupMu              sync.Mutex
@@ -256,7 +259,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		ttl = 7 * 24 * time.Hour
 	}
 	read := dbread.NewHandler(filepath.Join(cfg.DataDir, "db.sqlite"), nil)
-	a := &App{db: db, sessions: auth.NewSessionStore(db.Writer, cookie, ttl), hub: ws.NewHub(64), read: read, config: auth.ConfigStore{DB: db.Writer}, jobs: jobs.NewTracker(), dataDir: cfg.DataDir, loginRL: newRateLimiter(10, 15*time.Minute), loginGlobalRL: newRateLimiter(100, 15*time.Minute), setupRL: newRateLimiter(20, 15*time.Minute), secureCookies: cfg.SecureCookies, output: cfg.Output, resetTokens: make(map[string]time.Time), dedupLastScan: map[string]any{}, dedupScanStatus: dedupIdleStatus("dedupScan"), dedupDeleteStatus: dedupIdleStatus("dedupDelete"), leaveBatchStatus: dedupIdleStatus("chatLeaveBatch"), updateStatus: dedupIdleStatus("autoUpdate"), faststartStatus: faststartIdleStatus(), faststartLastRun: map[string]any{}, thumbBuildStatus: thumbsIdleStatus("thumbsBuild"), thumbRebuildStatus: thumbsIdleStatus("thumbsRebuild"), dbIntegrityStatus: maintenanceIdleStatus("dbIntegrity"), filesVerifyStatus: maintenanceIdleStatus("filesVerify"), reindexStatus: maintenanceIdleStatus("reindex"), vacuumStatus: maintenanceIdleStatus("dbVacuum"), nsfw: newNSFWRuntime()}
+	a := &App{db: db, sessions: auth.NewSessionStore(db.Writer, cookie, ttl), hub: ws.NewHub(64), read: read, config: auth.ConfigStore{DB: db.Writer}, jobs: jobs.NewTracker(), dataDir: cfg.DataDir, loginRL: newRateLimiter(10, 15*time.Minute), loginGlobalRL: newRateLimiter(100, 15*time.Minute), codeRL: newRateLimiter(20, 15*time.Minute), twoStepRL: newRateLimiter(30, 15*time.Minute), setupRL: newRateLimiter(20, 15*time.Minute), secureCookies: cfg.SecureCookies, output: cfg.Output, resetTokens: make(map[string]time.Time), dedupLastScan: map[string]any{}, dedupScanStatus: dedupIdleStatus("dedupScan"), dedupDeleteStatus: dedupIdleStatus("dedupDelete"), leaveBatchStatus: dedupIdleStatus("chatLeaveBatch"), updateStatus: dedupIdleStatus("autoUpdate"), faststartStatus: faststartIdleStatus(), faststartLastRun: map[string]any{}, thumbBuildStatus: thumbsIdleStatus("thumbsBuild"), thumbRebuildStatus: thumbsIdleStatus("thumbsRebuild"), dbIntegrityStatus: maintenanceIdleStatus("dbIntegrity"), filesVerifyStatus: maintenanceIdleStatus("filesVerify"), reindexStatus: maintenanceIdleStatus("reindex"), vacuumStatus: maintenanceIdleStatus("dbVacuum"), nsfw: newNSFWRuntime()}
 	a.gateForwards = cfg.RequireMonitorForwards
 	a.restart = cfg.Restart
 	// bootID tells the dashboard that a restart has finished.
@@ -325,6 +328,11 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	mux.HandleFunc("POST /api/logout", a.handleLogout)
 	mux.Handle("POST /api/auth/setup", a.setupRL.middleware(http.HandlerFunc(a.handleSetup)))
 	mux.Handle("POST /api/auth/change-password", a.loginRL.middleware(a.requireAdmin(http.HandlerFunc(a.handleChangePassword))))
+	mux.Handle("GET /api/auth/two-step", a.requireAdmin(http.HandlerFunc(a.handleTwoStep)))
+	mux.Handle("POST /api/auth/two-step/start", a.twoStepRL.middleware(a.requireAdmin(http.HandlerFunc(a.handleTwoStepStart))))
+	mux.Handle("POST /api/auth/two-step/confirm", a.twoStepRL.middleware(a.requireAdmin(http.HandlerFunc(a.handleTwoStepConfirm))))
+	mux.Handle("POST /api/auth/two-step/recovery-codes", a.twoStepRL.middleware(a.requireAdmin(http.HandlerFunc(a.handleTwoStepRecovery))))
+	mux.Handle("POST /api/auth/two-step/off", a.twoStepRL.middleware(a.requireAdmin(http.HandlerFunc(a.handleTwoStepOff))))
 	mux.Handle("POST /api/auth/guest-password", a.requireAdmin(http.HandlerFunc(a.handleGuestPassword)))
 	mux.Handle("POST /api/auth/reset/request", a.loginRL.middleware(http.HandlerFunc(a.handleResetRequest)))
 	mux.Handle("POST /api/auth/reset/confirm", a.loginRL.middleware(http.HandlerFunc(a.handleResetConfirm)))

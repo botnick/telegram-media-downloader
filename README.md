@@ -175,6 +175,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Fail-closed: nothing is reachable until a password is set
 - scrypt password hashes, `HttpOnly` + `SameSite=Strict` cookies revoked on
   the server, login limited to 10 attempts per 15 minutes
+- Two-step sign-in with an authenticator app, and recovery codes
 - Read-only guest password; Telegram sessions encrypted at rest
 - CSP and security headers; `TRUST_PROXY` for reverse proxies
 

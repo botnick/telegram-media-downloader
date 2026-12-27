@@ -11387,7 +11387,8 @@ html.theme-light .st-input:checked + .st-switch {
     padding: 0;
     border: 0;
 }
-.st-group legend {
+.st-group legend,
+.st-group h4 {
     font-size: 13px;
     font-weight: 600;
     color: var(--tg-textSecondary);
@@ -11423,6 +11424,89 @@ html.theme-light .st-input:checked + .st-switch {
     .st-button {
         min-height: 44px;
     }
+}
+.st-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    margin-top: 10px;
+}
+.st-form > div {
+    flex: 1 1 200px;
+    min-width: 0;
+}
+.st-form .cd-label {
+    margin-bottom: 6px;
+}
+.st-form .st-button {
+    min-height: 42px;
+}
+.st-last {
+    margin-top: 24px;
+}
+@media (max-width: 639.98px) {
+    .st-form .st-button,
+    .st-last {
+        flex: 1 1 auto;
+        min-height: 44px;
+    }
+}
+
+/* The number only matters while its switch is on. */
+.st-row:has(#setting-rate-limit:not(.active)) + .st-row {
+    display: none;
+}
+
+/* Two-step sign-in (js/two-step.js) */
+.ts-on {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #4fae4e;
+}
+.ts-low {
+    color: #f59e0b;
+}
+.ts-code {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.12em;
+}
+.aw-footer > .aw-primary:only-child {
+    margin-left: auto;
+}
+.ts-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 20px;
+    font-size: 13px;
+}
+.ts-codes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 16px;
+    padding: 16px;
+    border-radius: 12px;
+    background: var(--tg-bg);
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: 15px;
+    text-align: center;
+    color: var(--tg-text);
+    user-select: all;
+}
+.ts-keep {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+}
+.ts-keep .st-button {
+    display: inline-flex;
+    align-items: center;
+}
+.tg-btn.ts-danger {
+    background: #e53935;
 }
 @media (prefers-reduced-motion: reduce) {
     .st-switch,

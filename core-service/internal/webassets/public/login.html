@@ -196,6 +196,23 @@
             line-height: 1.5;
         }
         html.theme-light .reset-help { background: rgba(0,0,0,0.02); }
+        .code-input {
+            text-align: center;
+            font-size: 22px;
+            letter-spacing: 0.2em;
+            font-variant-numeric: tabular-nums;
+        }
+        .reset-check {
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            font-size: 13px;
+            line-height: 1.5;
+            color: var(--tg-textSecondary);
+            cursor: pointer;
+        }
+        .reset-check.hidden { display: none; }
+        .reset-check input { margin-top: 3px; width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--tg-blue); }
         .reset-help code {
             background: var(--tg-panel);
             padding: 1px 6px;
@@ -236,16 +253,22 @@
                 <i class="ri-send-plane-2-fill"></i>
             </span>
             <h1 class="text-xl font-semibold mt-4" style="color: var(--tg-text)">Telegram Downloader</h1>
-            <p class="text-sm mt-1" style="color: var(--tg-textSecondary)">Enter your dashboard password to continue.</p>
+            <p class="text-sm mt-1" style="color: var(--tg-textSecondary)" id="loginLead" data-i18n="login.lead">Enter your dashboard password to continue.</p>
         </div>
 
         <form id="loginForm" class="space-y-3" autocomplete="on">
-            <label for="password" class="sr-only">Password</label>
-            <input type="password" id="password" name="password" placeholder="Password"
+            <label for="password" class="sr-only" data-i18n="login.password">Password</label>
+            <input type="password" id="password" name="password" placeholder="Password" data-i18n-placeholder="login.password"
                 class="tg-input" autocomplete="current-password" required>
 
+            <!-- Second step, shown once the password was right -->
+            <div id="codeStep" class="hidden space-y-2">
+                <label for="code" class="sr-only" id="codeLabel">Code from your authenticator app</label>
+                <input type="text" id="code" class="tg-input code-input" autocomplete="one-time-code" spellcheck="false" maxlength="16">
+            </div>
+
             <button type="submit" class="tg-btn-primary" id="submitBtn">
-                <i class="ri-login-circle-line align-middle mr-1.5"></i><span>Sign in</span>
+                <i class="ri-login-circle-line align-middle mr-1.5"></i><span data-i18n="login.submit">Sign in</span>
             </button>
 
             <div id="error" role="alert" aria-atomic="true" class="hidden text-sm text-center"
@@ -254,9 +277,10 @@
             </div>
 
             <div class="text-center pt-1">
-                <button type="button" id="forgotBtn" class="tg-link">
+                <button type="button" id="forgotBtn" class="tg-link" data-i18n="login.forgot">
                     Forgot password?
                 </button>
+                <button type="button" id="recoveryBtn" class="tg-link hidden">Use a recovery code</button>
             </div>
         </form>
 
@@ -264,63 +288,134 @@
              clicks "Send token", reads it from `docker compose logs`,
              pastes it back here, and chooses a new password. -->
         <div id="resetPanel" class="hidden reset-panel space-y-3">
-            <h2 class="text-sm font-semibold" style="color: var(--tg-blue)">Reset password</h2>
-            <p class="reset-help">
+            <h2 class="text-sm font-semibold" style="color: var(--tg-blue)" data-i18n="login.reset">Reset password</h2>
+            <p class="reset-help" data-i18n="login.reset_html">
                 Click <strong style="color: var(--tg-text)">Send token</strong>. The server prints a one-time, 10-minute token to its stdout — read it from
                 <code>docker compose logs telegram-downloader</code>, paste it below, and choose a new password.
             </p>
             <button type="button" id="resetSendBtn" class="tg-btn-secondary">
-                <i class="ri-mail-send-line align-middle mr-1"></i>Send token
+                <i class="ri-mail-send-line align-middle mr-1"></i><span data-i18n="login.send">Send token</span>
             </button>
-            <label for="resetToken" class="sr-only">Reset token</label>
-            <input type="text" id="resetToken" placeholder="Paste token from server logs"
+            <label for="resetToken" class="sr-only" data-i18n="login.token">Reset token</label>
+            <input type="text" id="resetToken" placeholder="Paste token from server logs" data-i18n-placeholder="login.token_paste"
                 class="tg-input" style="font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 16px;"
                 autocomplete="off">
-            <label for="resetNew" class="sr-only">New password (min 8 chars)</label>
-            <input type="password" id="resetNew" autocomplete="new-password" placeholder="New password (min 8 chars)" minlength="8"
+            <label for="resetNew" class="sr-only" data-i18n="login.new">New password (min 8 chars)</label>
+            <input type="password" id="resetNew" autocomplete="new-password" placeholder="New password (min 8 chars)" data-i18n-placeholder="login.new" minlength="8"
                 class="tg-input">
+            <!-- Shown when the server says two-step sign-in is on -->
+            <label id="resetTwoStep" class="hidden reset-check"><input type="checkbox" id="resetTwoStepOff"> <span data-i18n="login.lost">I also lost my authenticator and recovery codes: turn off two-step sign-in</span></label>
             <button type="button" id="resetConfirmBtn" class="tg-btn-primary">
-                <i class="ri-key-2-line align-middle mr-1.5"></i>Reset and sign in
+                <i class="ri-key-2-line align-middle mr-1.5"></i><span data-i18n="login.reset_submit">Reset and sign in</span>
             </button>
             <div id="resetMsg" role="status" aria-live="polite" aria-atomic="true" class="hidden text-xs text-center" style="padding: 8px; border-radius: 6px;"></div>
         </div>
     </main>
 
     <script>
+        // The page works without its translations (js/i18n.js); they replace
+        // the English once loaded.
+        let t = (key, english) => english;
+        const $ = (id) => document.getElementById(id);
+        import('/js/i18n.js').then(async (m) => {
+            await m.initI18n();
+            t = m.t;
+            document.title = `${t('login.submit', 'Sign in')} — Telegram Downloader`;
+            if (step === 'code') showCode(recovery);
+        }).catch(() => {});
+
+        // 'password', then 'code' when two-step sign-in is on. The server
+        // checks both together, so the password is kept until then.
+        let step = 'password';
+        let recovery = false;
+
+        function showCode(withRecovery) {
+            step = 'code';
+            recovery = withRecovery;
+            const label = recovery ? t('login.recovery', 'Recovery code') : t('login.code', 'Code from your authenticator app');
+            $('loginLead').textContent = recovery
+                ? t('login.recovery_lead', 'Enter one of the recovery codes you kept. Each works once.')
+                : t('login.code_lead', 'Enter the 6-digit code from your authenticator app.');
+            $('password').classList.add('hidden');
+            $('codeStep').classList.remove('hidden');
+            $('forgotBtn').classList.add('hidden');
+            $('resetPanel').classList.add('hidden');
+            $('recoveryBtn').classList.remove('hidden');
+            $('recoveryBtn').textContent = recovery ? t('login.use_app', 'Use the app instead') : t('login.use_recovery', 'Use a recovery code');
+            $('codeLabel').textContent = label;
+            const code = $('code');
+            code.required = true;
+            code.inputMode = recovery ? 'text' : 'numeric';
+            code.placeholder = recovery ? 'XXXXX-XXXXX' : '000000';
+        }
+
+        const problems = {
+            BAD_CODE: () => (recovery ? t('login.err.recovery', 'This recovery code is wrong or was used before.') : t('twostep.err.code', 'Wrong code. Is the clock of your phone right?')),
+            CODE_USED: () => t('twostep.err.used', 'This code was already used. Wait for the next one.'),
+            TOO_MANY_CODES: () => t('twostep.err.many', 'Too many wrong codes. Try again in 15 minutes.'),
+        };
+        function problemText(res, data) {
+            if (problems[data.code]) return problems[data.code]();
+            if (res.status === 401) return t('login.wrong', 'Invalid password');
+            if (res.status === 429) return t('login.err.many', 'Too many login attempts. Try again in 15 minutes.');
+            return data.error || t('login.wrong', 'Invalid password');
+        }
+
+        let busy = false;
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const password = document.getElementById('password').value;
-            const errorDiv = document.getElementById('error');
-            const btn = document.getElementById('submitBtn');
+            if (busy) return;
+            const errorDiv = $('error');
+            const btn = $('submitBtn');
             const label = btn.querySelector('span');
+            const body = { password: $('password').value };
+            if (step === 'code') body.code = $('code').value;
 
-            btn.disabled = true;
-            label.textContent = 'Verifying…';
+            busy = btn.disabled = true;
+            label.textContent = t('login.checking', 'Verifying…');
             errorDiv.classList.add('hidden');
-
+            let message = '';
             try {
                 const res = await fetch('/api/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password })
+                    body: JSON.stringify(body)
                 });
-
                 const data = await res.json();
-
                 if (data.success) {
                     window.location.href = '/';
+                    return;
+                }
+                if (data.code === 'TWO_STEP_REQUIRED') {
+                    showCode(false);
+                    $('code').focus();
                 } else {
-                    errorDiv.textContent = data.error || 'Invalid password';
-                    errorDiv.classList.remove('hidden');
-                    btn.disabled = false;
-                    label.textContent = 'Sign in';
+                    message = problemText(res, data);
                 }
             } catch (err) {
-                errorDiv.textContent = 'Connection error';
-                errorDiv.classList.remove('hidden');
-                btn.disabled = false;
-                label.textContent = 'Sign in';
+                message = t('login.err.offline', 'Connection error');
             }
+            busy = btn.disabled = false;
+            label.textContent = t('login.submit', 'Sign in');
+            if (message) {
+                errorDiv.textContent = message;
+                errorDiv.classList.remove('hidden');
+                if (step === 'code') {
+                    $('code').value = '';
+                    $('code').focus();
+                }
+            }
+        });
+
+        // Six digits are complete: no need to press the button.
+        $('code').addEventListener('input', () => {
+            if (!recovery && /^\d{6}$/.test($('code').value.replace(/\s/g, ''))) $('loginForm').requestSubmit();
+        });
+        $('recoveryBtn').addEventListener('click', () => {
+            $('error').classList.add('hidden');
+            $('code').value = '';
+            showCode(!recovery);
+            $('code').focus();
         });
 
         // ====== Forgot password / reset flow ======
@@ -341,7 +436,7 @@
             const btn = e.currentTarget;
             const orig = btn.innerHTML;
             btn.disabled = true;
-            btn.textContent = 'Sending…';
+            btn.textContent = t('login.sending', 'Sending…');
             try {
                 const res = await fetch('/api/auth/reset/request', {
                     method: 'POST',
@@ -350,12 +445,13 @@
                 });
                 const data = await res.json();
                 if (res.ok) {
-                    showResetMsg('Token printed to server logs. Check `docker compose logs` and paste it below.', 'ok');
+                    showResetMsg(t('login.sent', 'Token printed to server logs. Check `docker compose logs` and paste it below.'), 'ok');
+                    $('resetTwoStep').classList.toggle('hidden', !data.twoStep);
                 } else {
-                    showResetMsg(data.error || 'Failed to request token', 'error');
+                    showResetMsg(data.error || t('login.err.token', 'Failed to request token'), 'error');
                 }
             } catch {
-                showResetMsg('Network error', 'error');
+                showResetMsg(t('login.err.offline', 'Connection error'), 'error');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = orig;
@@ -366,30 +462,30 @@
             const token = document.getElementById('resetToken').value.trim();
             const newPassword = document.getElementById('resetNew').value;
             if (!token || newPassword.length < 8) {
-                showResetMsg('Token + a password of at least 8 characters required', 'error');
+                showResetMsg(t('login.err.short', 'Token + a password of at least 8 characters required'), 'error');
                 return;
             }
             const btn = e.currentTarget;
             const orig = btn.innerHTML;
             btn.disabled = true;
-            btn.textContent = 'Resetting…';
+            btn.textContent = t('login.resetting', 'Resetting…');
             try {
                 const res = await fetch('/api/auth/reset/confirm', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ token, newPassword }),
+                    body: JSON.stringify({ token, newPassword, twoStepOff: $('resetTwoStepOff').checked }),
                 });
                 const data = await res.json();
                 if (data.success) {
-                    showResetMsg('Password reset. Redirecting…', 'ok');
+                    showResetMsg(t('login.reset_done', 'Password reset. Redirecting…'), 'ok');
                     setTimeout(() => { window.location.href = '/'; }, 500);
                 } else {
-                    showResetMsg(data.error || 'Reset failed', 'error');
+                    showResetMsg(data.error || t('login.err.reset', 'Reset failed'), 'error');
                     btn.disabled = false;
                     btn.innerHTML = orig;
                 }
             } catch {
-                showResetMsg('Network error', 'error');
+                showResetMsg(t('login.err.offline', 'Connection error'), 'error');
                 btn.disabled = false;
                 btn.innerHTML = orig;
             }

@@ -296,6 +296,33 @@ on iPhone) for **Mark as seen**. The sidebar header has **New only** and
 browser. It never changes what is read in Telegram. After an upgrade,
 everything already in the library counts as seen.
 
+### Two-step sign-in
+
+**Settings → Dashboard security → Two-step sign-in → Set up** makes the
+dashboard ask for a code after the admin password. Someone who learns the
+password still cannot get in.
+
+1. Enter the dashboard password.
+2. Scan the QR code with an authenticator app (Google Authenticator, Aegis,
+   2FAS, Passwords on an iPhone; any app for 6-digit codes works). If the app
+   is on the same device, tap *Open the app on this device*.
+3. Enter the code it shows, and keep the ten recovery codes somewhere other
+   than your phone. Each lets you in once.
+
+![Setting up two-step sign-in with a QR code](screenshots/two-step.webp)
+
+- Turning it on signs out every other browser.
+- The phone and the server must agree on the time to within about 30 seconds.
+- After 20 wrong codes in 15 minutes no code is accepted until the 15 minutes
+  are over, from anywhere.
+- The guest password is not affected.
+- Scripts that sign in with the password must send the code too, see the
+  [API](API.md#session-cookie).
+- **Phone lost:** sign in with a recovery code, turn it off and set it up on
+  the new phone. **Codes lost too:** use *Forgot password?* on the sign-in
+  page, read the token from the server's log and tick the box that turns
+  two-step sign-in off.
+
 ### Telegram alerts
 
 **Settings → Telegram bot** sends a Telegram message when something needs
