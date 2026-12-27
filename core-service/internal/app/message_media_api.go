@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"math"
 	"net/http"
 	"os"
 	"regexp"
@@ -50,7 +49,7 @@ func telegramMessageLink(groupID, username string, messageID, topicID int64) str
 	}
 	// Marked channel IDs are -(1e12 + channel ID).
 	marked, err := strconv.ParseInt(strings.TrimSpace(groupID), 10, 64)
-	if err != nil || marked >= -1000000000000 || marked == math.MinInt64 {
+	if err != nil || marked >= -1000000000000 || marked <= exportOwnChat {
 		return ""
 	}
 	channel := strconv.FormatInt(-marked-1000000000000, 10)

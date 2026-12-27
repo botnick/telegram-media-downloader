@@ -18,6 +18,7 @@ func (a *App) startAmbient() {
 	a.clusterSockets = &clusterSockets{app: a, sessions: make(map[*websocket.Conn]*clusterSocket)}
 	a.power.wake = make(chan struct{}, 1)
 	a.trashWake = make(chan struct{}, 1)
+	a.dropExportUpload() // nobody can go on with one after a restart
 	a.ambientWG.Add(20)
 	go func() { defer a.ambientWG.Done(); a.runPowerKeeper(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.runMonitorWatchdog(a.ctx) }()

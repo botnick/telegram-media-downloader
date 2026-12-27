@@ -430,7 +430,7 @@ func (a *App) handleArchivedMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	username := chatUsername(cfg, groupID)
 	for i := range list {
-		if len(list[i].Service) == 0 {
+		if len(list[i].Service) == 0 && list[i].ID < exportOldID {
 			list[i].TelegramLink = telegramMessageLink(groupID, username, int64(list[i].ID), int64(list[i].TopicID))
 		}
 	}

@@ -14679,3 +14679,252 @@ form > .ai-problem {
         padding: 0 11px;
     }
 }
+
+/* ── Chats exported by Telegram Desktop (js/telegram-export.js) ─────── */
+.tx-page {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 20px 16px 48px;
+    color: var(--tg-text);
+}
+.tx-page.hidden {
+    display: none;
+}
+.tx-steps {
+    display: grid;
+    gap: 14px;
+    margin-bottom: 26px;
+    counter-reset: step;
+}
+.tx-steps li {
+    display: flex;
+    gap: 14px;
+    font-size: 15px;
+    line-height: 1.55;
+    counter-increment: step;
+}
+.tx-steps li::before {
+    flex-shrink: 0;
+    width: 1.2em;
+    color: var(--tg-textSecondary);
+    font-variant-numeric: tabular-nums;
+    content: counter(step);
+}
+.tx-pick {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 0 20px;
+    cursor: pointer;
+}
+.tx-pick:focus-within {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+}
+.tx-path {
+    margin-top: 34px;
+}
+.tx-path label {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--tg-textSecondary);
+    font-size: 14px;
+}
+.tx-path div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.tx-path input {
+    flex: 1 1 240px;
+    min-width: 0;
+    min-height: 44px;
+}
+.tx-path button {
+    min-height: 44px;
+}
+.tx-problem,
+.tx-done {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    font-size: 15px;
+    line-height: 1.55;
+}
+.tx-problem {
+    color: var(--tg-red);
+}
+.tx-done i {
+    color: var(--tg-green);
+    font-size: 20px;
+}
+.tx-failed {
+    margin-bottom: 16px;
+    color: var(--tg-textSecondary);
+    font-size: 14px;
+}
+.tx-failed summary {
+    cursor: pointer;
+}
+.tx-failed ul {
+    margin-top: 8px;
+    overflow-wrap: anywhere;
+}
+.tx-work {
+    display: grid;
+    justify-items: center;
+    gap: 16px;
+    padding: 12vh 0;
+    text-align: center;
+}
+.tx-work b {
+    font-size: 17px;
+    font-weight: 600;
+}
+.tx-work span {
+    color: var(--tg-textSecondary);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+.tx-bar {
+    width: min(360px, 100%);
+    height: 5px;
+    overflow: hidden;
+    border-radius: 5px;
+    background: var(--tg-border);
+}
+.tx-bar div {
+    height: 100%;
+    border-radius: 5px;
+    background: var(--tg-blue);
+    transition: width 0.4s;
+}
+.tx-bar.is-open div {
+    animation: tx-open 1.4s ease-in-out infinite alternate;
+}
+@keyframes tx-open {
+    to {
+        transform: translateX(233%);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tx-bar.is-open div {
+        animation: none;
+    }
+}
+.tx-chats {
+    margin-bottom: 14px;
+}
+.tx-chat {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 64px;
+    padding: 10px 0;
+}
+label.tx-chat {
+    cursor: pointer;
+}
+.tx-chat > input {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    accent-color: var(--tg-blue);
+}
+.tx-chat > i {
+    flex-shrink: 0;
+    width: 20px;
+    color: var(--tg-green);
+    font-size: 20px;
+}
+.tx-text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+}
+.tx-text b {
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    font-weight: 600;
+}
+.tx-text small {
+    color: var(--tg-textSecondary);
+    font-size: 13px;
+}
+.tx-text small.is-done {
+    color: var(--tg-green);
+}
+.tx-into {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    margin: -8px 0 8px 34px;
+    color: var(--tg-textSecondary);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.tx-into button {
+    min-height: 40px;
+    color: var(--tg-blue);
+    font-weight: 500;
+}
+.tx-choose {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+}
+.tx-choose .tx-problem {
+    margin: 0;
+}
+.tx-choose .tx-problem.hidden,
+.tx-choose .tx-note:empty {
+    display: none;
+}
+.tx-choose .tx-note {
+    margin: 0;
+}
+.tx-options[inert] {
+    opacity: 0.6;
+}
+.tx-option {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 60px;
+    padding: 8px 0;
+    text-align: left;
+}
+.tx-option > i {
+    color: var(--tg-blue);
+    font-size: 20px;
+}
+.tx-new {
+    display: grid;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--tg-hover);
+    font-size: 20px;
+}
+.tx-note {
+    margin: 14px 0 0;
+    color: var(--tg-textSecondary);
+    font-size: 14px;
+    line-height: 1.55;
+}
+.tx-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 22px;
+}
+.tx-actions button {
+    min-height: 46px;
+    padding: 0 20px;
+}

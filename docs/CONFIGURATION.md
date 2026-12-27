@@ -256,6 +256,54 @@ oldest message in the library, so after an import use the full one.
 One import runs at a time. The scan result is kept in memory until *New
 scan* or a restart.
 
+### Import a Telegram Desktop export
+
+Chats exported by Telegram Desktop come in with their messages and files, also
+chats that were deleted, that you left, or that no account here can read:
+**Chats → Add chat or link → Telegram Desktop export**.
+
+![The chats found in an export, ready to bring in](screenshots/telegram-export.webp)
+
+1. In Telegram Desktop, open the chat and choose **Export chat history** in its
+   **⋮** menu. An export of the whole account (**Settings → Advanced → Export
+   Telegram data**) works too. Both formats can be read, web pages (HTML) and
+   **JSON**; JSON says a little more.
+2. Choose the folder it made (`ChatExport_…` or `DataExport_…`); your browser
+   sends it to the server. If the folder is on the server already, enter its
+   path instead (with Docker, a path inside the container).
+3. The page lists the chats with their messages, files and years, and how much
+   of it is new. Choose what to bring in, with or without the files.
+
+#### Exports made of web pages
+
+HTML is what Telegram Desktop suggests, but its pages do not say which chat they
+are from. The chat is found by messages you have already, or by its name, and
+the page shows where it goes. **Change** lets you choose another one of your
+chats, or keep it as a chat of its own, for one that is gone from Telegram. A
+chat whose messages are different ones is refused, so nothing gets mixed up.
+
+![Choosing the chat an export belongs to](screenshots/telegram-export-which.webp)
+
+The pages also leave out when messages were edited, the size of pictures, and
+the exact time of notices such as *Ann joined* (they get that of the message
+before). People are recognised by their name.
+
+#### Good to know
+
+- Afterwards the chat is read, searched and asked like any chat whose messages
+  are saved here. A chat that was not here is added without monitoring it, and
+  **Save all messages** is switched on for it.
+- What you have already stays as it is, so the same export, or a newer one of
+  the same chat, can be brought in again: only what is missing is added.
+- Files get the date and words of their post. **Move them** takes the files out
+  of an export folder on the server instead of copying them. Uploaded files
+  never need room twice.
+- Files that Telegram Desktop left out, because of its size limit for example,
+  are counted. If an account can read the chat, a backfill gets them.
+- Imported messages are not marked as new, and automations leave the files
+  alone. Albums of several photos arrive as single photos: the export does not
+  say what belongs together.
+
 ### Message links
 
 *Re-index from disk* adds files it finds on disk to the library. When a

@@ -128,6 +128,7 @@ type App struct {
 	codeRL               *rateLimiter
 	twoStepRL            *rateLimiter
 	playable             playableCopies
+	exports              exportState
 	musicProbe           chan struct{} // room for one reader of tags
 	tokens               tokenStore
 	twoStepPending       *pendingTwoStep // guarded by configMu
@@ -392,6 +393,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerWatchRoutes(mux, a)
 	registerMusicRoutes(mux, a)
 	registerPlayableRoutes(mux, a)
+	registerTelegramExportRoutes(mux, a)
 	registerAlbumRoutes(mux, a)
 	registerUnsentRoutes(mux, a)
 	registerTimelineRoutes(mux, a)

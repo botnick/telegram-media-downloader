@@ -157,9 +157,11 @@ func (a *App) handleDialogs(w http.ResponseWriter, r *http.Request) {
 		allowDM = value
 	}
 	result := make([]map[string]any, 0, len(dialogs))
+	viewer, _ := auth.SessionFromContext(r.Context())
+	private := viewer.Role == "admin" && r.URL.Query().Get("private") == "1"
 	for _, dialog := range dialogs {
 		dmDisabled := (dialog.Type == "user" || dialog.Type == "bot") && !allowDM
-		if dmDisabled && !blockingChatState(dialog.Access.State) {
+		if dmDisabled && !private && !blockingChatState(dialog.Access.State) {
 			continue
 		}
 		group := groupByID[dialog.ID]

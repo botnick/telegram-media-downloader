@@ -450,6 +450,13 @@ function moreItems() {
             run: () => document.getElementById('stories-btn')?.click(),
         },
         {
+            id: 'telegram-export',
+            icon: 'ri-inbox-archive-line',
+            label: i18nT('export.title', 'Telegram Desktop export'),
+            sub: i18nT('export.more_sub', 'Bring in chats you exported, even ones that are gone'),
+            run: () => navigate('#/telegram-export'),
+        },
+        {
             id: 'add-account',
             icon: 'ri-user-add-line',
             label: i18nT('fab.add_account', 'Add Telegram account'),

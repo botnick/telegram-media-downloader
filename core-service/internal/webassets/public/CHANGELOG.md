@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.64.0] — 2026-12-28
+### Added
+- **Bring in chats exported by Telegram Desktop.** Under **Chats → Add chat or link → Telegram Desktop export**, choose the folder of an export, of one chat or of the whole account. You see which chats are in it and how much is new, then their messages and files come in, also for chats that were deleted or that you left. They can be read, searched and asked like any other chat. What you have already is not changed, so a newer export of the same chat only adds what is missing. An export that another account made of a chat you have too becomes a chat of its own.
+- **Both formats work, JSON and HTML.** The web pages do not say which chat they are from: the chat is found by messages you have already or by its name, the page shows where it goes, and **Change** lets you choose another chat or keep it as one of its own. A chat whose messages are different ones is refused, so nothing gets mixed up.
+### Changed
+- Service worker cache version `v364000`.
+
 ## [3.62.0] — 2026-12-28
 ### Added
 - **Videos on shared album pages play in every browser.** When a visitor's browser cannot show a video (a black picture with sound, or nothing at all), your server makes a copy that it can, as the viewer has done since 3.54.0, and the page plays it. **Download** still gives the original. Videos you open yourself are copied before those of visitors.

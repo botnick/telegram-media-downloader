@@ -48,6 +48,7 @@ const ADMIN_ROUTE_PREFIXES = [
     '/telegram',
     '/search',
     '/import',
+    '/telegram-export',
     '/trash',
 ];
 // Settings sub-routes guests CAN reach. Everything else under /settings

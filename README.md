@@ -340,6 +340,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
     <td align="center"><b>Share an album</b> — one link, with an expiry and a password if you like</td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/telegram-export.webp" alt="The chats found in a Telegram Desktop export, with messages, files and years"></td>
+    <td><img src="docs/screenshots/telegram-export-chat.webp" alt="An imported chat as a conversation with photos"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Telegram Desktop export</b> — bring in old chats, even ones that are gone</td>
+    <td align="center"><b>Read them here</b> — search, ask and translate like any other chat</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/look-alikes.webp" alt="Photos that look alike, grouped, with the best one marked"></td>
     <td><img src="docs/screenshots/file-names.webp" alt="File names built from date and caption, shown on real files"></td>
   </tr>

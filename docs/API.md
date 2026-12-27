@@ -208,7 +208,7 @@ API tokens cannot use these.
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/dialogs` | Admin | Chats the accounts can see. Works without starting the monitor. If one account or folder fails, the chats that did load are returned with `incomplete: true`. |
+| `GET` | `/api/dialogs` | Admin | Chats the accounts can see. Works without starting the monitor. If one account or folder fails, the chats that did load are returned with `incomplete: true`. Private chats are left out while their downloads are switched off, unless `?private=1` asks for them. |
 | `GET` | `/api/dialogs/{id}/topics` | Admin | Forum topics of a group, `{topics: [...]}`. |
 | `GET` | `/api/dialogs/{id}/comments` | Admin | The discussion group holding a channel's comments, `{comments: {id, name, username?, member}}`; `404 {error: "no_comments"}` when comments are off. |
 | `POST` | `/api/dialogs/{id}/comments/join` | Admin | Joins that discussion group with the first account that can read the channel; same reply. Add it with `PUT /api/groups/{commentsId}` and `commentsOf: "<channel id>"`, which skips the channel's posts copied into the group. |
@@ -242,6 +242,27 @@ Deleted, restricted and unreachable chats.
 | `POST` | `/api/chats/leave-batch` | Admin | Leave several dead chats from one account, keeping or deleting their files. |
 | `GET` | `/api/chats/leave-batch/status` | Admin | Progress of the batch leave. |
 | `POST` | `/api/chats/{id}/follow-migration` | Admin | Move a basic group's settings to the supergroup it was upgraded to. |
+
+### Import a Telegram Desktop export
+
+See [Configuration](CONFIGURATION.md#import-a-telegram-desktop-export). One at a
+time. Every answer but those of the uploads is `{job}`, `null` without one:
+`state` (`scanning`, `ready`, `importing`, `done`, `error`, `cancelled`), `chats`
+(`key`, `groupId`, `name`, `type`, `here`, `messages`, `newMessages`, `files`,
+`newFiles`, `newBytes`, `left`, `first`, `last`, `done`, and for exports made of web pages `ask`, with `own` or the name of the
+chat it goes to in `into`), `read` and `total`
+messages, the `messages` and `files` brought in, `failed` and `problems`.
+
+| Method | Path | Access | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/telegram-export` | Admin | The job. |
+| `POST` | `/api/telegram-export/scan` | Admin | `{folder}` (a path on the server) or `{upload}` (an ID from below). `400` with a `code`: `path`, `no_folder`, `no_export`. A job that ends as `error` may have the code `not_export` or `broken`. |
+| `PUT` | `/api/telegram-export/chat` | Admin | `{key, groupId, name, type}` says which chat one with `ask` is; an empty `groupId` keeps it as a chat of its own. `409` with the `code` `other_chat` (other messages have the same numbers there) or `taken`. |
+| `POST` | `/api/telegram-export/import` | Admin | `{chats: [key], files}` with `files` `copy`, `move` or `none`. `507` without enough free space. |
+| `POST` | `/api/telegram-export/cancel` | Admin | Stop; what was brought in stays. |
+| `DELETE` | `/api/telegram-export` | Admin | Forget the export and remove uploaded files. |
+| `POST` | `/api/telegram-export/uploads` | Admin | `{bytes}` → `{id}`. Starts a new upload and ends the one before. |
+| `PUT` | `/api/telegram-export/uploads/{id}?path=` | Admin | One file of the export as the request body; `path` is its place in the export folder. |
 
 ### Import an existing collection
 

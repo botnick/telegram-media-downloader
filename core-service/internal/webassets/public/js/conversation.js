@@ -175,6 +175,7 @@ function serviceLabel(m) {
         case 'history_clear':
             return i18nT('messages.svc.history_clear', 'History was cleared');
         default:
+            if (s.text) return s.text; // from an export made of web pages
             return i18nTf('messages.svc.other', { name: s.raw || '' }, `Service message ${s.raw || ''}`);
     }
 }
@@ -432,7 +433,7 @@ function translateBarHtml() {
 // avatars}. The name opens the run and the avatar closes it.
 function bubbleHtml(m, showTopic, run = { first: true, last: true, avatars: false }) {
     const name = senderLabel(m);
-    const hue = senderHue(m.senderId);
+    const hue = senderHue(m.senderId || name);
     const fwd = m.forward
         ? `<div class="cv-fwd"><i class="ri-share-forward-line" aria-hidden="true"></i> ${escapeHtml(
               i18nTf('messages.forwarded_from', { name: m.forward.name || m.forward.author || m.forward.id || '?' }, `Forwarded from ${m.forward.name || m.forward.id || '?'}`),

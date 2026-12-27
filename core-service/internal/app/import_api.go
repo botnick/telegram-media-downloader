@@ -759,11 +759,19 @@ func (a *App) importOne(ctx context.Context, root *os.Root, mode, folder, downlo
 		storedPath = rel
 		name = path.Base(rel)
 	}
-	var topic any
+	var topic, telegramSize any
+	if m.MediaID != "" {
+		telegramSize = m.Size
+	}
 	if m.TopicID > 0 {
 		topic = m.TopicID
 	}
-	_, err = a.db.Writer.ExecContext(ctx, `INSERT INTO downloads(group_id,group_name,message_id,file_name,file_size,file_type,file_path,status,file_hash,
+	tx, err := a.db.Writer.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `INSERT INTO downloads(group_id,group_name,message_id,file_name,file_size,file_type,file_path,status,file_hash,
 		telegram_media_kind,telegram_media_id,telegram_media_size,telegram_mime,topic_id,archive_location,archive_path,archived_at)
 		VALUES(?,?,?,?,?,?,?,'completed',?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(group_id,message_id) DO UPDATE SET group_name=excluded.group_name,file_name=excluded.file_name,file_size=excluded.file_size,
@@ -772,12 +780,38 @@ func (a *App) importOne(ctx context.Context, root *os.Root, mode, folder, downlo
 		telegram_mime=excluded.telegram_mime,topic_id=excluded.topic_id,archive_location=excluded.archive_location,archive_path=excluded.archive_path,
 		archived_at=excluded.archived_at,pending_until=NULL`,
 		groupID, nullIfEmpty(groupName), m.MessageID, name, f.Size, m.Type, storedPath, sum,
-		m.Kind, m.MediaID, m.Size, nullIfEmpty(m.Mime), topic, archiveLoc, archivePath, archivedAt)
+		nullIfEmpty(m.Kind), nullIfEmpty(m.MediaID), telegramSize, nullIfEmpty(m.Mime), topic, archiveLoc, archivePath, archivedAt)
+	if err == nil && m.post != nil {
+		err = m.post.store(ctx, tx, groupID, m.MessageID)
+	}
 	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	kept = true
 	return nil
+}
+
+func (p *importPost) store(ctx context.Context, tx *sql.Tx, groupID string, messageID int64) error {
+	var counted, captionID any
+	if p.old {
+		counted = time.Now().Unix()
+	}
+	if p.caption != "" {
+		captionID = messageID
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE downloads SET posted_at=?,caption=?,caption_id=?,counted_at=COALESCE(counted_at,?),
+		media_width=COALESCE(media_width,?),media_height=COALESCE(media_height,?),media_duration_ms=COALESCE(media_duration_ms,?) WHERE group_id=? AND message_id=?`,
+		p.date, nullText(p.caption), captionID, counted, nullNum(p.width), nullNum(p.height), nullNum(p.durationMs), groupID, messageID); err != nil {
+		return err
+	}
+	// Old files are no news to the automations; "existing files" of one still
+	// takes them.
+	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO tgdl_automation_files(automation_id,download_id,trashed)
+		SELECT r.id,d.id,0 FROM tgdl_automations r, downloads d WHERE d.group_id=? AND d.message_id=?`, groupID, messageID)
+	return err
 }
 
 func (a *App) catalogFileExists(stored string) bool {

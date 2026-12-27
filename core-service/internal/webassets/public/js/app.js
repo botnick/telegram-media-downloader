@@ -1197,6 +1197,12 @@ function renderPage(page, params = {}) {
         el.className = 'hidden';
         document.getElementById('content-area')?.appendChild(el);
     }
+    if (page === 'telegram-export' && !document.getElementById('page-telegram-export')) {
+        const el = document.createElement('div');
+        el.id = 'page-telegram-export';
+        el.className = 'hidden';
+        document.getElementById('content-area')?.appendChild(el);
+    }
     if (page === 'messages' && !document.getElementById('page-messages')) {
         const el = document.createElement('div');
         el.id = 'page-messages';
@@ -1340,6 +1346,12 @@ function renderPage(page, params = {}) {
         import('./import.js')
             .then((m) => m.showImport({ groupId: params.groupId, name }))
             .catch((e) => console.error('import', e));
+    } else if (page === 'telegram-export') {
+        _setPageText('title', 'export.title', 'Telegram Desktop export');
+        _setPageText('subtitle', 'export.subtitle', 'Bring in chats you exported');
+        import('./telegram-export.js')
+            .then((m) => m.showTelegramExport())
+            .catch((e) => console.error('telegram-export', e));
     } else if (page === 'albums') {
         _setPageText('title', 'albums.title', 'Albums');
         _setPageText('subtitle', 'albums.subtitle', 'Your own collections and saved searches');
@@ -1636,6 +1648,8 @@ function registerRoutes() {
     router.route('/telegram/:groupId', ({ params }) => {
         renderPage('telegram', { groupId: params.groupId, navKey: 'viewer' });
     });
+    // Chats exported by Telegram Desktop (js/telegram-export.js).
+    router.route('/telegram-export', () => renderPage('telegram-export', { navKey: 'groups' }));
     router.route('/import/:groupId', ({ params }) => {
         renderPage('import', { groupId: params.groupId, navKey: 'groups' });
     });

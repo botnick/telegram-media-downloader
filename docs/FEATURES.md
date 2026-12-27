@@ -167,6 +167,10 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   backfills, pasted links and retries are refused until you turn it off.
   Files, history and your Telegram membership stay. Completed chats move
   to a collapsed *Backup completed* section at the bottom of the sidebar.
+- **[Import a Telegram Desktop export](CONFIGURATION.md#import-a-telegram-desktop-export)**:
+  messages and files of chats you exported, even ones that are gone, become
+  chats you can read, search and ask here Both formats, JSON and web pages
+  (HTML), can be read.
 - **Import an existing collection**: match a folder of files downloaded
   earlier (by any app) to the chat's messages by message ID, name and size,
   review the uncertain ones, then copy, move, keep in place or register at

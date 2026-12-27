@@ -31,6 +31,15 @@ type importMedia struct {
 	Size      int64  `json:"size"`
 	TopicID   int    `json:"topicId,omitempty"`
 	Owned     bool   `json:"-"` // already in the library
+	post      *importPost
+}
+
+// importPost is what an export says about the post of a file.
+type importPost struct {
+	date, width, height int
+	caption             string
+	durationMs          int64
+	old                 bool // from before the group became a supergroup: not to be asked for
 }
 
 // Matching methods, strongest first.
