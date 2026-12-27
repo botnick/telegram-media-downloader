@@ -153,6 +153,7 @@ type App struct {
 	dedupLastScan        map[string]any
 	similar              similarScan
 	view                 telegramView
+	plays                telegramPlays
 	dedupScanStatus      map[string]any
 	dedupScanCancel      context.CancelFunc
 	dedupDeleteStatus    map[string]any

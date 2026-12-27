@@ -41,6 +41,7 @@ const part = (name) => root()?.querySelector(`[data-tv="${name}"]`);
 const isOpen = () => !!cur && !!root() && !root().classList.contains('hidden');
 const asList = () => cur.kind === 'files' || cur.kind === 'music' || cur.kind === 'voice';
 const hasIt = (item) => item.have === 'here' || item.have === 'elsewhere';
+const canPlay = (item) => !!item.play && !hasIt(item);
 const canPick = (item) => !hasIt(item) && item.have !== 'queued';
 function visible() {
     const items = hideHave ? cur.items.filter((i) => !hasIt(i)) : cur.items;
@@ -79,6 +80,8 @@ function haveLabel(item) {
 }
 const HAVE_ICONS = { here: 'ri-check-double-line', elsewhere: 'ri-check-double-line', missing: 'ri-error-warning-line', queued: 'ri-time-line' };
 
+const playLabel = () => i18nT('tgview.play', 'Play from Telegram');
+
 function facts(item) {
     const bits = [];
     if (item.durationMs) bits.push(formatDuration(Math.round(item.durationMs / 1000)));
@@ -108,17 +111,19 @@ function tileHtml(item) {
                 <span class="tv-sub">${escapeHtml([facts(item), ...(cur.best ? likedText(item) : [])].filter(Boolean).join(' · '))}</span>${mark}</span>
                 ${tick}
             </button>
+            ${canPlay(item) ? `<button type="button" class="tv-hear" data-look title="${escapeHtml(playLabel())}" aria-label="${escapeHtml(playLabel())}"><i class="ri-play-fill" aria-hidden="true"></i></button>` : ''}
         </div>`;
     }
     const time = item.durationMs ? formatDuration(Math.round(item.durationMs / 1000)) : '';
+    const look = canPlay(item) ? playLabel() : i18nT('tgview.look', 'Look closer');
     const likes = cur.best && item.reactions ? `<span class="tv-likes"><i class="ri-heart-3-fill" aria-hidden="true"></i>${escapeHtml(formatCount(item.reactions))}</span>` : '';
     return `<div class="tv-tile${hasIt(item) ? ' is-have' : ''}" data-tile="${item.messageId}">
         <button type="button" class="tv-pick" data-pick ${role} aria-label="${escapeHtml(label)}">
             <i class="${icon}" aria-hidden="true"></i>${pics}
-            ${time ? `<span class="tv-time"><i class="ri-play-fill" aria-hidden="true"></i>${escapeHtml(time)}</span>` : ''}
+            ${time ? `<span class="tv-time">${escapeHtml(time)}</span>` : ''}
             ${likes}${mark}${tick}
         </button>
-        <button type="button" class="tv-look" data-look title="${escapeHtml(i18nT('tgview.look', 'Look closer'))}" aria-label="${escapeHtml(i18nT('tgview.look', 'Look closer'))}"><i class="ri-zoom-in-line" aria-hidden="true"></i></button>
+        <button type="button" class="tv-look" data-look title="${escapeHtml(look)}" aria-label="${escapeHtml(look)}"><i class="${canPlay(item) ? 'ri-play-fill' : 'ri-zoom-in-line'}" aria-hidden="true"></i></button>
     </div>`;
 }
 
@@ -401,8 +406,30 @@ async function openLibrary(item) {
     (await import('./viewer.js')).openMediaViewerList(files, index);
 }
 
-/** One picture large, with its text and details; arrows go to the next. */
-function look(item) {
+/** Why a file did not play: what the server says, or the format. */
+async function playError(url) {
+    try {
+        const r = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+        if (!r.ok) {
+            const said = await r.json().catch(() => ({}));
+            return said.wait
+                ? i18nTf('tgview.flood', { n: num(said.wait) }, `Telegram asks to wait ${num(said.wait)} seconds.`)
+                : r.status === 404
+                  ? i18nT('tgview.play_gone', 'This post is no longer on Telegram.')
+                  : i18nT('tgview.slow', 'Telegram did not answer in time. Try again in a minute.');
+        }
+        await r.body?.cancel();
+    } catch {
+        return i18nT('tgview.slow', 'Telegram did not answer in time. Try again in a minute.');
+    }
+    return i18nT('tgview.play_format', 'This browser cannot play this format. Download it to open it in another app.');
+}
+
+/**
+ * One item large, with its text and details; arrows go to the next. Videos
+ * and recordings play straight from Telegram, `play` starts at once.
+ */
+function look(item, play = false) {
     const box = document.createElement('div');
     box.className = 'tv-large';
     box.innerHTML = `
@@ -425,12 +452,46 @@ function look(item) {
               ? `<i class="ri-time-line" aria-hidden="true"></i><span>${escapeHtml(haveLabel(item))}</span>`
               : `<i class="${on ? 'ri-checkbox-line' : 'ri-checkbox-blank-line'}" aria-hidden="true"></i><span>${escapeHtml(on ? i18nT('tgview.ticked', 'Ticked') : i18nT('tgview.tick', 'Tick to download'))}</span>`;
     };
+    let playing = null;
+    const quiet = () => {
+        if (!playing) return;
+        // Without an address the browser stops asking for more of the file.
+        playing.pause();
+        playing.removeAttribute('src');
+        playing.load();
+        playing.remove();
+        playing = null;
+    };
+    const start = () => {
+        quiet();
+        stage.querySelector('.tv-start')?.remove();
+        stage.querySelector('.tv-problem')?.remove();
+        document.getElementById('modal-audio')?.pause();
+        const sound = item.type === 'audio' || item.type === 'voice';
+        const el = document.createElement(sound ? 'audio' : 'video');
+        const url = `/api/telegram/${encodeURIComponent(cur.groupId)}/play/${item.messageId}`;
+        Object.assign(el, { controls: true, playsInline: true, preload: 'auto', loop: item.type === 'gifs', src: url });
+        el.setAttribute('aria-label', item.name);
+        el.addEventListener('error', async () => {
+            if (playing !== el) return;
+            const why = await playError(url);
+            if (playing !== el) return;
+            quiet();
+            stage.insertAdjacentHTML('beforeend', `<div class="tv-problem" role="alert"><p>${escapeHtml(why)}</p><button type="button" class="cv-btn" data-again>${escapeHtml(i18nT('tgview.retry', 'Try again'))}</button></div>`);
+        });
+        playing = el;
+        stage.append(el);
+        el.play().catch(() => {}); // the browser wants a tap first
+    };
+    stage.addEventListener('click', (e) => e.target.closest('.tv-start, [data-again]') && start());
     const show = () => {
+        quiet();
         stage.innerHTML = item.picture || item.blur ? '<img class="tv-blur" alt=""><img class="tv-img" alt="">' : `<i class="${ICONS[item.type] || ICONS.files}" aria-hidden="true"></i>`;
         if (item.blur) stage.querySelector('.tv-blur').src = `data:image/jpeg;base64,${item.blur}`;
         else stage.querySelector('.tv-blur')?.remove();
         if (item.picture) stage.querySelector('.tv-img').src = pictureUrl(item, true);
         else stage.querySelector('.tv-img')?.remove();
+        if (canPlay(item)) stage.insertAdjacentHTML('beforeend', `<button type="button" class="tv-start" title="${escapeHtml(playLabel())}" aria-label="${escapeHtml(playLabel())}"><i class="ri-play-fill" aria-hidden="true"></i></button>`);
         const size = item.width && item.height ? `${item.width}×${item.height}` : '';
         info.innerHTML = `<b>${escapeHtml([size, facts(item), ...likedText(item)].filter(Boolean).join(' · '))}</b>
             <span>${escapeHtml(new Date(item.date * 1000).toLocaleString())}${item.link ? ` · <a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(i18nT('tgview.open_telegram', 'Open in Telegram'))}</a>` : ''}</span>
@@ -450,12 +511,15 @@ function look(item) {
     box.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => step(Number(b.dataset.step))));
     const onKey = (e) => {
         const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-        if (!by) return;
+        if (!by || e.target === playing) return; // there they move in the video
         e.preventDefault();
         step(by);
     };
     document.addEventListener('keydown', onKey);
-    const sheet = openSheet({ title: i18nT('tgview.title', 'On Telegram'), content: box, size: 'lg', onClose: () => document.removeEventListener('keydown', onKey) });
+    const sheet = openSheet({ title: i18nT('tgview.title', 'On Telegram'), content: box, size: 'lg', onClose: () => {
+            document.removeEventListener('keydown', onKey);
+            quiet();
+        } });
     choose.addEventListener('click', () => {
         if (hasIt(item)) {
             sheet.close();
@@ -466,6 +530,7 @@ function look(item) {
         paintChoice();
     });
     show();
+    if (play && canPlay(item)) start();
 }
 
 function onClick(e) {
@@ -512,7 +577,7 @@ function onClick(e) {
     }
     const item = cur.byId.get(Number(b.closest('[data-tile]')?.dataset.tile));
     if (!item) return;
-    if (b.hasAttribute('data-look')) return void look(item);
+    if (b.hasAttribute('data-look')) return void look(item, true);
     if (hasIt(item)) return void openLibrary(item);
     if (!canPick(item)) return;
     const on = !cur.picked.has(item.messageId);

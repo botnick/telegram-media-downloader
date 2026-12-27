@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.53.0] — 2026-12-28
+### Added
+- **Play from Telegram.** Watch a video or listen to a song or voice message in **On Telegram** before you download it. It starts at once and you can jump to any point; only what you watch is read, and nothing is written to the disk.
+### Changed
+- A closer look at a post in **On Telegram** opens larger on big screens.
+- Service worker cache version `v353000`.
+
 ## [3.52.0] — 2026-12-28
 ### Added
 - **Unsent messages.** See what people take back: who, in which chat, the words, the photo or voice message, and how long it was there. It works for every chat of your accounts, added to the dashboard or not. Your server remembers new messages for two days, keeps the ones that are deleted and forgets all others. Off at first; turn it on under **Unsent messages** in the library.

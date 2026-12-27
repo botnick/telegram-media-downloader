@@ -3790,5 +3790,8 @@
     "unsent.copied": "Disalin",
     "unsent.only_chat": "Hanya obrolan ini",
     "unsent.delete": "Hapus",
-    "alerts.event.unsent": "Pesan yang ditarik orang"
+    "alerts.event.unsent": "Pesan yang ditarik orang",
+    "tgview.play": "Putar dari Telegram",
+    "tgview.play_gone": "Postingan ini sudah tidak ada di Telegram.",
+    "tgview.play_format": "Browser ini tidak dapat memutar format ini. Unduh untuk membukanya di aplikasi lain."
 }

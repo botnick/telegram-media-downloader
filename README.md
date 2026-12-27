@@ -268,6 +268,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
     <td align="center"><b>Most liked</b> — the same order for what you already have</td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/play-from-telegram.webp" alt="A video of a chat playing in the dashboard before it is downloaded"></td>
+    <td><img src="docs/screenshots/play-music-from-telegram.webp" alt="The songs of a chat, each with a play button"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Play from Telegram</b> — watch first, download only if it is worth it</td>
+    <td align="center"><b>Listen first</b> — songs and voice messages too</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/shared-album.webp" alt="The page a link to an album opens: photos, videos and a button to download all"></td>
     <td><img src="docs/screenshots/share-album.webp" alt="Making a link to an album with an expiry, a password and a note"></td>
   </tr>

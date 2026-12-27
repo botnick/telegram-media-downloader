@@ -308,6 +308,22 @@ func (s *MessageSession) Fetch(ctx context.Context, media telegram.Attachment, w
 	return source.DownloadMedia(ctx, media, w)
 }
 
+type filePartSource interface {
+	FilePart(context.Context, telegram.Attachment, int64) ([]byte, error)
+}
+
+// FilePart reads one part (telegram.FilePartSize) of a file, outside the queue.
+func (s *MessageSession) FilePart(ctx context.Context, media telegram.Attachment, index int64) ([]byte, error) {
+	source, ok := s.source.(filePartSource)
+	if !ok {
+		return nil, errors.New("account cannot read parts of a file")
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(s.ctx, cancel)()
+	return source.FilePart(ctx, media, index)
+}
+
 func (s *MessageSession) Filter(ctx context.Context, message *tg.Message, entities *tg.Updates) (Target, bool, error) {
 	if err := s.ctx.Err(); err != nil {
 		return Target{}, false, err

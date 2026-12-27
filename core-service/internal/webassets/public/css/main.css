@@ -12407,7 +12407,27 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
     flex-direction: column;
     gap: 4px;
 }
+.tv-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.tv-hear {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    color: var(--tg-blue);
+    font-size: 26px;
+}
+.tv-hear:hover {
+    background: var(--tg-hover);
+}
 .tv-row .tv-pick {
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -12556,6 +12576,15 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
     color: #7d8b97;
     font-size: 48px;
 }
+@media (min-width: 768px) {
+    .sheet-card:has(.tv-large) {
+        width: min(960px, 92vw);
+        max-width: none;
+    }
+}
+.tv-stage:has(audio) {
+    height: 210px;
+}
 .tv-stage img {
     position: absolute;
     inset: 0;
@@ -12565,6 +12594,49 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
 }
 .tv-stage .tv-blur {
     filter: blur(14px);
+}
+.tv-stage :is(video, audio) {
+    position: relative;
+    width: 100%;
+}
+.tv-stage video {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    background: #0b1015;
+}
+.tv-stage audio {
+    align-self: end;
+    max-width: 560px;
+    padding: 12px;
+}
+.tv-start {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.6);
+    color: #fff;
+    font-size: 40px;
+}
+.tv-start:hover {
+    background: rgb(0 0 0 / 0.8);
+}
+.tv-problem {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 20px;
+    background: rgb(11 16 21 / 0.86);
+    color: #fff;
+    font-size: 15px;
+    text-align: center;
 }
 .tv-info {
     display: flex;

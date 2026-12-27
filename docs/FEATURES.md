@@ -60,6 +60,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   library already has is marked, also when it came from another chat. Search,
   jump to a date, hide what you have, or see the
   [most liked posts](CONFIGURATION.md#the-best-of-a-chat) first. The chat need not be added first.
+- **[Play from Telegram](CONFIGURATION.md#play-before-you-download)**: watch a
+  video or listen to a song or voice message there without downloading it, and
+  jump to any point.
 - **Telegram links**: paste `t.me/...` message links (channel, group, forum
   topic and private links) to download single messages.
 - **Stories**: list and download a user's Stories by username.

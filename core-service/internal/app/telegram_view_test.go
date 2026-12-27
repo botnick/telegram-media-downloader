@@ -8,6 +8,8 @@ import (
 	"image"
 	"image/jpeg"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -221,6 +223,134 @@ func TestTelegramViewLooksPicksAndKnowsWhatIsThere(t *testing.T) {
 	guest, _ := a.sessions.Create(context.Background(), "guest")
 	if rec := requestPurge(a, guest, "GET", "/api/telegram/"+group+"/media", ""); rec.Code != 403 {
 		t.Errorf("guest: %d", rec.Code)
+	}
+}
+
+// playTestAccount has one video, at message 7, and a PDF at 8.
+type playTestAccount struct {
+	viewTestAccount
+	data    []byte
+	asked   []int64
+	old     bool // the first address has expired
+	reads   int
+	refused error
+}
+
+func (a *playTestAccount) ReadMessageBatch(_ context.Context, d telegram.Dialog, ids []int) ([]*telegram.RefreshedMessage, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.reads++
+	mime := map[int]string{7: "video/quicktime", 8: "application/pdf"}[ids[0]]
+	if mime == "" {
+		return nil, nil
+	}
+	doc := &tg.Document{ID: int64(ids[0]), DCID: 2, Size: int64(len(a.data)), MimeType: mime, FileReference: []byte{byte(a.reads)}, Attributes: []tg.DocumentAttributeClass{&tg.DocumentAttributeFilename{FileName: "clip.mov"}}}
+	if ids[0] == 7 {
+		doc.Attributes = append(doc.Attributes, &tg.DocumentAttributeVideo{Duration: 60, W: 640, H: 360})
+	}
+	return []*telegram.RefreshedMessage{{Message: &tg.Message{ID: ids[0], Date: 1000, PeerID: &tg.PeerChannel{ChannelID: 42}, Media: &tg.MessageMediaDocument{Document: doc}}, Entities: &tg.Updates{}, Dialog: &d}}, nil
+}
+
+func (a *playTestAccount) FilePart(_ context.Context, media telegram.Attachment, index int64) ([]byte, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.refused != nil {
+		return nil, a.refused
+	}
+	if a.old && media.Location.(*tg.InputDocumentFileLocation).FileReference[0] == 1 {
+		return nil, tgerr.New(400, "FILE_REFERENCE_EXPIRED")
+	}
+	a.asked = append(a.asked, index)
+	from := index * telegram.FilePartSize
+	return a.data[from:min(from+telegram.FilePartSize, int64(len(a.data)))], nil
+}
+
+func TestPlayFromTelegram(t *testing.T) {
+	const group = "-1000000000042"
+	account := &playTestAccount{data: make([]byte, 6*telegram.FilePartSize+500), old: true}
+	for i := range account.data {
+		account.data[i] = byte(i * 7 >> 3)
+	}
+	factory := func(c engine.AccountConfig, _ *telegram.UpdateState, handler func(context.Context, tg.UpdatesClass) error, _ func(int64)) (engine.Account, error) {
+		account.recoveryTestAccount = recoveryTestAccount{id: c.ID, fixtureAccount: fixtureAccount{handle: handler}}
+		return account, nil
+	}
+	a, err := newConfiguredTestApp(context.Background(), Config{DataDir: t.TempDir(), AccountFactory: factory})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	configureMonitor(t, a)
+	token, err := a.sessions.Create(context.Background(), "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(token, message, ranges string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/api/telegram/"+group+"/play/"+message, nil)
+		r.AddCookie(&http.Cookie{Name: a.sessions.CookieName(), Value: token})
+		if ranges != "" {
+			r.Header.Set("Range", ranges)
+		}
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, r)
+		return w
+	}
+	size := len(account.data)
+
+	// The end of the file first, as players do; only the part it is in.
+	w := get(token, "7", fmt.Sprintf("bytes=%d-", size-100))
+	if w.Code != http.StatusPartialContent || !bytes.Equal(w.Body.Bytes(), account.data[size-100:]) || w.Header().Get("Content-Type") != "video/mp4" {
+		t.Fatalf("end: %d %v %d bytes", w.Code, w.Header(), w.Body.Len())
+	}
+	if !slices.Equal(account.asked, []int64{6}) || account.reads != 2 {
+		t.Fatalf("asked for %v, read the message %d times", account.asked, account.reads)
+	}
+	// Across two parts.
+	from, to := telegram.FilePartSize-10, telegram.FilePartSize+9
+	w = get(token, "7", fmt.Sprintf("bytes=%d-%d", from, to))
+	if w.Code != http.StatusPartialContent || !bytes.Equal(w.Body.Bytes(), account.data[from:to+1]) {
+		t.Fatalf("middle: %d %d bytes", w.Code, w.Body.Len())
+	}
+	// All of it, every part asked for once in the whole test.
+	w = get(token, "7", "")
+	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), account.data) {
+		t.Fatalf("whole: %d %d bytes", w.Code, w.Body.Len())
+	}
+	account.mu.Lock()
+	slices.Sort(account.asked)
+	if !slices.Equal(account.asked, []int64{0, 1, 2, 3, 4, 5, 6}) {
+		t.Errorf("asked for %v", account.asked)
+	}
+	account.refused = tgerr.New(420, "FLOOD_WAIT_37")
+	account.mu.Unlock()
+
+	if w = get(token, "8", ""); w.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("a PDF: %d", w.Code)
+	}
+	if w = get(token, "9", ""); w.Code != http.StatusNotFound {
+		t.Errorf("a deleted post: %d %s", w.Code, w.Body)
+	}
+	if w = get("wrong", "7", ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("without signing in: %d", w.Code)
+	}
+	a.plays.mu.Lock()
+	a.plays.parts, a.plays.order, a.plays.bytes = nil, nil, 0
+	a.plays.mu.Unlock()
+	if w = get(token, "7", "bytes=0-"); w.Code != http.StatusTooManyRequests {
+		t.Errorf("Telegram asks to wait: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestPlayKeepsLittleInMemory(t *testing.T) {
+	var p telegramPlays
+	for i := range 80 {
+		p.keep(fmt.Sprint(i), make([]byte, telegram.FilePartSize))
+		p.remember(fmt.Sprint(i), playFile{})
+		p.part("0")
+	}
+	if p.bytes > playCacheBytes || len(p.parts) != len(p.order) || p.part("0") == nil || p.part("1") != nil || len(p.files) != playFiles {
+		t.Fatalf("%d bytes, %d parts, %d files", p.bytes, len(p.parts), len(p.files))
 	}
 }
 

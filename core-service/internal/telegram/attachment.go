@@ -713,29 +713,7 @@ type downloadClient interface {
 // downloadMedia writes the attachment to w. Without per-chunk verification, a
 // file of more than one part is fetched with up to threads parts in flight.
 func downloadMedia(ctx context.Context, client downloadClient, a Attachment, w io.Writer, verify bool, threads int) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	var pool gotd.CloseInvoker
-	var err error
-	if files, ok := client.(fileDCClient); ok && downloadRoute() != RouteRegular {
-		pool, err = files.FileDC(ctx, a.DC, downloadRoute() == RouteMedia)
-		if err != nil && ctx.Err() == nil && !errors.Is(err, errNoRouteFallback) {
-			// The media-only pool could not be opened, or its route is
-			// resting after failing: use the regular one.
-			pool, err = nil, nil
-		}
-	}
-	if pool == nil && err == nil {
-		if a.DC == client.Config().ThisDC {
-			// DC() transfers authorization to another datacenter. Exporting
-			// it back to the current one is rejected with DC_ID_INVALID;
-			// Pool() reuses the authenticated primary session for this case.
-			pool, err = client.Pool(1)
-		} else {
-			pool, err = client.DC(ctx, a.DC, 1)
-		}
-	}
+	pool, err := openDownloadPool(ctx, client, a.DC)
 	if err != nil {
 		return err
 	}
@@ -755,6 +733,48 @@ func downloadMedia(ctx context.Context, client downloadClient, a Attachment, w i
 		_, err = downloader.NewDownloader().WithPartSize(downloadPartSize).Download(tg.NewClient(pool), a.Location).Stream(ctx, w)
 	}
 	return err
+}
+
+// openDownloadPool is the pool the parts of a file in dc are asked from.
+func openDownloadPool(ctx context.Context, client downloadClient, dc int) (gotd.CloseInvoker, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if files, ok := client.(fileDCClient); ok && downloadRoute() != RouteRegular {
+		pool, err := files.FileDC(ctx, dc, downloadRoute() == RouteMedia)
+		if err == nil || ctx.Err() != nil || errors.Is(err, errNoRouteFallback) {
+			return pool, err
+		}
+		// The media-only pool could not be opened, or its route is resting
+		// after failing: use the regular one.
+	}
+	if dc == client.Config().ThisDC {
+		// DC() transfers authorization to another datacenter. Exporting it
+		// back to the current one is rejected with DC_ID_INVALID; Pool()
+		// reuses the authenticated primary session for this case.
+		return client.Pool(1)
+	}
+	return client.DC(ctx, dc, 1)
+}
+
+// FilePartSize is the size of every part of a file but the last.
+const FilePartSize = downloadPartSize
+
+// FilePart reads one part of a file, for playing it without downloading it.
+func (c *GotdClient) FilePart(ctx context.Context, a Attachment, index int64) ([]byte, error) {
+	if c == nil || c.client == nil || a.Location == nil || a.DC <= 0 || index < 0 {
+		return nil, errors.New("invalid Telegram download request")
+	}
+	return filePart(ctx, guardedClient{c.client, c}, a, index)
+}
+
+func filePart(ctx context.Context, client downloadClient, a Attachment, index int64) ([]byte, error) {
+	pool, err := openDownloadPool(ctx, client, a.DC)
+	if err != nil {
+		return nil, err
+	}
+	defer pool.Close()
+	return fetchPart(ctx, tg.NewClient(pool), a.Location, index*downloadPartSize)
 }
 
 type countingWriter struct {

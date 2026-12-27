@@ -3790,5 +3790,8 @@
     "unsent.copied": "已复制",
     "unsent.only_chat": "只看此聊天",
     "unsent.delete": "删除",
-    "alerts.event.unsent": "别人撤回的消息"
+    "alerts.event.unsent": "别人撤回的消息",
+    "tgview.play": "从 Telegram 播放",
+    "tgview.play_gone": "这条消息已不在 Telegram 上。",
+    "tgview.play_format": "此浏览器无法播放该格式。下载后可用其他应用打开。"
 }

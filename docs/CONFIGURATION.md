@@ -325,6 +325,20 @@ you set, such as disk rotation, rescue mode, cluster sweeps and *Delete after
 forward*. For a file in an archive location only its entry moves to the trash;
 the copy on that drive is not touched.
 
+### Play before you download
+
+Open **On Telegram** of a chat and press the play button on a video, song or
+voice message. It starts at once, and you can jump to any point: only the parts
+you watch are read from Telegram.
+
+- Nothing is written to the disk. The last 32 MB stay in memory, shared by
+  everybody who is watching.
+- Playing takes turns with your downloads on the same connections. The speed
+  limit of the downloads does not apply to it.
+- The browser must know the format. If it does not, the page says so; the file
+  can still be downloaded.
+- Files you already have open from your library instead.
+
 ### The best of a chat
 
 Reactions show which posts of a chat people liked most. There are three ways to

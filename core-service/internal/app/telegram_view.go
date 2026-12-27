@@ -41,6 +41,8 @@ func registerTelegramViewRoutes(mux *http.ServeMux, a *App) {
 	a.view.slots = make(chan struct{}, viewFetches)
 	mux.Handle("GET /api/telegram/{id}/media", a.requireAdmin(http.HandlerFunc(a.handleTelegramMedia)))
 	mux.Handle("GET /api/telegram/{id}/picture/{message}", a.requireAdmin(http.HandlerFunc(a.handleTelegramPicture)))
+	a.plays.slots = make(chan struct{}, playFetches)
+	mux.Handle("GET /api/telegram/{id}/play/{message}", a.requireAdmin(http.HandlerFunc(a.handleTelegramPlay)))
 	mux.Handle("POST /api/telegram/{id}/download", a.requireAdmin(http.HandlerFunc(a.handleTelegramDownload)))
 	mux.Handle("POST /api/telegram/{id}/have", a.requireAdmin(http.HandlerFunc(a.handleTelegramHave)))
 }
@@ -242,6 +244,7 @@ type viewItem struct {
 	Picture    string    `json:"picture,omitempty"`   // names the picture, for the browser's cache
 	Reactions  int       `json:"reactions,omitempty"` // of an album: its most liked message on the page
 	Views      int       `json:"views,omitempty"`
+	Play       bool      `json:"play,omitempty"` // a video or audio the browser may play
 	Have       string    `json:"have,omitempty"`
 	File       *viewFile `json:"file,omitempty"`
 
@@ -360,7 +363,7 @@ func newViewItem(groupID, username string, m *tg.Message) (viewItem, bool) {
 	}
 	item := viewItem{MessageID: media.MessageID, Date: m.Date, Type: media.FilterKey(), Name: media.Name, Size: media.Identity.Size,
 		Width: media.Facts.Width, Height: media.Facts.Height, DurationMs: media.Facts.DurationMs, Caption: m.Message,
-		Link: telegramMessageLink(groupID, username, media.MessageID, 0), Blur: media.Facts.BlurredJPEG(), Reactions: postReactions(m), Views: m.Views, identity: media.Identity}
+		Link: telegramMessageLink(groupID, username, media.MessageID, 0), Blur: media.Facts.BlurredJPEG(), Reactions: postReactions(m), Views: m.Views, Play: playType(media) != "", identity: media.Identity}
 	if m.GroupedID != 0 {
 		item.AlbumID = strconv.FormatInt(m.GroupedID, 10)
 	}

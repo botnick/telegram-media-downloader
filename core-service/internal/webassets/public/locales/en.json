@@ -3790,5 +3790,8 @@
     "unsent.copied": "Copied",
     "unsent.only_chat": "Only this chat",
     "unsent.delete": "Delete",
-    "alerts.event.unsent": "Messages people take back"
+    "alerts.event.unsent": "Messages people take back",
+    "tgview.play": "Play from Telegram",
+    "tgview.play_gone": "This post is no longer on Telegram.",
+    "tgview.play_format": "This browser cannot play this format. Download it to open it in another app."
 }

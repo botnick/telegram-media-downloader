@@ -410,12 +410,13 @@ re-reads the counts on either event (debounced ~1.5 s).
 
 What the **On Telegram** page of a chat uses. Admin only. The chat is read
 with the account it is tied to, or else with the first account that can open
-it. Nothing is stored except by the download.
+it. Nothing is stored except by the download; what is played stays in memory for a while.
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/api/telegram/{id}/media` | 60 messages with media, newest first: `{items, total, next, done, name, groupId}`. Query: `kind` (`visual` = photos and videos, `photos`, `videos`, `files`, `music`, `voice`, `gifs`), `before` (the last answer's `next`), `until` (unix time), `q` (words in the caption or file name). An item has `messageId, date, type, name, size, width, height, durationMs, caption, reactions, views, albumId, link, blur` (a tiny JPEG), `picture` and `have`: `here`, `elsewhere` (the same file came from another message), `missing` (downloaded, the file is gone) or `queued`; `file` is the library's copy. |
+| `GET` | `/api/telegram/{id}/media` | 60 messages with media, newest first: `{items, total, next, done, name, groupId}`. Query: `kind` (`visual` = photos and videos, `photos`, `videos`, `files`, `music`, `voice`, `gifs`), `before` (the last answer's `next`), `until` (unix time), `q` (words in the caption or file name). An item has `messageId, date, type, name, size, width, height, durationMs, caption, reactions, views, albumId, link, blur` (a tiny JPEG), `picture`, `play` (a video or audio file) and `have`: `here`, `elsewhere` (the same file came from another message), `missing` (downloaded, the file is gone) or `queued`; `file` is the library's copy. |
 | `GET` | `/api/telegram/{id}/picture/{message}` | A small picture of the message's media, `large=1` for a larger one. `404` when there is none. |
+| `GET` | `/api/telegram/{id}/play/{message}` | A video or audio file straight from Telegram, with `Range`. `404` when the post is gone, `415` for other files. |
 | `POST` | `/api/telegram/{id}/download` | `{messageIds}`, at most 100. Answers `{queued, present, gone, added}`: lists of message IDs, and how many were new in the queue. |
 | `POST` | `/api/telegram/{id}/have` | `{messageIds}`: `{files}` by message ID, for those the library has. |
 

@@ -3790,5 +3790,8 @@
     "unsent.copied": "คัดลอกแล้ว",
     "unsent.only_chat": "ดูเฉพาะแชตนี้",
     "unsent.delete": "ลบ",
-    "alerts.event.unsent": "ข้อความที่ถูกยกเลิก"
+    "alerts.event.unsent": "ข้อความที่ถูกยกเลิก",
+    "tgview.play": "เล่นจาก Telegram",
+    "tgview.play_gone": "โพสต์นี้ไม่มีใน Telegram แล้ว",
+    "tgview.play_format": "เบราว์เซอร์นี้เล่นไฟล์ชนิดนี้ไม่ได้ ดาวน์โหลดแล้วเปิดด้วยแอปอื่นได้"
 }
