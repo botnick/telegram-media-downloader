@@ -325,6 +325,29 @@ you set, such as disk rotation, rescue mode, cluster sweeps and *Delete after
 forward*. For a file in an archive location only its entry moves to the trash;
 the copy on that drive is not touched.
 
+### Videos a browser cannot show
+
+Some videos play with sound and a black picture, or not at all: the browser has
+no decoder for them. That is common for old MPEG-4 (DivX, Xvid) and AVI files,
+and for HEVC (H.265) on some devices.
+
+When that happens in the viewer, the server makes a copy that every browser
+plays (H.264 and AAC in an MP4 file) and the video goes on in it. A bar shows
+how far it is; you can close the viewer and come back.
+
+- The original is only read. **Download** still gives you the original.
+- Copies are made one at a time, at low priority, and only for videos somebody
+  opened. If only the sound or the container is the problem, the picture is
+  taken over as it is, which takes seconds.
+- They are kept in `data/playable`, up to 10 GB; the one not watched for
+  longest makes room. A copy goes when its file is deleted. The folder can be
+  emptied at any time.
+- Pictures larger than 1920 pixels are made smaller in the copy.
+- It needs `ffmpeg` and `ffprobe`, which the Docker image has. The hardware
+  decoder of the seekbar previews is used here too.
+- Pages opened by a share link and files on other servers of a cluster play the
+  original only.
+
 ### Play before you download
 
 Open **On Telegram** of a chat and press the play button on a video, song or

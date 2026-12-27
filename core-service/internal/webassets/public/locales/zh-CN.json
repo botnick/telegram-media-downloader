@@ -3793,5 +3793,11 @@
     "alerts.event.unsent": "别人撤回的消息",
     "tgview.play": "从 Telegram 播放",
     "tgview.play_gone": "这条消息已不在 Telegram 上。",
-    "tgview.play_format": "此浏览器无法播放该格式。下载后可用其他应用打开。"
+    "tgview.play_format": "此浏览器无法播放该格式。下载后可用其他应用打开。",
+    "viewer.copy.title": "正在让此视频可以播放",
+    "viewer.copy.help": "此浏览器无法显示原文件，服务器正在制作可播放的副本。原文件保持不变，你可以稍后再回来。",
+    "viewer.copy.waiting": "前面还有 {n} 个",
+    "viewer.copy.no_ffmpeg": "此浏览器无法播放该视频。服务器可以制作可播放的副本，但尚未安装 FFmpeg。",
+    "viewer.copy.no_room": "此浏览器无法播放该视频，磁盘空间也不足以制作可播放的副本。",
+    "viewer.copy.none": "此浏览器无法播放该视频。下载后可用其他应用打开。"
 }

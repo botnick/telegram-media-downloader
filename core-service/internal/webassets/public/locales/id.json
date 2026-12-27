@@ -3793,5 +3793,11 @@
     "alerts.event.unsent": "Pesan yang ditarik orang",
     "tgview.play": "Putar dari Telegram",
     "tgview.play_gone": "Postingan ini sudah tidak ada di Telegram.",
-    "tgview.play_format": "Browser ini tidak dapat memutar format ini. Unduh untuk membukanya di aplikasi lain."
+    "tgview.play_format": "Browser ini tidak dapat memutar format ini. Unduh untuk membukanya di aplikasi lain.",
+    "viewer.copy.title": "Menyiapkan video ini agar bisa diputar",
+    "viewer.copy.help": "Browser ini tidak bisa menampilkan aslinya, jadi server membuat salinan yang bisa diputar. File asli tidak diubah. Kamu bisa kembali nanti.",
+    "viewer.copy.waiting": "Menunggu {n} video lain",
+    "viewer.copy.no_ffmpeg": "Browser ini tidak bisa memutar video ini. Server dapat membuat salinan yang bisa diputar, tetapi FFmpeg belum terpasang.",
+    "viewer.copy.no_room": "Browser ini tidak bisa memutar video ini, dan disk tidak punya ruang untuk salinannya.",
+    "viewer.copy.none": "Browser ini tidak bisa memutar video ini. Unduh untuk membukanya di aplikasi lain."
 }

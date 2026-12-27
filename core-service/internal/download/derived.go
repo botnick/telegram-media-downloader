@@ -32,11 +32,14 @@ func (l *Library) InvalidateDerived(ctx context.Context, tx *sql.Tx, id int64) e
 	return err
 }
 
-// QueueDerived journals the cached thumbnail and seek-bar pictures of a
-// download for removal.
+// QueueDerived journals the cached thumbnail, seek-bar pictures and playable
+// copy of a download for removal.
 func (l *Library) QueueDerived(ctx context.Context, tx *sql.Tx, id int64, sprite, meta string) error {
 	sum := sha256.Sum256([]byte(strconv.FormatInt(id, 10) + ":320"))
 	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO tgdl_derived_cleanup(area,path) VALUES('thumbs',?)`, hex.EncodeToString(sum[:])[:32]+".webp"); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO tgdl_derived_cleanup(area,path) VALUES('playable',?)`, strconv.FormatInt(id, 10)+".mp4"); err != nil {
 		return err
 	}
 	for _, name := range []string{sprite, meta} {
@@ -91,7 +94,7 @@ func (l *Library) CleanDerived(ctx context.Context) error {
 		return err
 	}
 	for _, e := range entries {
-		if e.area != "thumbs" && e.area != "seekbar" {
+		if e.area != "thumbs" && e.area != "seekbar" && e.area != "playable" {
 			return errors.New("invalid derived cache area")
 		}
 		root, openErr := os.OpenRoot(filepath.Join(l.dataDir, e.area))

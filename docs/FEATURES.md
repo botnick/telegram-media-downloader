@@ -191,6 +191,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   sprites, built with ffmpeg in the server).
 - **[Plugin for exteraGram and AyuGram](CONFIGURATION.md#browser-and-apps)**:
   *Save to my server* in the menu of every message on Android.
+- **[Every video plays](CONFIGURATION.md#videos-a-browser-cannot-show)**: when a
+  browser cannot show a video (old MPEG-4, AVI, HEVC), the server makes a copy
+  that it can. The original stays as it is.
 - **Music player**: songs and voice messages play on while you browse, with a
   queue, shuffle, repeat, speed, a sleep timer, lyrics from the file and the
   buttons on the lock screen and headphones.

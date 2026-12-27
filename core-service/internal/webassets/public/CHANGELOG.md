@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.54.0] — 2026-12-28
+### Added
+- **Every video plays (#158).** A video with sound but a black picture, or one the browser refuses, now gets a copy that every browser shows: old MPEG-4 (DivX, Xvid), AVI, HEVC and 10-bit files. The server makes it with ffmpeg when you open the video, shows how far it is, and plays it at once. The original is not changed. Copies take 10 GB at most and go when their file goes.
+### Changed
+- When a video cannot be played, the viewer says what to do instead of only an error number.
+- Service worker cache version `v354000`.
+
 ## [3.53.0] — 2026-12-28
 ### Added
 - **Play from Telegram.** Watch a video or listen to a song or voice message in **On Telegram** before you download it. It starts at once and you can jump to any point; only what you watch is read, and nothing is written to the disk.

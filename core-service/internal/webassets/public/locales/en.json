@@ -3793,5 +3793,11 @@
     "alerts.event.unsent": "Messages people take back",
     "tgview.play": "Play from Telegram",
     "tgview.play_gone": "This post is no longer on Telegram.",
-    "tgview.play_format": "This browser cannot play this format. Download it to open it in another app."
+    "tgview.play_format": "This browser cannot play this format. Download it to open it in another app.",
+    "viewer.copy.title": "Making this video playable",
+    "viewer.copy.help": "This browser cannot show the original, so your server is making a copy that it can. The original stays as it is. You can come back later.",
+    "viewer.copy.waiting": "Waiting for {n} other",
+    "viewer.copy.no_ffmpeg": "This browser cannot play this video. The server could make a copy that it can, but FFmpeg is not installed there.",
+    "viewer.copy.no_room": "This browser cannot play this video, and the disk has no room for a copy that it can.",
+    "viewer.copy.none": "This browser cannot play this video. Download it to open it in another app."
 }

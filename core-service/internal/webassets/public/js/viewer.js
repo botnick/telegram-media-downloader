@@ -11,6 +11,7 @@ import { toggleCaptions } from './viewer-captions.js';
 import { captionInto } from './albums.js';
 import { left as leftAudio, show as showAudio } from './player.js';
 import { followPlayback, isFinished, resumeAllowed } from './watch.js';
+import { canHaveCopy, forgetCopy, getCopy, knownCopy } from './playable.js';
 import { renderTextInto, renderCodeInto, renderMarkdownInto, langFromExt } from './viewer-text.js';
 import { renderArchiveInto } from './viewer-archive.js';
 import { mountTgs } from './tgs.js';
@@ -1275,6 +1276,7 @@ class VideoPlayer {
         this.errorOverlay = document.getElementById('video-error');
         this.errorMsg = document.getElementById('video-error-msg');
         this.retryBtn = document.getElementById('video-retry-btn');
+        this.copyOverlay = document.getElementById('video-copy');
         this.speedBtn = document.getElementById('video-settings-btn');
         this.speedMenu = document.getElementById('video-speed-menu');
         this.speedOpts = Array.from(document.querySelectorAll('.speed-opt[data-speed]'));
@@ -1471,6 +1473,7 @@ class VideoPlayer {
         this.retryBtn.onclick = () => {
             if (!this._currentUrl) return;
             this._hideError();
+            this._copyAsked = null;
             this.video.src = this._currentUrl;
             this.video.load();
             this.video.play().catch(() => {});
@@ -1554,6 +1557,8 @@ class VideoPlayer {
         this.video.onplaying = () => this._clearWaiting();
         this.video.onloadeddata = () => {
             if (this.video.paused) this._clearWaiting();
+            // Sound without a picture: the browser knows only the audio in it.
+            if (!this.video.videoWidth && this._file?.type === 'videos') this._askForCopy();
         };
         this.video.onerror = () => this._showError();
         this.video.onratechange = () => this._refreshSpeedUi();
@@ -1600,6 +1605,10 @@ class VideoPlayer {
 
     /** Load a new clip. Resets all UI BEFORE any event fires. */
     load(url, fileFullPath, file = null) {
+        this._file = file;
+        this._copyAsked = null;
+        this._hideCopy();
+        url = knownCopy(file) || url;
         this._currentUrl = url;
         this._watch?.stop();
         this._watch = null;
@@ -1774,6 +1783,9 @@ class VideoPlayer {
             document.exitPictureInPicture().catch(() => {});
         }
         this._currentUrl = null;
+        this._file = null;
+        this._copyAsked = null;
+        this._hideCopy();
         this._storageKey = null;
         this._resumePlayed = false;
         if (this._hideTimer) {
@@ -2540,12 +2552,81 @@ class VideoPlayer {
         const msg = err
             ? `Error ${err.code}: ${err.message || 'playback failed'}`
             : 'Playback failed';
+        // 3: it broke while decoding, 4: not a format this browser knows.
+        if ((code === 3 || code === MEDIA_ERR_SRC_NOT_SUPPORTED) && this._askForCopy(msg)) return;
+        this._errorText(msg);
+    }
+
+    _errorText(msg) {
         this.errorMsg.textContent = msg;
         this.errorOverlay.classList.remove('hidden');
         this.errorOverlay.classList.add('flex');
         this._waiting = false;
         clearTimeout(this._spinnerTimer);
         this._showSpinner(false);
+    }
+
+    /**
+     * Have the server make a copy this browser can show, and go on in it.
+     * `error` is what went wrong; without one the sound plays meanwhile.
+     * Returns false when there is no use in asking.
+     */
+    _askForCopy(error = '') {
+        const file = this._file;
+        if (!canHaveCopy(file)) return false;
+        if (this._copyAsked) return !!this._copyTurn;
+        if (this._currentUrl === knownCopy(file)) {
+            forgetCopy(file); // made room for another one since
+            this._currentUrl = getMediaUrl(file);
+        }
+        this._copyAsked = file;
+        const v = this.video;
+        const play = !v.paused;
+        const at = v.currentTime || 0;
+        const mine = Symbol('copy');
+        this._copyTurn = mine;
+        const stale = () => this._copyTurn !== mine || this._file !== file;
+        getCopy(file, {
+            stale,
+            onWork: ({ percent, ahead }) => {
+                v.pause();
+                this._clearWaiting();
+                this._showCopy(percent, ahead);
+            },
+        }).then((got) => {
+            if (!got || stale()) return;
+            this._hideCopy();
+            if (got.url) {
+                this._hideError();
+                this._currentUrl = got.url;
+                this._resumePlayed = at > 0;
+                if (at > 0) v.addEventListener('loadedmetadata', () => (v.currentTime = at), { once: true });
+                v.src = got.url;
+                v.load();
+                if (play) v.play().catch(() => {});
+                return;
+            }
+            const why = {
+                no_ffmpeg: i18nT('viewer.copy.no_ffmpeg', 'This browser cannot play this video. The server could make a copy that it can, but FFmpeg is not installed there.'),
+                no_room: i18nT('viewer.copy.no_room', 'This browser cannot play this video, and the disk has no room for a copy that it can.'),
+            }[got.reason];
+            if (why || error) this._errorText(why || `${i18nT('viewer.copy.none', 'This browser cannot play this video. Download it to open it in another app.')} (${error})`);
+        });
+        return true;
+    }
+
+    _showCopy(percent, ahead) {
+        const box = this.copyOverlay;
+        box.querySelector('[data-copy-state]').textContent = ahead
+            ? i18nTf('viewer.copy.waiting', { n: ahead }, `Waiting for ${ahead} other`)
+            : `${percent}%`;
+        box.querySelector('[data-copy-bar]').style.width = `${ahead ? 0 : percent}%`;
+        box.classList.remove('hidden');
+    }
+
+    _hideCopy() {
+        this._copyTurn = null;
+        this.copyOverlay?.classList.add('hidden');
     }
 
     _hideError() {

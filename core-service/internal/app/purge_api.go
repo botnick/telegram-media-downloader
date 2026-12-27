@@ -655,7 +655,7 @@ func (a *App) resetAreaDir(area string) string {
 
 func (a *App) planReset(p *purgeRecord) error {
 	p.ResetEntries, p.ResetFiles = nil, 0
-	for _, area := range []string{"downloads", "thumbs", "seekbar", "photos"} {
+	for _, area := range []string{"downloads", "thumbs", "seekbar", "photos", playableArea} {
 		root, err := os.OpenRoot(a.resetAreaDir(area))
 		if os.IsNotExist(err) {
 			continue
@@ -714,7 +714,7 @@ func (a *App) cleanPurge(ctx context.Context, p *purgeRecord) (int, error) {
 			}
 			clean := filepath.Clean(filepath.FromSlash(name))
 			parts := strings.Split(clean, string(filepath.Separator))
-			if !filepath.IsLocal(clean) || len(parts) != 2 || !contains([]string{"downloads", "thumbs", "seekbar", "photos"}, parts[0]) {
+			if !filepath.IsLocal(clean) || len(parts) != 2 || !contains([]string{"downloads", "thumbs", "seekbar", "photos", playableArea}, parts[0]) {
 				return 0, errors.New("invalid reset cleanup path")
 			}
 			root, err := os.OpenRoot(a.resetAreaDir(parts[0]))

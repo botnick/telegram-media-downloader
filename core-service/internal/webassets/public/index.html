@@ -4897,6 +4897,14 @@
                         data-i18n="viewer.video.retry">Retry</button>
                 </div>
 
+                <!-- A copy this browser can show is being made. -->
+                <div id="video-copy" class="video-copy hidden" role="status">
+                    <p data-i18n="viewer.copy.title">Making this video playable</p>
+                    <div class="video-copy-track"><span data-copy-bar></span></div>
+                    <b data-copy-state></b>
+                    <small data-i18n="viewer.copy.help">This browser cannot show the original, so your server is making a copy that it can. The original stays as it is. You can come back later.</small>
+                </div>
+
                 <!-- Speed menu — opens above the speed button. -->
                 <div id="video-speed-menu"
                     class="absolute bottom-14 right-2 bg-[#212121]/95 backdrop-blur text-white rounded-lg overflow-hidden hidden z-50 shadow-xl w-32 py-1">

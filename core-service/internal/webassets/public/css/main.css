@@ -13867,3 +13867,51 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
         font-size: 18px;
     }
 }
+
+/* A playable copy of a video is being made (viewer). */
+.video-copy {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 72px 24px;
+    background: #0b1015;
+    color: #fff;
+    text-align: center;
+}
+.video-copy.hidden {
+    display: none;
+}
+.video-copy p {
+    font-size: 18px;
+    font-weight: 600;
+}
+.video-copy b {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+.video-copy small {
+    max-width: 400px;
+    font-size: 14px;
+    line-height: 1.55;
+    color: #b4c0ca;
+}
+.video-copy-track {
+    width: min(320px, 80%);
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.16);
+}
+.video-copy-track span {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--tg-blue);
+    transition: width 0.6s linear;
+}

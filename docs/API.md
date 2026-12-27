@@ -48,7 +48,7 @@ change passwords or settings, add Telegram accounts or make other tokens.
 
 Without a valid session, API calls get `401 {"error":"Unauthorized"}` and pages redirect to `/login.html`.
 
-Guest sessions are **read-only and allowlisted**. Before any route runs, a guest may only make `GET` requests under `/api/auth_check`, `/api/version`, `/api/downloads`, `/api/groups`, `/api/stats`, `/api/thumbs`, `/api/seekbar/sprite`, `/api/seekbar/meta`, `/api/monitor/status` and `/api/files/token`, plus `POST /api/logout`. Guests may also open `/files/…`, `/photos/…` and the WebSocket. Every other API call is admin-only for guests, including some routes whose handler only asks for "a session", such as `/api/config`, `/api/jobs`, `/api/dialogs`, `/api/ai/*` and `/api/update/status`. The tables below mark those as **Admin**.
+Guest sessions are **read-only and allowlisted**. Before any route runs, a guest may only make `GET` requests under `/api/auth_check`, `/api/version`, `/api/downloads`, `/api/groups`, `/api/stats`, `/api/thumbs`, `/api/seekbar/sprite`, `/api/seekbar/meta`, `/api/music`, `/api/playable`, `/api/monitor/status` and `/api/files/token`, plus `POST /api/logout`. Guests may also open `/files/…`, `/photos/…` and the WebSocket. Every other API call is admin-only for guests, including some routes whose handler only asks for "a session", such as `/api/config`, `/api/jobs`, `/api/dialogs`, `/api/ai/*` and `/api/update/status`. The tables below mark those as **Admin**.
 
 ### Rate limits
 
@@ -369,6 +369,8 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `GET` | `/api/downloads/undated` | Guest | `{left, uncounted, reading}`: files whose post date, and whose reactions, were not read yet, and whether an account is connected to read them. |
 | `GET` | `/api/downloads/{id}` | Guest | Downloads of one chat (`{id}` is the chat ID). |
 | `GET` | `/api/albums` | Guest | Albums by name with `count`, `cover` (a download ID) and, for a saved search, `search`. |
+| `GET` | `/api/playable/{id}` | Guest | A copy of a video for browsers that cannot show it. Starts making it and answers `{state}`: `working` (`percent`, `ahead` = videos before it), `ready` (`url`) or `no` with a `reason`: `fine` (plays as it is), `no_picture`, `no_ffmpeg`, `no_room`, `away`, `failed`. Ask again every second or two; a waiting one nobody asks about is dropped after 30 seconds. |
+| `GET` | `/api/playable/{id}/file` | Guest | The copy, with `Range`. |
 | `GET` | `/api/music?ids=1,2,3` | Guest | `files`: `title`, `artist`, `album`, `durationMs` and `lyrics` (whether there are any) of up to 50 audio files, read from the files themselves with ffprobe and kept. |
 | `GET` | `/api/music/{id}/lyrics` | Guest | `text`: the words in the file, plain or with `[mm:ss.xx]` times. |
 | `GET` | `/api/downloads/all?file={id}` | Guest | One file by its id, or an empty list. |

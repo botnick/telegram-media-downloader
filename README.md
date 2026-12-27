@@ -268,6 +268,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
     <td align="center"><b>Most liked</b> — the same order for what you already have</td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/playable-copy.webp" alt="The viewer making a playable copy of an old video, at 44 percent"></td>
+    <td><img src="docs/screenshots/playable-copy-done.webp" alt="The same video playing"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Every video plays</b> — old MPEG-4, AVI and HEVC get a copy your browser can show</td>
+    <td align="center"><b>Seconds later</b> — it plays, and the original is untouched</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/play-from-telegram.webp" alt="A video of a chat playing in the dashboard before it is downloaded"></td>
     <td><img src="docs/screenshots/play-music-from-telegram.webp" alt="The songs of a chat, each with a play button"></td>
   </tr>
