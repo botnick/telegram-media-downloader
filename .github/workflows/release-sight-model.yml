@@ -1,0 +1,47 @@
+# Publishes the model that finds pictures by a description as a release of its
+# own (`sight-model-v*` tags). The app downloads them from there and
+# checks them against core-service/internal/sight/files.go.
+
+name: release-sight-model
+
+on:
+  push:
+    tags:
+      - 'sight-model-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Pack the model
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet numpy==2.5.5
+          .venv/bin/pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
+          .venv/bin/python tools/sight-model/pack.py model
+
+      - name: Compare with what the app expects
+        run: |
+          cd model
+          for file in sight-pictures.safetensors sight-words.safetensors; do
+            sum=$(sha256sum "$file" | cut -d' ' -f1)
+            grep -q "\"$sum\"" ../core-service/internal/sight/files.go || { echo "$file: $sum is not in files.go"; exit 1; }
+          done
+
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+        with:
+          name: Model for search by picture
+          files: |
+            model/sight-pictures.safetensors
+            model/sight-words.safetensors
+          body_path: tools/sight-model/NOTICE.md
+          # "Latest" belongs to the app (vX.Y.Z tags).
+          make_latest: false
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
