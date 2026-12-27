@@ -19,9 +19,11 @@ func (a *App) observeRescueUpdate(ctx context.Context, account string, update tg
 			return errors.New("invalid source-delete channel")
 		}
 		a.markArchivedDeleted(ctx, account, u.ChannelID, u.Messages)
+		a.unsent.deleted(ctx, account, u.ChannelID, u.Messages)
 		return errors.Join(a.markRescued(ctx, account, u.ChannelID, u.Messages), a.markGone(ctx, account, u.ChannelID, u.Messages))
 	case *tg.UpdateDeleteMessages:
 		a.markArchivedDeleted(ctx, account, 0, u.Messages)
+		a.unsent.deleted(ctx, account, 0, u.Messages)
 		return errors.Join(a.markRescued(ctx, account, 0, u.Messages), a.markGone(ctx, account, 0, u.Messages))
 	}
 	return nil

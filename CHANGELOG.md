@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.52.0] — 2026-12-28
+### Added
+- **Unsent messages.** See what people take back: who, in which chat, the words, the photo or voice message, and how long it was there. It works for every chat of your accounts, added to the dashboard or not. Your server remembers new messages for two days, keeps the ones that are deleted and forgets all others. Off at first; turn it on under **Unsent messages** in the library.
+- Your bot and webhooks can tell you at once who took back what.
+- *Unsent messages* in the browser extension and in the chat menu of exteraGram and AyuGram opens them for the chat you are in.
+### Changed
+- Service worker cache version `v352000`.
+
 ## [3.51.0] — 2026-12-28
 ### Added
 - **The best of a chat, by reactions.** *Most liked first* in **On Telegram** compares the newest thousand posts, and further back if you want, before you download anything. *Most liked* sorts your library the same way, and a chat rule skips older posts with fewer reactions than you say.

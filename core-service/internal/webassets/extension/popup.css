@@ -15,3 +15,5 @@ button.quiet:hover { color: var(--text); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .bad { color: #e53935; }
 .good { color: #4fae4e; }
+a.quiet { justify-self: start; color: var(--blue); font-size: 13px; text-decoration: none; }
+a.quiet:hover { text-decoration: underline; }

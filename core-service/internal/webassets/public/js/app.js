@@ -1204,6 +1204,12 @@ function renderPage(page, params = {}) {
         el.className = 'hidden';
         document.getElementById('content-area')?.appendChild(el);
     }
+    if (page === 'unsent' && !document.getElementById('page-unsent')) {
+        const el = document.createElement('div');
+        el.id = 'page-unsent';
+        el.className = 'hidden';
+        document.getElementById('content-area')?.appendChild(el);
+    }
     if (page === 'trash' && !document.getElementById('page-trash')) {
         const el = document.createElement('div');
         el.id = 'page-trash';
@@ -1323,6 +1329,12 @@ function renderPage(page, params = {}) {
         import('./albums.js')
             .then((m) => m.showAlbums())
             .catch((e) => console.error('albums', e));
+    } else if (page === 'unsent') {
+        _setPageText('title', 'unsent.title', 'Unsent messages');
+        _setPageText('subtitle', 'unsent.sidebar_sub', 'What people took back');
+        import('./unsent.js')
+            .then((m) => m.showUnsent(params.chat || ''))
+            .catch((e) => console.error('unsent', e));
     } else if (page === 'trash') {
         _setPageText('title', 'trash.title', 'Trash');
         _setPageText('subtitle', 'trash.subtitle', 'Deleted files you can bring back');
@@ -1583,6 +1595,8 @@ function registerRoutes() {
         renderPage('groups');
     });
     // Albums and hashtags (js/albums.js); one of them opens in the gallery.
+    router.route('/unsent', () => renderPage('unsent'));
+    router.route('/unsent/:chat', ({ params }) => renderPage('unsent', { chat: params.chat }));
     router.route('/trash', () => renderPage('trash'));
     router.route('/albums', () => renderPage('albums'));
     router.route('/deleted', () => _openCollection({ kind: 'gone', id: 1, name: i18nT('gone.title', 'Deleted on Telegram') }));
@@ -2258,6 +2272,7 @@ const PAGE_HEADER_ICON = {
     queue: 'ri-list-check-2',
     search: 'ri-search-eye-line',
     albums: 'ri-folder-image-line',
+    unsent: 'ri-chat-delete-line',
     trash: 'ri-delete-bin-line',
     settings: 'ri-settings-3-line',
     maintenance: 'ri-tools-line',

@@ -544,6 +544,22 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("albums schema: %w", err)
 		}
 	}
+	// Messages of the last hours, kept for good once they are deleted on
+	// Telegram (deleted_at). account_id is '' for channels and supergroups.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_unsent (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL, group_id TEXT NOT NULL, channel_id INTEGER NOT NULL, message_id INTEGER NOT NULL,
+			kind TEXT NOT NULL, chat_name TEXT, sender_id TEXT, sender_name TEXT, date INTEGER NOT NULL, kept_at INTEGER NOT NULL, deleted_at INTEGER,
+			text TEXT NOT NULL, before TEXT, entities TEXT, media_kind TEXT, media_name TEXT, mime TEXT, size INTEGER NOT NULL, seconds INTEGER NOT NULL, file TEXT,
+			UNIQUE(account_id, group_id, message_id))`,
+		`CREATE INDEX IF NOT EXISTS idx_unsent_message ON tgdl_unsent(channel_id, message_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_unsent_waiting ON tgdl_unsent(kept_at) WHERE deleted_at IS NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_unsent_deleted ON tgdl_unsent(deleted_at, id) WHERE deleted_at IS NOT NULL`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("unsent messages schema: %w", err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_downloads_topic ON downloads(group_id, topic_id, id) WHERE topic_id IS NOT NULL`); err != nil {
 		return 0, err
 	}

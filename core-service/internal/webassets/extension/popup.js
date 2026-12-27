@@ -8,6 +8,7 @@ $('go').textContent = t('go');
 $('link').placeholder = $('link').ariaLabel = t('link');
 $('send').textContent = t('send');
 $('off').textContent = t('disconnect');
+$('unsent').textContent = t('unsent');
 
 function say(text, kind = '') {
     $('message').textContent = text;
@@ -17,12 +18,15 @@ function say(text, kind = '') {
 async function show() {
     const { connection } = await chrome.storage.local.get('connection');
     $('connect').hidden = !!connection;
-    $('save').hidden = $('off').hidden = !connection;
+    $('save').hidden = $('off').hidden = $('unsent').hidden = !connection;
     $('title').textContent = connection ? t('connected', { host: new URL(connection.server).host }) : t('connect');
     if (!connection) return $('paste').focus();
     // The post that is open, when the page is one.
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
     if (/^https:\/\/(t\.me|telegram\.(me|dog))\/.+\/\d+/.test(tab?.url || '')) $('link').value = tab.url;
+    // The dashboard shows it, behind its own login: the connection may only save.
+    const chat = tab?.url?.match(/^https:\/\/web\.telegram\.org\/.*#(-?\d+)/)?.[1];
+    $('unsent').href = `${connection.server}/#/unsent${chat ? `/${chat}` : ''}`;
     $('link').focus();
     $('link').select();
 }

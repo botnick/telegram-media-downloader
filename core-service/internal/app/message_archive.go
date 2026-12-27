@@ -409,6 +409,7 @@ func (a *App) archiveMessages(ctx context.Context, accountID string, list []tg.M
 // archiveLiveMessage is the engine's MessageArchiver.
 func (a *App) archiveLiveMessage(ctx context.Context, accountID string, message tg.MessageClass, updates tg.UpdatesClass) {
 	a.albums.note(message)
+	a.unsent.remember(ctx, accountID, message, updates)
 	a.archiveMessages(ctx, accountID, []tg.MessageClass{message}, archiveNamesFromUpdates(updates))
 	a.recordPosts(ctx, []tg.MessageClass{message})
 }

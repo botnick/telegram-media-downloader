@@ -39,7 +39,7 @@ const (
 	alertDiskDefaultGB = 5.0
 )
 
-var alertEvents = []string{"disk", "account", "monitor", "backup", "daily", "gone"}
+var alertEvents = []string{"disk", "account", "monitor", "backup", "daily", "gone", "unsent"}
 
 type alertMessage struct {
 	Text     string `json:"text"`
@@ -64,6 +64,7 @@ type alertState struct {
 	BackupSince int64            `json:"backupSince"` // failures from before linking are old news
 	Outbox      []alertMessage   `json:"outbox"`
 	LastDaily   string           `json:"lastDaily"`
+	UnsentSeen  int64            `json:"unsentSeen"`
 	GoneSeen    int64            `json:"goneSeen"` // deleted posts up to here are reported
 	LastSentAt  int64            `json:"lastSentAt"`
 	LastError   string           `json:"lastError"`
@@ -143,7 +144,7 @@ func botAPIBase() string {
 func defaultAlertState() alertState {
 	events := map[string]bool{}
 	for _, name := range alertEvents {
-		events[name] = name != "gone" // interesting, not a problem
+		events[name] = name != "gone" && name != "unsent" // interesting, not a problem
 	}
 	return alertState{Enabled: true, Events: events, DiskGB: alertDiskDefaultGB, DailyTime: "09:00", Timezone: "UTC", Lang: "en", Active: map[string]int64{}, BackupSeen: map[string]int64{}}
 }
@@ -215,13 +216,13 @@ func (s *alertService) check(ctx context.Context) {
 	s.mu.Lock()
 	ready := s.state.linked() && s.state.Enabled
 	s.mu.Unlock()
-	if !ready && !s.app.hooks.wants("problem") && !s.app.hooks.wants("daily") && !s.app.hooks.wants("gone") {
+	if !ready && !s.app.hooks.wants("problem") && !s.app.hooks.wants("daily") && !s.app.hooks.wants("gone") && !s.app.hooks.wants("unsent") {
 		return
 	}
 	attempt, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	for name, fn := range map[string]func(context.Context) error{
-		"disk": s.checkDisk, "engine": s.checkEngine, "backup": s.checkBackups, "daily": s.checkDaily, "gone": s.checkGone,
+		"disk": s.checkDisk, "engine": s.checkEngine, "backup": s.checkBackups, "daily": s.checkDaily, "gone": s.checkGone, "unsent": s.checkUnsent,
 	} {
 		if err := fn(attempt); err != nil && ctx.Err() == nil {
 			s.logf("%s check failed: %v", name, err)

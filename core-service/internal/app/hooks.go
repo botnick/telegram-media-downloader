@@ -48,7 +48,7 @@ const (
 
 var (
 	hookKinds  = []string{"discord", "ntfy", "jellyfin", "json"}
-	hookEvents = []string{"files", "problems", "daily", "gone"}
+	hookEvents = []string{"files", "problems", "daily", "gone", "unsent"}
 )
 
 type hookMessage struct {
@@ -146,7 +146,7 @@ func (s *hookService) poke() {
 }
 
 func hookEventOf(alert string) string {
-	if alert == "daily" || alert == "gone" {
+	if alert == "daily" || alert == "gone" || alert == "unsent" {
 		return alert
 	}
 	return "problems"
@@ -499,7 +499,7 @@ func (e *hookAnswer) Error() string {
 
 // calm events are no problem: no red bar, no high priority, no "over".
 func calm(event string) bool {
-	return slices.Contains([]string{"files", "daily", "gone", "test"}, event)
+	return slices.Contains([]string{"files", "daily", "gone", "unsent", "test"}, event)
 }
 
 // request builds what a target takes. news is set for new files.

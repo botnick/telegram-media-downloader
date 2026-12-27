@@ -547,12 +547,12 @@ func (a *App) commitPurge(ctx context.Context, p *purgeRecord) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM tgdl_forward_queue WHERE `+where, args...); err != nil {
 		return err
 	}
-	for _, table := range []string{"queue", "tgdl_work", "tgdl_message_generations", "tgdl_rescue_messages", "tgdl_chat_messages"} {
+	for _, table := range []string{"queue", "tgdl_work", "tgdl_message_generations", "tgdl_rescue_messages", "tgdl_chat_messages", "tgdl_unsent"} {
 		res, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE `+where, args...)
 		if err != nil {
 			return err
 		}
-		if table != "tgdl_message_generations" && table != "tgdl_rescue_messages" && table != "tgdl_chat_messages" {
+		if table != "tgdl_message_generations" && table != "tgdl_rescue_messages" && table != "tgdl_chat_messages" && table != "tgdl_unsent" {
 			n, err := res.RowsAffected()
 			if err != nil {
 				return err
@@ -752,6 +752,7 @@ func (a *App) cleanPurge(ctx context.Context, p *purgeRecord) (int, error) {
 			return 0, err
 		}
 	}
+	a.unsent.tidy(ctx)
 	if err := a.drainFileCleanup(ctx); err != nil {
 		return 0, err
 	}

@@ -230,6 +230,15 @@
                         <p class="text-[11px] text-tg-textSecondary" data-i18n="albums.sidebar_sub">Collections and hashtags</p>
                     </div>
                 </a>
+                <a href="#/unsent" data-admin-only class="flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-tg-hover transition-colors">
+                    <div class="tg-avatar tg-avatar-5 w-9 h-9 text-base flex-shrink-0 rounded-lg">
+                        <i class="ri-chat-delete-line" aria-hidden="true"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <h3 class="font-medium text-tg-text text-sm" data-i18n="unsent.title">Unsent messages</h3>
+                        <p class="text-[11px] text-tg-textSecondary" data-i18n="unsent.sidebar_sub">What people took back</p>
+                    </div>
+                </a>
                 <a href="#/trash" data-trash-link data-admin-only class="hidden flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-tg-hover transition-colors">
                     <div class="tg-avatar tg-avatar-1 w-9 h-9 text-base flex-shrink-0 rounded-lg">
                         <i class="ri-delete-bin-fill" aria-hidden="true"></i>
@@ -467,6 +476,10 @@
                             <button type="button" data-overflow="albums" role="menuitem">
                                 <i class="ri-folder-image-line"></i>
                                 <span class="vm-label" data-i18n="albums.title">Albums</span>
+                            </button>
+                            <button type="button" data-overflow="unsent" data-admin-only role="menuitem">
+                                <i class="ri-chat-delete-line"></i>
+                                <span class="vm-label" data-i18n="unsent.title">Unsent messages</span>
                             </button>
                             <button type="button" data-overflow="trash" data-trash-link data-admin-only role="menuitem" class="hidden">
                                 <i class="ri-delete-bin-line"></i>

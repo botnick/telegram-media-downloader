@@ -6,7 +6,7 @@ import re
 
 import requests
 from base_plugin import BasePlugin, MenuItemData, MenuItemType
-from client_utils import EXTERNAL_NETWORK_QUEUE, run_on_queue
+from client_utils import EXTERNAL_NETWORK_QUEUE, get_last_fragment, run_on_queue
 from ui.bulletin import BulletinHelper
 from ui.settings import Divider, Header, Input, Text
 
@@ -92,6 +92,14 @@ class SaveToServer(BasePlugin):
                 on_click=self.save,
             )
         )
+        self.add_menu_item(
+            MenuItemData(
+                menu_type=MenuItemType.CHAT_ACTION_MENU,
+                text=text("unsent"),
+                icon="msg_delete",
+                on_click=self.unsent,
+            )
+        )
 
     def create_settings(self):
         return [
@@ -115,6 +123,23 @@ class SaveToServer(BasePlugin):
                 BulletinHelper.show_error(text(answer["code"]))
 
         run_on_queue(work, EXTERNAL_NETWORK_QUEUE)
+
+    def unsent(self, context):
+        """Opens what was taken back in this chat. The dashboard asks for its own
+        password: this connection may only save."""
+        connection = parse(self.get_setting("connection", ""))
+        if not connection:
+            BulletinHelper.show_error(text("PLUGIN_NOT_CONNECTED"))
+            return
+        try:
+            from org.telegram.messenger.browser import Browser
+
+            chat = context.get("dialog_id")
+            address = connection[0] + "/#/unsent" + ("/" + str(chat) if chat else "")
+            Browser.openUrl(get_last_fragment().getParentActivity(), address)
+        except Exception:
+            self.logger.exception("the dashboard could not be opened")
+            BulletinHelper.show_error(text("FAILED"))
 
     def save(self, context):
         message = context.get("message")

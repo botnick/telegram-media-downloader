@@ -139,6 +139,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - SOCKS5, SOCKS4, HTTP and MTProxy proxies
 - Adaptive parallel downloads (scale between a minimum and maximum with the
   queue), FloodWait protection, retries and a live bandwidth limit
+- Unsent messages: see what people take back in any chat; everything else is
+  forgotten after two days
 - Deleted on Telegram: files whose post is gone in one place, with a notice if
   you want one
 - Rescue mode: keep only media whose source message was deleted
@@ -248,6 +250,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Continue watching</b> — go on where you stopped, on any device</td>
     <td align="center"><b>Albums and hashtags</b> — a file can be in many, nothing is copied</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/unsent.webp" alt="Messages that people took back, with who, where and when"></td>
+    <td><img src="docs/screenshots/unsent-settings.webp" alt="Settings for keeping unsent messages"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Unsent messages</b> — what people took back, in any chat</td>
+    <td align="center"><b>You choose</b> — which chats, how long, and whether your bot tells you</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/most-liked.webp" alt="The most liked of the newest thousand posts of a chat, each with its number of reactions"></td>

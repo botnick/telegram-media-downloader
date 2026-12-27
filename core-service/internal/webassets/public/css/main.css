@@ -13583,3 +13583,215 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
         display: none;
     }
 }
+
+/* Unsent messages (js/unsent.js) */
+.un-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 760px;
+    margin: 4px auto 0;
+}
+.un-search {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.un-search i {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--tg-textSecondary);
+}
+.un-search input {
+    width: 100%;
+    height: 44px;
+    padding: 0 14px 0 40px;
+    border-radius: 12px;
+    background: var(--tg-panel);
+    color: var(--tg-text);
+    font-size: 16px;
+}
+.un-search input:focus-visible,
+.un-more:focus-visible,
+.un-chip:focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+}
+.un-set {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 12px;
+}
+.un-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    max-width: 760px;
+    min-height: 20px;
+    margin: 12px auto 0;
+    font-size: 13px;
+    color: var(--tg-textSecondary);
+}
+.un-off {
+    color: #d99a2b;
+}
+.un-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--tg-panel);
+    color: var(--tg-text);
+}
+.un-day {
+    max-width: 760px;
+    margin: 22px auto 2px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tg-textSecondary);
+}
+.un-list {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 0;
+    list-style: none;
+}
+.un-item {
+    padding: 14px 0 16px;
+}
+.un-item + .un-item {
+    border-top: 1px solid color-mix(in srgb, var(--tg-textSecondary) 16%, transparent);
+}
+.un-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+}
+.un-top b {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--tg-text);
+}
+.un-top span {
+    flex: 0 2 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--tg-textSecondary);
+}
+.un-top time {
+    margin-left: auto;
+    flex-shrink: 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--tg-textSecondary);
+}
+.un-more {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 36px;
+    margin-right: -10px;
+    border-radius: 8px;
+    font-size: 18px;
+    color: var(--tg-textSecondary);
+}
+.un-more:hover {
+    color: var(--tg-text);
+}
+.un-text {
+    font-size: 16px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    color: var(--tg-text);
+}
+.un-before,
+.un-lost,
+.un-when {
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    color: var(--tg-textSecondary);
+}
+.un-before span {
+    font-weight: 600;
+}
+.un-photo {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin-top: 8px;
+}
+.un-photo img,
+.un-video {
+    max-width: min(100%, 360px);
+    max-height: 320px;
+    border-radius: 12px;
+}
+.un-video,
+.un-audio {
+    display: block;
+    margin-top: 8px;
+}
+.un-audio {
+    width: min(100%, 360px);
+}
+.un-file {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 44px;
+    margin-top: 6px;
+    color: var(--tg-blue);
+}
+.un-file span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.un-file small {
+    flex-shrink: 0;
+    color: var(--tg-textSecondary);
+}
+.un-end {
+    display: grid;
+    place-items: center;
+    padding: 16px;
+}
+.un-hours.st-field--short {
+    flex-basis: 140px;
+}
+.un-clear {
+    margin-top: 18px;
+}
+@media (max-width: 639.98px) {
+    .un-set span {
+        display: none;
+    }
+    .un-set {
+        padding: 0 14px;
+        font-size: 18px;
+    }
+}

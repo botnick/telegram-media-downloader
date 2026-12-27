@@ -376,6 +376,35 @@ of the album, for people without an account.
 **Maintenance → Active share links** lists the links to files and albums in
 one place.
 
+### Unsent messages
+
+**Unsent messages** (`#/unsent`) shows what people took back: who, in which
+chat, the words, the photo or voice message, and how long it was there. It is
+off at first; turn it on there. It works for every chat of your accounts,
+whether you added the chat to the dashboard or not.
+
+![Messages that were taken back](screenshots/unsent.webp)
+
+While it is on, the server remembers each new message for two days (1 to 30,
+your choice), with files of up to 20 MB. When one is deleted on Telegram in
+that time it is kept until you delete it. All others are forgotten by
+themselves. Private chats and groups are on, channels are off.
+
+- **At once:** *Tell me through the bot* sends you who it was and what it said.
+  [Other apps](#tell-other-apps) can do the same.
+- An edited message shows its first words too.
+- In the browser extension and in the menu of a chat in exteraGram and AyuGram,
+  *Unsent messages* opens this page for that chat. It asks for your dashboard
+  password: the key they hold may only save.
+- **What it cannot do:** the server has to be running and see a message before it
+  is deleted. A message sent and deleted during an outage is lost. Secret chats
+  never reach the server. Your own messages, view-once media and messages with
+  a timer are left alone on purpose.
+- Telegram does not say who deleted a message. In a group it can have been an
+  admin, and when you clear a chat yourself its latest messages show up here.
+- These are other people's words. Follow the law where you live, and think twice
+  before you pass them on.
+
 ### Deleted on Telegram
 
 When a post is deleted on Telegram, its file here stays and gets a mark.
@@ -498,6 +527,7 @@ be connected.
 | Monitoring | Monitoring is switched on but has been down for more than 10 minutes. Not sent when an account alert already explains it. |
 | Backup | Files were given up after all retries, grouped by destination, at most every 6 hours for each. |
 | Deleted posts | Posts whose files are here were [deleted on Telegram](#deleted-on-telegram). Off at first. |
+| Messages people take back | Who [unsent](#unsent-messages) what. Off at first. |
 | Daily summary | At **Summary time**, in the time zone of the browser that set it. Skipped when the server was off for the two hours after it. |
 
 Every problem is reported once when it starts. Disk problems are reported

@@ -208,6 +208,7 @@ type App struct {
 	faces                *facesService
 	alerts               *alertService
 	hooks                *hookService
+	unsent               *unsentService
 	speech               *speechService
 	pictureText          *pictureTextService
 }
@@ -279,6 +280,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		fmt.Fprintf(a.output, "Webhooks: %v\n", err)
 	}
 	a.alerts = newAlertService(a)
+	a.unsent = newUnsentService(a)
 	a.speech = newSpeechService(a)
 	a.pictureText = newPictureTextService(a)
 	a.downloadsDir = cfg.DownloadsDir
@@ -381,6 +383,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerWatchRoutes(mux, a)
 	registerMusicRoutes(mux, a)
 	registerAlbumRoutes(mux, a)
+	registerUnsentRoutes(mux, a)
 	registerTrashRoutes(mux, a)
 	registerHookRoutes(mux, a)
 	registerFaststartRoutes(mux, a)

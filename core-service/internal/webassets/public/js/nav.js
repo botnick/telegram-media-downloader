@@ -26,6 +26,7 @@ const PLACE = {
     viewer: 'viewer',
     albums: 'viewer', // albums and hashtags (#/albums)
     trash: 'viewer', // deleted files (#/trash)
+    unsent: 'viewer', // messages people took back (#/unsent)
     groups: 'groups',
     backfill: 'groups',
     chat: 'groups', // a chat's details page (#/groups/<id>, js/chat-details.js)
@@ -124,7 +125,7 @@ function _syncLibraryLinks(page) {
     const id = state.currentGroupId;
     const c = state.collection;
     let href = '#/viewer';
-    if (page !== 'viewer' && page !== 'albums' && page !== 'trash') {
+    if (page !== 'viewer' && page !== 'albums' && page !== 'trash' && page !== 'unsent') {
         if (id != null) href = `#/viewer/${encodeURIComponent(String(id))}`;
         else if (c) href = c.kind === 'gone' ? '#/deleted' : `#/${c.kind}/${encodeURIComponent(c.id)}`;
     }

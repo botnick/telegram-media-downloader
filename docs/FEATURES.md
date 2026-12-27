@@ -174,6 +174,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - Library with thumbnails, search in file names and captions, sorting by
   download, post date, reactions or size, type filters, pinning, bulk delete and bulk
   ZIP download.
+- **[Unsent messages](CONFIGURATION.md#unsent-messages)**: keep only what people
+  take back, with who and when, from every chat, and a notice through your bot.
 - **[Deleted on Telegram](CONFIGURATION.md#deleted-on-telegram)**: files whose post is gone from
   Telegram in one album, for every chat, with a notice if you want one.
 - Albums: put files together by hand, or save a search as an album that keeps

@@ -2,6 +2,7 @@
 var tgdlText = (() => {
     const all = {
         en: {
+            unsent: 'Unsent messages',
             save: 'Save to my server', saving: 'Saving…', queued: 'Added to your server', have: 'Already on your server', waiting: 'Being downloaded',
             menu: 'Save to my Telegram downloader', connect: 'Connect to your server', help: 'In your dashboard open Settings → Browser and apps, make a connection and paste it here.',
             paste: 'Paste the connection here', go: 'Connect', connected: 'Connected to {host}', disconnect: 'Disconnect', link: 'Link to a post', send: 'Save',
@@ -11,6 +12,7 @@ var tgdlText = (() => {
             NO_ACCOUNT: 'Your server has no Telegram account yet.', CHAT_COMPLETED: 'This chat is marked as completed.', FLOOD_WAIT: 'Telegram asks to wait. Try again later.', SLOW: 'Telegram did not answer in time. Try again.', FAILED: 'It did not work.',
         },
         th: {
+            unsent: 'ข้อความที่ถูกยกเลิก',
             save: 'เก็บเข้าเซิร์ฟเวอร์ของฉัน', saving: 'กำลังส่ง…', queued: 'ส่งเข้าเซิร์ฟเวอร์แล้ว', have: 'มีในเซิร์ฟเวอร์แล้ว', waiting: 'กำลังโหลดอยู่',
             menu: 'เก็บเข้าตัวโหลด Telegram ของฉัน', connect: 'เชื่อมกับเซิร์ฟเวอร์ของคุณ', help: 'เปิดหน้าเว็บของคุณ ไปที่ ตั้งค่า → เบราว์เซอร์และแอป สร้างการเชื่อมต่อ แล้วนำมาวางที่นี่',
             paste: 'วางการเชื่อมต่อที่นี่', go: 'เชื่อมต่อ', connected: 'เชื่อมกับ {host} แล้ว', disconnect: 'ยกเลิกการเชื่อมต่อ', link: 'ลิงก์ของโพสต์', send: 'เก็บ',
@@ -20,6 +22,7 @@ var tgdlText = (() => {
             NO_ACCOUNT: 'เซิร์ฟเวอร์ยังไม่มีบัญชี Telegram', CHAT_COMPLETED: 'แชตนี้ถูกตั้งว่าเก็บครบแล้ว', FLOOD_WAIT: 'Telegram ให้รอก่อน ลองใหม่ภายหลัง', SLOW: 'Telegram ตอบช้าเกินไป ลองอีกครั้ง', FAILED: 'ทำไม่สำเร็จ',
         },
         id: {
+            unsent: 'Pesan yang ditarik',
             save: 'Simpan ke server saya', saving: 'Menyimpan…', queued: 'Ditambahkan ke server Anda', have: 'Sudah ada di server Anda', waiting: 'Sedang diunduh',
             menu: 'Simpan ke pengunduh Telegram saya', connect: 'Hubungkan ke server Anda', help: 'Di dasbor, buka Pengaturan → Browser dan aplikasi, buat koneksi, lalu tempel di sini.',
             paste: 'Tempel koneksi di sini', go: 'Hubungkan', connected: 'Terhubung ke {host}', disconnect: 'Putuskan', link: 'Tautan ke postingan', send: 'Simpan',
@@ -29,6 +32,7 @@ var tgdlText = (() => {
             NO_ACCOUNT: 'Server Anda belum punya akun Telegram.', CHAT_COMPLETED: 'Chat ini ditandai selesai.', FLOOD_WAIT: 'Telegram meminta menunggu. Coba lagi nanti.', SLOW: 'Telegram terlalu lama menjawab. Coba lagi.', FAILED: 'Tidak berhasil.',
         },
         zh: {
+            unsent: '撤回的消息',
             save: '保存到我的服务器', saving: '正在保存…', queued: '已添加到您的服务器', have: '服务器上已有', waiting: '正在下载',
             menu: '保存到我的 Telegram 下载器', connect: '连接到您的服务器', help: '在控制台打开“设置 → 浏览器和应用”，创建一个连接并粘贴到这里。',
             paste: '在此粘贴连接', go: '连接', connected: '已连接到 {host}', disconnect: '断开连接', link: '帖子链接', send: '保存',
