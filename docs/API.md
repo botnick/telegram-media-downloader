@@ -366,6 +366,7 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `GET` | `/api/downloads/undated` | Guest | `{left, reading}`: files whose post date was not read yet, and whether an account is connected to read them. |
 | `GET` | `/api/downloads/{id}` | Guest | Downloads of one chat (`{id}` is the chat ID). |
 | `GET` | `/api/albums` | Guest | Albums by name with `count`, `cover` (a download ID) and, for a saved search, `search`. |
+| `GET` | `/api/downloads/all?file={id}` | Guest | One file by its id, or an empty list. |
 | `GET` | `/api/downloads/all?gone=1` | Guest | Files whose post was deleted on Telegram, latest first; `goneAt` says when. `gone` of `/api/albums` has their `count` and `cover`. |
 | `GET` | `/api/albums/{id}` | Guest | Name and search of one album. Its files: `album={id}` on `/api/downloads/all` and `/api/downloads/search`. |
 | `GET` | `/api/albums/hashtags` | Guest | Hashtags in captions, most used first (`limit`). Their files: `tag=` on the same lists. |
@@ -800,10 +801,10 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `POST` | `/api/config` | Admin | Save settings. Connected dashboards get `config_updated`. |
 | `GET` | `/api/maintenance/config/raw` | Admin | Raw stored configuration, with secrets redacted. |
 | `GET` | `/api/csp` | Admin | The Content-Security-Policy currently in effect. |
-| `GET` | `/api/alerts` | Admin | Telegram alerts: connected bot and chat, settings, last delivery and error. Never the token. `save` is whether messages to the bot are downloaded, `canSave` whether they can be (private chat), `saveError` why they cannot be read. |
-| `PUT` | `/api/alerts` | Admin | Any of `enabled`, `events` (`disk`, `account`, `monitor`, `backup`, `daily`, `gone`), `diskGB`, `dailyTime` (`HH:MM`), `timezone` (IANA name), `lang` (`en`, `th`, `id`, `zh-CN`). |
+| `GET` | `/api/alerts` | Admin | Telegram alerts: connected bot and chat, settings, last delivery and error. Never the token. `save` is whether messages to the bot are downloaded, `canSave` whether they can be (private chat), `saveError` why they cannot be read; the same switch lets the bot answer questions. `address` is the dashboard address for its buttons. |
+| `PUT` | `/api/alerts` | Admin | Any of `enabled`, `events` (`disk`, `account`, `monitor`, `backup`, `daily`, `gone`), `diskGB`, `dailyTime` (`HH:MM`), `timezone` (IANA name), `lang` (`en`, `th`, `id`, `zh-CN`), `save`, `address` (`http` or `https`, empty for none). |
 | `POST` | `/api/alerts/bot` | Admin | `{token}`. Checks the bot and returns its one-time `link` (15 minutes). |
-| `POST` | `/api/alerts/link` | Admin | Looks once for the chat that opened the link: `{linked:false}` until it did. Optional `lang` and `timezone`. |
+| `POST` | `/api/alerts/link` | Admin | Looks once for the chat that opened the link: `{linked:false}` until it did. Optional `lang`, `timezone` and `address`. |
 | `POST` | `/api/alerts/test` | Admin | Sends a test message now. |
 | `DELETE` | `/api/alerts` | Admin | Disconnects the bot and deletes its token. |
 | `POST` | `/api/maintenance/file-names/preview` | Admin | `{template}`. `examples` (`from`, `to`) on files of the library, `files` in total. `400` with `BAD_TEMPLATE` for one that cannot be a name. |

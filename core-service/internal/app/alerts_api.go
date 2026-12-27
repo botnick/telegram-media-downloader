@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -29,7 +30,7 @@ func (s *alertService) viewLocked() map[string]any {
 		"linked": s.state.linked(), "botUsername": s.state.BotUsername, "chatName": s.state.ChatName,
 		"enabled": s.state.Enabled, "events": maps.Clone(s.state.Events), "diskGB": s.state.DiskGB,
 		"dailyTime": s.state.DailyTime, "timezone": s.state.Timezone, "lang": s.state.Lang,
-		"save": s.state.Save, "saveError": s.state.SaveError, "canSave": s.state.ChatID > 0,
+		"save": s.state.Save, "saveError": s.state.SaveError, "canSave": s.state.ChatID > 0, "address": s.state.Address,
 		"lastSentAt": s.state.LastSentAt, "lastError": s.state.LastError, "waiting": len(s.state.Outbox),
 	}
 }
@@ -49,6 +50,7 @@ type alertSettings struct {
 	Timezone  *string         `json:"timezone"`
 	Lang      *string         `json:"lang"`
 	Save      *bool           `json:"save"`
+	Address   *string         `json:"address"`
 }
 
 func (p alertSettings) problem() string {
@@ -73,6 +75,12 @@ func (p alertSettings) problem() string {
 	if p.Lang != nil && alertTexts[*p.Lang] == nil {
 		return "unknown language"
 	}
+	if p.Address != nil && *p.Address != "" {
+		u, err := url.Parse(*p.Address)
+		if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Hostname() == "" || u.User != nil || len(*p.Address) > 300 {
+			return "address must look like https://media.example.com"
+		}
+	}
 	return ""
 }
 
@@ -94,6 +102,10 @@ func (p alertSettings) apply(state *alertState) {
 	}
 	if p.Lang != nil {
 		state.Lang = *p.Lang
+	}
+	if p.Address != nil {
+		address, _, _ := strings.Cut(*p.Address, "#")
+		state.Address = strings.TrimRight(address, "/")
 	}
 }
 
@@ -219,6 +231,9 @@ func (s *alertService) handleLink(w http.ResponseWriter, r *http.Request) {
 	}
 	if (alertSettings{Lang: patch.Lang}).problem() != "" {
 		patch.Lang = nil
+	}
+	if (alertSettings{Address: patch.Address}).problem() != "" {
+		patch.Address = nil
 	}
 	if problem := patch.problem(); problem != "" {
 		writeJSONError(w, http.StatusBadRequest, problem)

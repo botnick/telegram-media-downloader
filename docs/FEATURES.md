@@ -188,6 +188,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   login.
 - Installable **PWA**, dark and light theme, **English, Thai, Indonesian
   and Simplified Chinese**.
+- **[Ask your bot](CONFIGURATION.md#asking-the-bot)**: write a word to your own
+  bot and get the matching files from your library, on any phone, without
+  opening a port.
 - **[Send it to your bot](CONFIGURATION.md#saving-through-the-bot)**: forward a
   post, a t.me link or a file to your own bot and it is downloaded.
 - **[Telegram alerts](CONFIGURATION.md#telegram-alerts)**: a message from your

@@ -447,9 +447,30 @@ delivered are tried again for 24 hours. The token is stored encrypted.
 Chat names, account names and error texts are part of the messages and pass
 through Telegram's servers, like any bot message.
 
+#### Asking the bot
+
+With **Chat with the bot** on, write a word to the bot and it answers with the
+files of your library that match: name, caption, speech and text in pictures,
+like the search of the dashboard. Small numbered pictures show what they are,
+and the button with the number sends the file itself.
+
+![A word sent to the bot, its answer with nine numbered pictures, and the chosen file](screenshots/ask-the-bot.webp)
+
+- `#tag` finds a hashtag, also together with words. `/new` shows what arrived
+  in the last 24 hours.
+- Under a file, **Open post** leads to the post on Telegram and **Open in
+  dashboard** to the file here. The second one uses the **Dashboard address**
+  in the same settings. It is filled in when you connect the bot or switch
+  this on, except on the server's own computer (`localhost`). Telegram may
+  refuse addresses that only work in your network; the button is left out then.
+- Telegram lets a bot send up to 50 MB. For larger files you get the two
+  buttons only. Pictures over 10 MB are sent as files.
+- Only you get answers, in the private chat that was connected. What the bot
+  sends passes through Telegram's servers.
+
 #### Saving through the bot
 
-With **Save what I send to the bot** on, forward a post to the bot or send it
+With **Chat with the bot** on, forward a post to the bot or send it
 a t.me link or a file. The connected accounts download it like a link pasted
 in the dashboard: into the folder of the chat it comes from, a whole album for
 one of its posts. The bot answers and edits its answer when the files are

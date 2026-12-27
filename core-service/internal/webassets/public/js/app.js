@@ -1577,6 +1577,7 @@ function registerRoutes() {
     router.route('/deleted', () => _openCollection({ kind: 'gone', id: 1, name: i18nT('gone.title', 'Deleted on Telegram') }));
     router.route('/album/:id', ({ params }) => _openCollection({ kind: 'album', id: Number(params.id) || 0 }));
     router.route('/tag/:tag', ({ params }) => _openCollection({ kind: 'tag', id: params.tag, name: `#${params.tag}` }));
+    router.route('/file/:id', ({ params }) => _openFile(Number(params.id) || 0));
     // Search over every saved message (js/message-search.js).
     router.route('/search', () => renderPage('search'));
     // A chat's archived conversation (#126, js/conversation.js).
@@ -2140,6 +2141,21 @@ function openGroup(groupId, groupName) {
     // Clicking the chat that's already open reloads it.
     if (location.hash === `#/${target}`) _showGroup(groupId, groupName);
     else navigateTo(target);
+}
+
+// One file by its address, as the bot's buttons have it (#/file/<id>).
+async function _openFile(id) {
+    const hash = location.hash;
+    let file = null;
+    try {
+        file = (await api.get(`/api/downloads/all?limit=1&file=${id}`)).files[0];
+    } catch (e) {
+        showToast(e?.data?.error || e.message, 'error');
+    }
+    if (location.hash !== hash) return; // went elsewhere meanwhile
+    router.navigate('#/viewer', { replace: true });
+    if (file) Viewer.openMediaViewerList([file], 0);
+    else showToast(i18nT('viewer.file_gone', 'This file is not in the library any more.'), 'info');
 }
 
 // An album or a hashtag: All Media narrowed to its files.

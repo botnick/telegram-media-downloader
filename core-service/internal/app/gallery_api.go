@@ -70,6 +70,8 @@ type galleryQuery struct {
 	pinnedOnly, pinnedFirst, newest, perGroup bool
 	watching                                  bool
 	gone                                      bool     // posts deleted on Telegram
+	today                                     bool     // arrived in the last 24 hours
+	file                                      int64    // only this one
 	album                                     int64    // files of this album
 	tags                                      []string // files with all of these hashtags
 	none                                      bool     // asks for two things that exclude each other
@@ -105,6 +107,9 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	if q.album == 0 {
 		q.album, _ = strconv.ParseInt(r.URL.Query().Get("album"), 10, 64)
 	}
+	if q.file == 0 {
+		q.file, _ = strconv.ParseInt(r.URL.Query().Get("file"), 10, 64)
+	}
 	q.gone = q.gone || truthy(r.URL.Query().Get("gone"))
 	q.tags = append(q.tags, r.URL.Query().Get("tag"))
 	if err := a.narrowToAlbum(r.Context(), &q); err != nil {
@@ -125,7 +130,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	defer tx.Rollback()
 
 	where, args := galleryNarrowing(q)
-	collected := q.album != 0 || q.none || q.gone
+	collected := q.album != 0 || q.none || q.gone || q.file != 0
 	for _, tag := range q.tags {
 		if tag = foldTag(tag); tag == "" {
 			continue
@@ -361,6 +366,13 @@ func galleryNarrowing(q galleryQuery) (string, []any) {
 	}
 	if q.gone {
 		where += " AND d.gone_at IS NOT NULL"
+	}
+	if q.today {
+		where += " AND d.created_at >= datetime('now','-1 day')"
+	}
+	if q.file != 0 {
+		where += " AND d.id = ?"
+		args = append(args, q.file)
 	}
 	if q.none {
 		where += " AND 0 = 1"

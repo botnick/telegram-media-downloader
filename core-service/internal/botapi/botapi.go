@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -98,10 +99,109 @@ func (c Client) Edit(ctx context.Context, chatID, message int64, text string) er
 	}, nil)
 }
 
-// Update is a message somebody sent to the bot.
+// Button is one under a message: it opens URL, or sends Data back.
+type Button struct {
+	Text string `json:"text"`
+	URL  string `json:"url,omitempty"`
+	Data string `json:"callback_data,omitempty"` // at most 64 bytes
+}
+
+// Post is an answer with buttons and perhaps a file.
+type Post struct {
+	ReplyTo int64
+	Text    string // the caption when there is a file
+	Buttons [][]Button
+
+	Kind string // photo, video, audio or document
+	Name string
+	File io.Reader // read once
+}
+
+// SendPost sends a text, or a file of at most MaxUpload bytes. The client's
+// timeout covers the upload.
+func (c Client) SendPost(ctx context.Context, chatID int64, p Post) error {
+	fields := map[string]any{
+		"chat_id":          chatID,
+		"reply_parameters": map[string]any{"message_id": p.ReplyTo, "allow_sending_without_reply": true},
+	}
+	if len(p.Buttons) > 0 {
+		fields["reply_markup"] = map[string]any{"inline_keyboard": p.Buttons}
+	}
+	if p.File == nil {
+		fields["text"] = p.Text
+		fields["link_preview_options"] = map[string]any{"is_disabled": true}
+		return c.call(ctx, "sendMessage", fields, nil)
+	}
+	if p.Text != "" {
+		fields["caption"] = p.Text
+	}
+	if p.Kind == "video" {
+		fields["supports_streaming"] = true
+	}
+	reader, writer := io.Pipe()
+	defer reader.Close() // ends the writer when the request failed early
+	form := multipart.NewWriter(writer)
+	go func() {
+		for name, value := range fields {
+			raw, err := json.Marshal(value)
+			if err == nil {
+				if text, ok := value.(string); ok {
+					raw = []byte(text)
+				}
+				err = form.WriteField(name, string(raw))
+			}
+			if err != nil {
+				writer.CloseWithError(err)
+				return
+			}
+		}
+		part, err := form.CreateFormFile(p.Kind, p.Name)
+		if err == nil {
+			_, err = io.Copy(part, p.File)
+		}
+		if err == nil {
+			err = form.Close()
+		}
+		writer.CloseWithError(err)
+	}()
+	return c.request(ctx, "send"+strings.ToUpper(p.Kind[:1])+p.Kind[1:], form.FormDataContentType(), reader, nil)
+}
+
+// MaxUpload is what a bot may send.
+const MaxUpload = 50_000_000
+
+// Answer ends the waiting sign on a pressed button; a text is shown briefly.
+func (c Client) Answer(ctx context.Context, press, text string) error {
+	return c.call(ctx, "answerCallbackQuery", map[string]any{"callback_query_id": press, "text": text}, nil)
+}
+
+// Busy shows "sending a photo…" and the like for a few seconds.
+func (c Client) Busy(ctx context.Context, chatID int64, action string) error {
+	return c.call(ctx, "sendChatAction", map[string]any{"chat_id": chatID, "action": action}, nil)
+}
+
+// Command is an entry of the bot's menu.
+type Command struct {
+	Command     string `json:"command"`
+	Description string `json:"description"`
+}
+
+func (c Client) SetCommands(ctx context.Context, chatID int64, commands []Command) error {
+	return c.call(ctx, "setMyCommands", map[string]any{"commands": commands, "scope": map[string]any{"type": "chat", "chat_id": chatID}}, nil)
+}
+
+// Update is a message somebody sent to the bot, or a button they pressed.
 type Update struct {
 	ID      int64    `json:"update_id"`
 	Message *Message `json:"message"`
+	Press   *Press   `json:"callback_query"`
+}
+
+type Press struct {
+	ID      string   `json:"id"`
+	From    User     `json:"from"`
+	Data    string   `json:"data"`
+	Message *Message `json:"message"` // the one with the button
 }
 
 type Message struct {
@@ -111,6 +211,7 @@ type Message struct {
 	Text     string   `json:"text"`
 	Entities []Entity `json:"entities"`
 	AlbumID  string   `json:"media_group_id"`
+	ReplyTo  *Message `json:"reply_to_message"`
 	Origin   *struct {
 		Type      string `json:"type"`
 		Chat      Chat   `json:"chat"`
@@ -145,7 +246,7 @@ func (m Message) HasMedia() bool {
 // tells Telegram that everything before it was handled.
 func (c Client) Updates(ctx context.Context, offset int64, wait time.Duration) ([]Update, error) {
 	var updates []Update
-	err := c.call(ctx, "getUpdates", map[string]any{"offset": offset, "limit": 100, "timeout": int(wait / time.Second), "allowed_updates": []string{"message"}}, &updates)
+	err := c.call(ctx, "getUpdates", map[string]any{"offset": offset, "limit": 100, "timeout": int(wait / time.Second), "allowed_updates": []string{"message", "callback_query"}}, &updates)
 	return updates, err
 }
 
@@ -174,15 +275,19 @@ func (c Client) call(ctx context.Context, method string, body, out any) error {
 	if err != nil {
 		return err
 	}
+	return c.request(ctx, method, "application/json", bytes.NewReader(raw), out)
+}
+
+func (c Client) request(ctx context.Context, method, contentType string, body io.Reader, out any) error {
 	base := c.Base
 	if base == "" {
 		base = DefaultBase
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/bot"+c.Token+"/"+method, bytes.NewReader(raw))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/bot"+c.Token+"/"+method, body)
 	if err != nil {
 		return errors.New("invalid bot request")
 	}
-	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Content-Type", contentType)
 	response, err := c.HTTP.Do(request)
 	if err != nil {
 		// The URL holds the token: never pass on the *url.Error itself.

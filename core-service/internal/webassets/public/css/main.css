@@ -11407,7 +11407,8 @@ html.theme-light .st-input:checked + .st-switch {
         font-size: 13px;
     }
     /* A long choice gets a line of its own; 16 px keeps iOS from zooming. */
-    .st-row--field:has(select),
+.st-row--field:has(select),
+    .st-row--field:has([type="url"]),
     .st-row--action {
         flex-wrap: wrap;
     }
@@ -11418,6 +11419,7 @@ html.theme-light .st-input:checked + .st-switch {
         height: 44px;
         font-size: 16px;
     }
+    .st-row--field [type="url"].st-field,
     .st-row--field select.st-field {
         flex: 1 1 100%;
     }

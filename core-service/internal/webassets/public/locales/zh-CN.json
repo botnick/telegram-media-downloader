@@ -3252,7 +3252,7 @@
   "unseen.mark_one": "标为已查看",
   "unseen.marked_one": "已标为已查看",
   "alerts.title": "Telegram 机器人",
-  "alerts.subtitle": "您自己的机器人会在需要您处理时通知您，并保存您发给它的内容。",
+  "alerts.subtitle": "你自己的机器人会在需要你时通知你，保存你发给它的内容，并帮你找文件。",
   "alerts.reload": "加载失败，请重试",
   "alerts.connect": "连接 Telegram",
   "alerts.connected": "{bot} 发送给 {name}",
@@ -3264,8 +3264,6 @@
   "alerts.disconnect": "断开连接",
   "alerts.disconnect_title": "断开机器人连接？",
   "alerts.disconnect_body": "将不再发送提醒，并从此服务器删除机器人令牌。",
-  "alerts.save": "保存我发给机器人的内容",
-  "alerts.save_help": "把帖子转发给 {bot}，或发送 t.me 链接或文件。您的账号会下载，完成后机器人会告诉您。",
   "alerts.save_group": "仅当机器人连接到您的私人聊天时可用，不支持群组。",
   "alerts.save_problem": "暂时无法读取机器人的消息。是否有其他程序在使用此机器人？",
   "alerts.enabled": "发送提醒",
@@ -3674,5 +3672,10 @@
     "gone.badge": "已在 Telegram 上删除：{date}",
     "gone.empty": "如果消息在 Telegram 上被删除而文件仍在此处，会显示在这里。",
     "alerts.event.gone": "已在 Telegram 上删除但文件仍在此处的消息",
-    "hooks.event.gone": "在 Telegram 上被删除的消息"
+    "hooks.event.gone": "在 Telegram 上被删除的消息",
+    "alerts.chat": "与机器人对话",
+    "alerts.chat_help": "向 {bot} 发一个词，它会从媒体库中把文件发给你。把帖子、t.me 链接或文件发给它即可保存。",
+    "alerts.address": "面板地址",
+    "alerts.address_help": "用于机器人的“在面板中打开”按钮",
+    "viewer.file_gone": "此文件已不在媒体库中。"
 }

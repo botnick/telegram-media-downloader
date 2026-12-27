@@ -135,6 +135,7 @@ func (s *alertService) pollSaves(poll, ctx context.Context, offset int64) (int64
 	if err != nil {
 		return offset, err
 	}
+	s.setMenu(ctx, client, sealed, chat, lang)
 	var messages []botapi.Message
 	take := func(updates []botapi.Update) (album bool) {
 		for _, u := range updates {
@@ -142,6 +143,9 @@ func (s *alertService) pollSaves(poll, ctx context.Context, offset int64) (int64
 			if u.Message != nil && u.Message.Chat.ID == chat && u.Message.Date >= since {
 				messages = append(messages, *u.Message)
 				album = album || u.Message.AlbumID != ""
+			}
+			if p := u.Press; p != nil && p.From.ID == chat && p.Message != nil && p.Message.Chat.ID == chat {
+				s.pressed(ctx, client, token, chat, lang, *p)
 			}
 		}
 		return album
@@ -159,6 +163,12 @@ func (s *alertService) pollSaves(poll, ctx context.Context, offset int64) (int64
 		album = take(updates)
 	}
 	for _, request := range saveRequests(messages) {
+		if request.ask != "" {
+			s.answer(ctx, token, func(ctx context.Context, client botapi.Client) error {
+				return s.sendHits(ctx, client, chat, lang, request.replyTo, request.ask, 0)
+			})
+			continue
+		}
 		s.saveRequest(ctx, client, chat, lang, request)
 	}
 	return offset, nil
@@ -173,7 +183,8 @@ type saveRequest struct {
 	single  bool // only these, not the album they are in
 	dates   []int64
 	help    bool
-	bad     bool // a Telegram link that names no message
+	ask     string // what to look for in the library
+	bad     bool   // a Telegram link that names no message
 }
 
 var telegramLinkText = regexp.MustCompile(`(?i)(?:https?://|tg://|\b)(?:t\.me|telegram\.me|telegram\.dog|resolve\?|privatepost\?)[^\s<>"']*`)
@@ -210,7 +221,11 @@ func saveRequests(messages []botapi.Message) []saveRequest {
 			}
 		}
 		if len(links) == 0 {
-			out = append(out, saveRequest{replyTo: m.ID, help: true})
+			ask := ""
+			if m.Origin == nil { // not a post that has only text
+				ask = askedFor(m.Text)
+			}
+			out = append(out, saveRequest{replyTo: m.ID, ask: ask, help: ask == ""})
 			continue
 		}
 		for i, text := range links {

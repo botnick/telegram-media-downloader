@@ -71,6 +71,7 @@ type alertState struct {
 	Save      bool   `json:"save"`      // download what the owner sends to the bot
 	SaveSince int64  `json:"saveSince"` // unix seconds; older messages are not for that
 	SaveError string `json:"saveError"`
+	Address   string `json:"address"` // of the dashboard, for buttons that open it
 }
 
 func (s *alertState) linked() bool { return s.Token != "" && s.ChatID != 0 }
@@ -97,6 +98,9 @@ type alertService struct {
 	saveWake  chan struct{}      // the settings of saving changed
 	stopPoll  context.CancelFunc // ends the wait for messages
 	saveCheck time.Duration      // between looks at files on their way
+	asked     chan struct{}      // room for answers with files being sent
+	answers   sync.WaitGroup     // those on their way
+	menuFor   string             // token, chat and language the bot's menu was set for
 
 	// The engine's side, replaced in tests.
 	engineStatus func(context.Context) (map[string]any, error)
@@ -113,7 +117,7 @@ type alertLink struct {
 
 func newAlertService(a *App) *alertService {
 	return &alertService{
-		app: a, wake: make(chan struct{}, 1), saveWake: make(chan struct{}, 1), saveCheck: 3 * time.Second, base: botAPIBase(), now: time.Now, signedOut: map[string]bool{}, state: defaultAlertState(),
+		app: a, wake: make(chan struct{}, 1), saveWake: make(chan struct{}, 1), saveCheck: 3 * time.Second, asked: make(chan struct{}, 2), base: botAPIBase(), now: time.Now, signedOut: map[string]bool{}, state: defaultAlertState(),
 		engineStatus: func(ctx context.Context) (map[string]any, error) { return a.monitor.Status(ctx) },
 		checkLogins:  func(ctx context.Context) map[string]bool { return a.monitor.CheckLogins(ctx) },
 		savedIDs: func() (map[string]bool, error) {
@@ -665,6 +669,10 @@ func (s *alertService) dailyText(ctx context.Context, lang string, now time.Time
 // ---- delivery -----------------------------------------------------------
 
 func (s *alertService) client(ctx context.Context, token string) (botapi.Client, error) {
+	return s.clientFor(ctx, token, 25*time.Second)
+}
+
+func (s *alertService) clientFor(ctx context.Context, token string, timeout time.Duration) (botapi.Client, error) {
 	config, err := s.app.config.Load(ctx)
 	if err != nil {
 		return botapi.Client{}, err
@@ -673,7 +681,7 @@ func (s *alertService) client(ctx context.Context, token string) (botapi.Client,
 	if err != nil {
 		return botapi.Client{}, err
 	}
-	client, err := telegram.ProxyHTTPClient(proxy, 25*time.Second)
+	client, err := telegram.ProxyHTTPClient(proxy, timeout)
 	if err != nil {
 		return botapi.Client{}, err
 	}

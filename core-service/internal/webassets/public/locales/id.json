@@ -3252,7 +3252,7 @@
     "unseen.mark_one": "Tandai sudah dilihat",
     "unseen.marked_one": "Ditandai sudah dilihat",
     "alerts.title": "Bot Telegram",
-    "alerts.subtitle": "Bot milik Anda memberi tahu saat ada yang perlu ditangani, dan menyimpan yang Anda kirim.",
+    "alerts.subtitle": "Bot Anda sendiri memberi tahu saat ada yang perlu perhatian, menyimpan yang Anda kirim, dan mencarikan berkas.",
     "alerts.reload": "Gagal memuat. Coba lagi",
     "alerts.connect": "Hubungkan Telegram",
     "alerts.connected": "{bot} mengirim ke {name}",
@@ -3264,8 +3264,6 @@
     "alerts.disconnect": "Putuskan",
     "alerts.disconnect_title": "Putuskan bot?",
     "alerts.disconnect_body": "Peringatan tidak dikirim lagi, dan token bot dihapus dari server ini.",
-    "alerts.save": "Simpan yang saya kirim ke bot",
-    "alerts.save_help": "Teruskan postingan ke {bot}, atau kirim tautan t.me atau berkas. Akun Anda mengunduhnya, dan bot memberi tahu saat selesai.",
     "alerts.save_group": "Hanya berfungsi jika bot terhubung ke obrolan pribadi Anda, bukan grup.",
     "alerts.save_problem": "Pesan bot tidak bisa dibaca saat ini. Apakah program lain memakai bot ini?",
     "alerts.enabled": "Kirim peringatan",
@@ -3674,5 +3672,10 @@
     "gone.badge": "Dihapus di Telegram: {date}",
     "gone.empty": "Jika kiriman dihapus di Telegram dan filenya ada di sini, file itu muncul di tempat ini.",
     "alerts.event.gone": "Kiriman yang dihapus di Telegram tetapi filenya ada di sini",
-    "hooks.event.gone": "Kiriman yang dihapus di Telegram"
+    "hooks.event.gone": "Kiriman yang dihapus di Telegram",
+    "alerts.chat": "Mengobrol dengan bot",
+    "alerts.chat_help": "Tulis kata ke {bot} dan bot mengirim berkas dari pustaka Anda. Teruskan postingan, tautan t.me, atau berkas ke bot untuk menyimpannya.",
+    "alerts.address": "Alamat dasbor",
+    "alerts.address_help": "Untuk tombol “Buka di dasbor” pada bot",
+    "viewer.file_gone": "Berkas ini sudah tidak ada di pustaka."
 }

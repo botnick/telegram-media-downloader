@@ -121,7 +121,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
   length; download only at the hours you choose
 - File names of your own from date, caption, chat and more, also for the files
   you already have
-- Send a post, a link or a file to your own bot and it is in your library
+- Send a post, a link or a file to your own bot and it is in your library;
+  write a word to it and it sends you the files that match
 - A button on every post in Telegram Web (extension or userscript), and the
   share menu of Android
 - `t.me/` message links, Telegram Stories and self-destructing (TTL) media
@@ -212,6 +213,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Pick from Telegram</b> — look first, download only what you tick</td>
     <td align="center"><b>Text in pictures</b> — find a photo or video by the words in it</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/ask-the-bot.webp" alt="A word sent to the bot, its answer with nine numbered pictures, and the chosen file"></td>
+    <td><img src="docs/screenshots/telegram-bot.webp" alt="Settings of the Telegram bot: chat, dashboard address and alerts"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Ask your bot</b> — write a word, press a number, get the file</td>
+    <td align="center"><b>Telegram bot</b> — finds, saves and warns, in your private chat</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/webhooks.webp" alt="Settings with Discord, ntfy, Jellyfin and Home Assistant connected"></td>

@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.47.0] — 2026-12-27
+### Added
+- **Ask your bot.** Write a word to the bot you connected and it looks in your library: names, captions, speech and text in pictures. The answer shows small numbered pictures; press a number and the bot sends that file. `#tag` finds a hashtag and `/new` shows what arrived in the last 24 hours. This works in every Telegram app, away from home too, without opening a port.
+- Every file comes with **Open post** and **Open in dashboard**. The second needs the new **Dashboard address** in **Settings → Telegram bot**. Files over 50 MB, more than a bot may send, come as these buttons only.
+- An address for each file, `#/file/<id>`, opens it in the dashboard.
+### Changed
+- **Save what I send to the bot** is now **Chat with the bot** and covers both. If it was on, the bot answers right away.
+- Service worker cache version `v347000`.
+
 ## [3.46.0] — 2026-12-27
 ### Changed
 - **The dashboard no longer needs the internet for itself.** Icons, the default font and the viewers for text, code and animated stickers now come from your server instead of public sites. Icons cannot go missing any more when such a site is slow or blocked, and nobody outside sees who opens the dashboard. Only another font chosen under **Settings → Appearance** is still loaded from Google Fonts.

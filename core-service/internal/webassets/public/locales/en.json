@@ -3252,7 +3252,7 @@
     "unseen.mark_one": "Mark as seen",
     "unseen.marked_one": "Marked as seen",
     "alerts.title": "Telegram bot",
-    "alerts.subtitle": "Your own bot tells you when something needs you, and saves what you send to it.",
+    "alerts.subtitle": "Your own bot tells you when something needs you, saves what you send to it and finds files for you.",
     "alerts.reload": "Could not load. Try again",
     "alerts.connect": "Connect Telegram",
     "alerts.connected": "{bot} sends to {name}",
@@ -3264,8 +3264,6 @@
     "alerts.disconnect": "Disconnect",
     "alerts.disconnect_title": "Disconnect the bot?",
     "alerts.disconnect_body": "No more alerts are sent, and the bot token is deleted from this server.",
-    "alerts.save": "Save what I send to the bot",
-    "alerts.save_help": "Forward a post to {bot}, or send it a t.me link or a file. Your accounts download it, and the bot says when it is done.",
     "alerts.save_group": "Only works when the bot is connected to your own chat, not to a group.",
     "alerts.save_problem": "The bot’s messages cannot be read right now. Is another program using this bot?",
     "alerts.enabled": "Send alerts",
@@ -3674,5 +3672,10 @@
     "gone.badge": "Deleted on Telegram: {date}",
     "gone.empty": "When a post is deleted on Telegram and its file is here, it shows up in this place.",
     "alerts.event.gone": "Posts deleted on Telegram whose files are here",
-    "hooks.event.gone": "Posts deleted on Telegram"
+    "hooks.event.gone": "Posts deleted on Telegram",
+    "alerts.chat": "Chat with the bot",
+    "alerts.chat_help": "Write a word to {bot} and it sends you files from your library. Forward a post, a t.me link or a file to it and it is saved.",
+    "alerts.address": "Dashboard address",
+    "alerts.address_help": "For the bot’s “Open in dashboard” button",
+    "viewer.file_gone": "This file is not in the library any more."
 }

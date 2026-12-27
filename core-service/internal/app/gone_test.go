@@ -19,7 +19,7 @@ func TestDeletedOnTelegram(t *testing.T) {
 		if id == 2 || id == 8 {
 			message = 10
 		}
-		trashExec(t, a, `UPDATE downloads SET group_id=?,message_id=?,group_name='Chat '||?,file_type='photo' WHERE id=?`, group, message, group, id)
+		trashExec(t, a, `UPDATE downloads SET group_id=?,message_id=?,group_name='Chat '||?,file_type='photo',created_at='2026-01-01 00:00:00' WHERE id=?`, group, message, group, id)
 	}
 	// 777 is a person account "main" talks to, 888 one of another account.
 	trashExec(t, a, `INSERT INTO tgdl_user_peers VALUES('main',1,777,5),('main',1,888,5)`)

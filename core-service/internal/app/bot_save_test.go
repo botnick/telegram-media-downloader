@@ -29,13 +29,15 @@ func TestSaveRequests(t *testing.T) {
 		{"message_id":4,"date":102,"text":"look: https://t.me/some_chat/15, and (t.me/c/42/9?single) https://t.me/some_chat/15"},
 		{"message_id":5,"date":103,"text":"this one","entities":[{"url":"https://t.me/other/3/8"},{"url":"https://example.com/1"}]},
 		{"message_id":6,"date":104,"text":"hello"},
-		{"message_id":7,"date":105,"text":"https://t.me/some_chat"}
+		{"message_id":7,"date":105,"text":"https://t.me/some_chat"},
+		{"message_id":8,"date":106,"text":"/help"},
+		{"message_id":9,"date":106,"text":"a long post","forward_origin":{"type":"channel"}}
 	]`), &messages); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
 	for _, r := range saveRequests(messages) {
-		got = append(got, fmt.Sprintf("%d %s %v %v %v%v%v", r.replyTo, r.chat, r.ids, r.dates, r.single, r.help, r.bad))
+		got = append(got, fmt.Sprintf("%d %s %v %v %v%v%v%s", r.replyTo, r.chat, r.ids, r.dates, r.single, r.help, r.bad, r.ask))
 	}
 	want := []string{
 		"1 -1000000000042 [11 12] [100 100] falsefalsefalse",
@@ -43,8 +45,10 @@ func TestSaveRequests(t *testing.T) {
 		"4 @some_chat [15] [] falsefalsefalse",
 		"4 -1000000000042 [9] [] truefalsefalse",
 		"5 @other [8] [] falsefalsefalse",
-		"6  [] [] falsetruefalse",
+		"6  [] [] falsefalsefalsehello",
 		"7  [0] [] falsefalsetrue",
+		"8  [] [] falsetruefalse",
+		"9  [] [] falsetruefalse",
 	}
 	slices.Sort(got)
 	slices.Sort(want)
@@ -208,7 +212,7 @@ func TestSentToTheBotIsDownloaded(t *testing.T) {
 	send(alertText("en", "save_no_copy"), `{"message_id":6,"date":6000,`+mine+`"video":{}}`)
 	send(alertText("en", "save_gone"), `{"message_id":7,"date":6000,`+mine+`"text":"https://t.me/photos/900"}`)
 	send(alertText("en", "save_unreadable"), `{"message_id":8,"date":6000,`+mine+`"text":"https://t.me/secret_place/1"}`)
-	send(alertText("en", "save_help"), `{"message_id":9,"date":6000,`+mine+`"text":"hi"}`)
+	send(alertText("en", "save_help"), `{"message_id":9,"date":6000,`+mine+`"text":"/help"}`)
 	// Strangers and what was sent before saving was on get no answer.
 	send("", `{"message_id":10,"date":6000,"chat":{"id":501},"text":"https://t.me/photos/1"}`, `{"message_id":11,"date":10,`+mine+`"text":"https://t.me/photos/1"}`)
 	if next != 11 || bot.asked[0] != 0 || bot.asked[len(bot.asked)-1] != 9 {

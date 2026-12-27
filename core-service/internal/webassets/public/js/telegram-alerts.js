@@ -57,7 +57,7 @@ function render() {
     const heading = cardHead({
         icon: 'ri-notification-3-line',
         title: i18nT('alerts.title', 'Telegram bot'),
-        subtitle: i18nT('alerts.subtitle', 'Your own bot tells you when something needs you, and saves what you send to it.'),
+        subtitle: i18nT('alerts.subtitle', 'Your own bot tells you when something needs you, saves what you send to it and finds files for you.'),
     });
     if (!status) {
         card.innerHTML =
@@ -83,7 +83,7 @@ function render() {
         ? `<div class="fb-banner fb-banner--error mb-3" role="alert"><i class="ri-error-warning-line" aria-hidden="true"></i><div class="min-w-0"><div>${escapeHtml(i18nT('alerts.undelivered', 'The last message was not delivered.'))}${status.waiting ? ` ${escapeHtml(i18nTf('alerts.waiting_n', { n: status.waiting }, `Waiting to be sent: ${status.waiting}`))}` : ''}</div><div class="text-xs">${escapeHtml(status.lastError)}</div></div></div>`
         : '';
     const saveHelp = status.canSave
-        ? i18nTf('alerts.save_help', { bot }, `Forward a post to ${bot}, or send it a t.me link or a file. Your accounts download it, and the bot says when it is done.`)
+        ? i18nTf('alerts.chat_help', { bot }, `Write a word to ${bot} and it sends you files from your library. Forward a post, a t.me link or a file to it and it is saved.`)
         : i18nT('alerts.save_group', 'Only works when the bot is connected to your own chat, not to a group.');
     const saveError = status.saveError
         ? `<div class="fb-banner fb-banner--error" role="alert"><i class="ri-error-warning-line" aria-hidden="true"></i><div class="min-w-0"><div>${escapeHtml(i18nT('alerts.save_problem', 'The bot’s messages cannot be read right now. Is another program using this bot?'))}</div><div class="text-xs">${escapeHtml(status.saveError)}</div></div></div>`
@@ -91,8 +91,9 @@ function render() {
     card.innerHTML = `${heading}${problem}
         <div class="st-list">
             ${actionRow(connected, escapeHtml(last), button('data-al-test', i18nT('alerts.test', 'Send a test')) + button('data-al-remove', i18nT('alerts.disconnect', 'Disconnect')))}
-            ${switchRow('data-al-save', status.save, i18nT('alerts.save', 'Save what I send to the bot'), { help: saveHelp, disabled: !status.canSave })}
+            ${switchRow('data-al-save', status.save, i18nT('alerts.chat', 'Chat with the bot'), { help: saveHelp, disabled: !status.canSave })}
             ${saveError}
+            ${status.save ? fieldRow('al-address', i18nT('alerts.address', 'Dashboard address'), `<input id="al-address" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="https://" class="tg-input st-field" value="${escapeHtml(status.address || '')}">`, { help: i18nT('alerts.address_help', 'For the bot’s “Open in dashboard” button') }) : ''}
             ${switchRow('data-al-enabled', status.enabled, i18nT('alerts.enabled', 'Send alerts'))}
         </div>
         <fieldset class="st-group" ${status.enabled ? '' : 'hidden'}>
@@ -137,6 +138,9 @@ function renderKeepingFocus() {
     if (selector) card.querySelector(selector)?.focus({ preventScroll: true });
 }
 
+/** Where this browser opened the dashboard; no use to a phone when it is this computer only. */
+const ownAddress = () => (/^(localhost|127\.|\[::1\])/.test(location.hostname) ? '' : location.origin);
+
 async function save(patch) {
     try {
         status = await api.put('/api/alerts', patch);
@@ -150,7 +154,7 @@ async function save(patch) {
 function onChange(e) {
     const el = e.target;
     if ('alEnabled' in el.dataset) save({ enabled: el.checked });
-    else if ('alSave' in el.dataset) save({ save: el.checked });
+    else if ('alSave' in el.dataset) save({ save: el.checked, ...(el.checked && !status.address && { address: ownAddress() }) });
     else if (el.dataset.alEvent) save({ events: { [el.dataset.alEvent]: el.checked } });
     else if (el.id === 'al-disk') {
         const value = Number(el.value);
@@ -160,6 +164,10 @@ function onChange(e) {
         if (el.value) save({ dailyTime: el.value.slice(0, 5), timezone: browserZone() });
         else renderKeepingFocus();
     } else if (el.id === 'al-lang') save({ lang: el.value });
+    else if (el.id === 'al-address') {
+        if (el.checkValidity()) save({ address: el.value.trim() });
+        else el.reportValidity();
+    }
 }
 
 async function test(button) {
@@ -237,7 +245,7 @@ function openConnect() {
         box.querySelector('.al-open').focus();
         const poll = async () => {
             try {
-                const r = await api.post('/api/alerts/link', { lang: document.documentElement.lang, timezone: browserZone() });
+                const r = await api.post('/api/alerts/link', { lang: document.documentElement.lang, timezone: browserZone(), address: ownAddress() });
                 if (r.linked) {
                     status = r;
                     render();
