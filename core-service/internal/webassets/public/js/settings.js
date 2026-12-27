@@ -144,6 +144,9 @@ export async function loadSettings() {
             import('./speech-settings.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] speech to text', e));
+            import('./picture-text-settings.js')
+                .then((m) => m.init())
+                .catch((e) => console.warn('[settings] text in pictures', e));
         }
 
         // Defensive: ensure the font picker is populated every time the

@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.39.0] — 2026-12-27
+### Added
+- **Text in pictures.** Search for a word and find the photo or video that shows it: signs, screenshots, memes, captions that are part of a video. Thai, English, Chinese, Japanese and about fifty languages in Latin letters.
+  - Switch it on under **Settings → Text in pictures**. It is built in: a download of 12 or 33 MB, no graphics card, and no picture leaves your server. New files are read as they arrive, the ones already here with one press.
+  - The search box of the library and **Search messages** both find it. Videos open at the second the words appear.
+  - Thai is found even when a vowel sign or tone mark was misread.
+  - **Text** in the viewer lists the lines. Tap one in a photo to copy it and see where it is; in a video, tap to jump there.
+- The search of the library also finds what is said in videos and voice messages that have their text.
+- `/api/picture-text` and `/api/downloads/{id}/picture-text`.
+### Changed
+- Copying from the viewer's text panel works without HTTPS too.
+- Service worker cache version `v339000`.
+
 ## [3.38.0] — 2026-12-27
 ### Added
 - **Send it to your bot.** Forward a post to the bot that sends your alerts, or send it a t.me link or a file, and it is in your library a moment later. Nothing to open but Telegram.

@@ -197,6 +197,10 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   also run [on a faster computer](CONFIGURATION.md#speech-engine-on-another-computer)
   that several dashboards share. Any other server or cloud service with the
   OpenAI transcription API works too.
+- **[Text in pictures](CONFIGURATION.md#text-in-pictures)**: find photos and
+  videos by the words in them, Thai included: signs, screenshots, memes and
+  captions. Built in, 12 to 33 MB, no graphics card, no picture leaves the
+  server.
 - **Seekbar previews** built in the server, automatically after each video
   download (on by default) and from Maintenance → Seekbar.
 - **NSFW scanning and review** through the `tgdl-nsfw` container

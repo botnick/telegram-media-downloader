@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/asr"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/neural"
 )
 
 // The packs somebody can choose.
@@ -66,9 +67,9 @@ func (e *Engine) load(file File) (*syllables, *whisper, error) {
 	var err error
 	path := filepath.Join(e.dir, file.Name)
 	if file.Name == syllableFile.Name && e.syllables == nil {
-		e.syllables, err = loadSyllables(path, newWorkers(e.Threads))
+		e.syllables, err = loadSyllables(path, neural.NewWorkers(e.Threads))
 	} else if file.Name == whisperFile.Name && e.whisper == nil {
-		e.whisper, err = loadWhisper(path, newWorkers(e.Threads))
+		e.whisper, err = loadWhisper(path, neural.NewWorkers(e.Threads))
 	}
 	return e.syllables, e.whisper, err
 }

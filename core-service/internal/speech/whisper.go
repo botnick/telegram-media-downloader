@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/botnick/telegram-media-downloader/core-service/internal/neural"
 )
 
 // The model for every other language: OpenAI's Whisper (MIT), read from the
@@ -26,25 +28,25 @@ import (
 var whisperLanguages = strings.Fields(`en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su yue`)
 
 type whisper struct {
-	workers                                                     workers
+	workers                                                     neural.Workers
 	audioRows, width, heads, textRows, textHeads, vocabulary    int
 	bands                                                       []band
 	words                                                       [][]byte
-	conv1, conv2                                                linear
+	conv1, conv2                                                neural.Linear
 	audioPlaces, textPlaces                                     []float32
 	encoder                                                     []whisperLayer
 	decoder                                                     []whisperLayer
-	audioEnd, textEnd                                           norm
-	letters                                                     *matrix // token to vector and back
+	audioEnd, textEnd                                           neural.Norm
+	letters                                                     *neural.Matrix // token to vector and back
 	start, languages, transcribe, silent, untimed, times, ended int
 	never                                                       []bool // tokens for sounds and signs, not speech
 }
 
 type whisperLayer struct {
-	before, cross, after         norm
-	query, key, value, out       linear
-	query2, key2, value2, merged linear // to what was heard
-	wide, back                   linear
+	before, cross, after         neural.Norm
+	query, key, value, out       neural.Linear
+	query2, key2, value2, merged neural.Linear // to what was heard
+	wide, back                   neural.Linear
 }
 
 const (
@@ -161,16 +163,16 @@ func (t *ggmlTensor) floats() []float32 {
 }
 
 // matrix keeps packed weights at one byte each.
-func (t *ggmlTensor) matrix() *matrix {
+func (t *ggmlTensor) matrix() *neural.Matrix {
 	in, out := t.shape[0], t.shape[1]
 	if t.kind == typeF32 || t.kind == typeF16 || in%perBlock != 0 {
-		return newMatrix(t.floats(), in, out)
+		return neural.NewMatrix(t.floats(), in, out)
 	}
-	m := newByteMatrix(in, out, perBlock)
+	m := neural.NewByteMatrix(in, out, perBlock)
 	size, groups := blockBytes[t.kind], in/perBlock
 	var part [perBlock]float32
 	for o := range out {
-		at, scale := o/lanes*in*lanes+o%lanes, o/lanes*groups*lanes+o%lanes
+		at, scale := o/neural.Lanes*in*neural.Lanes+o%neural.Lanes, o/neural.Lanes*groups*neural.Lanes+o%neural.Lanes
 		for g := range groups {
 			unpackBlock(t.kind, t.raw[(o*groups+g)*size:], &part)
 			top := float32(0)
@@ -180,16 +182,16 @@ func (t *ggmlTensor) matrix() *matrix {
 			if top == 0 {
 				continue
 			}
-			m.scales[scale+g*lanes] = top / 127
+			m.Scales[scale+g*neural.Lanes] = top / 127
 			for i, v := range part {
-				m.bytes[at+(g*perBlock+i)*lanes] = int8(math.RoundToEven(float64(v / top * 127)))
+				m.Bytes[at+(g*perBlock+i)*neural.Lanes] = int8(math.RoundToEven(float64(v / top * 127)))
 			}
 		}
 	}
 	return m
 }
 
-func loadWhisper(path string, n workers) (*whisper, error) {
+func loadWhisper(path string, n neural.Workers) (*whisper, error) {
 	file, err := os.Open(path) // #nosec G304 -- a file of the app's own model directory
 	if err != nil {
 		return nil, err
@@ -236,7 +238,7 @@ func parseWhisper(g *ggml) (*whisper, error) {
 	if g.err != nil {
 		return nil, g.err
 	}
-	if m.width == 0 || m.width != textWidth || m.heads == 0 || m.width/m.heads%lanes != 0 || m.textHeads != m.heads || m.vocabulary < 51865 {
+	if m.width == 0 || m.width != textWidth || m.heads == 0 || m.width/m.heads%neural.Lanes != 0 || m.textHeads != m.heads || m.vocabulary < 51865 {
 		return nil, errors.New("not a model for many languages")
 	}
 	tensors := map[string]*ggmlTensor{}
@@ -288,14 +290,14 @@ func (m *whisper) fill(tensors map[string]*ggmlTensor, mels, audioLayers, textLa
 		return t
 	}
 	d := m.width
-	normed := func(name string) norm {
-		return norm{get(name+".weight", d).floats(), get(name+".bias", d).floats()}
+	normed := func(name string) neural.Norm {
+		return neural.Norm{Weight: get(name+".weight", d).floats(), Bias: get(name+".bias", d).floats()}
 	}
-	full := func(name string, in, out int) linear {
-		return linear{get(name+".weight", in, out).matrix(), get(name+".bias", out).floats()}
+	full := func(name string, in, out int) neural.Linear {
+		return neural.Linear{Matrix: get(name+".weight", in, out).matrix(), Bias: get(name+".bias", out).floats()}
 	}
-	plain := func(name string) linear { return linear{matrix: get(name+".weight", d, d).matrix()} }
-	conv := func(name string, in int) linear {
+	plain := func(name string) neural.Linear { return neural.Linear{Matrix: get(name+".weight", d, d).matrix()} }
+	conv := func(name string, in int) neural.Linear {
 		weights, rows := get(name+".weight", 3, in, d).floats(), make([]float32, d*3*in)
 		for o := range d {
 			for c := range in {
@@ -304,7 +306,7 @@ func (m *whisper) fill(tensors map[string]*ggmlTensor, mels, audioLayers, textLa
 				}
 			}
 		}
-		return linear{newMatrix(rows, 3*in, d), get(name+".bias", 1, d).floats()}
+		return neural.Linear{Matrix: neural.NewMatrix(rows, 3*in, d), Bias: get(name+".bias", 1, d).floats()}
 	}
 	m.conv1, m.conv2 = conv("encoder.conv1", mels), conv("encoder.conv2", d)
 	m.audioPlaces = get("encoder.positional_embedding", d, m.audioRows).floats()
@@ -360,17 +362,17 @@ var notSpeech = func() map[string]bool {
 	return signs
 }()
 
-func (l *whisperLayer) feed(n workers, x []float32) []float32 {
-	rows := len(x) / len(l.after.weight)
-	wide := l.wide.apply(n, l.after.apply(x), rows)
-	gelu(n, wide)
-	y := l.back.apply(n, wide, rows)
-	add(y, x)
+func (l *whisperLayer) feed(n neural.Workers, x []float32) []float32 {
+	rows := len(x) / len(l.after.Weight)
+	wide := l.wide.Apply(n, l.after.Apply(x), rows)
+	neural.Gelu(n, wide)
+	y := l.back.Apply(n, wide, rows)
+	neural.Add(y, x)
 	return y
 }
 
 // heard is a window of sound the way the decoder reads it.
-type heard []*memory
+type heard []*neural.Memory
 
 // listen runs the encoder on up to 30 seconds.
 func (m *whisper) listen(ctx context.Context, samples []float32) (heard, error) {
@@ -383,22 +385,22 @@ func (m *whisper) listen(ctx context.Context, samples []float32) (heard, error) 
 	x := over(m.conv1, n, mel, mels, 1)
 	x = over(m.conv2, n, x, m.width, 2)
 	rows := frames / 2
-	add(x, m.audioPlaces)
+	neural.Add(x, m.audioPlaces)
 	for i := range m.encoder {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		l := &m.encoder[i]
-		y := l.before.apply(x)
+		y := l.before.Apply(x)
 		memory := remember(n, y, rows, l.key, l.value, m.heads)
-		y = l.out.apply(n, memory.attend(n, l.query.apply(n, y, rows), rows), rows)
-		add(y, x)
+		y = l.out.Apply(n, memory.Attend(n, l.query.Apply(n, y, rows), rows), rows)
+		neural.Add(y, x)
 		x = l.feed(n, y)
 		// A layer leaves some 50 MB behind. Left alone, the collector waits
 		// for as much garbage as there is model.
 		runtime.GC()
 	}
-	x = m.audioEnd.apply(x)
+	x = m.audioEnd.Apply(x)
 	out := make(heard, len(m.decoder))
 	for i := range out {
 		out[i] = remember(n, x, rows, m.decoder[i].key2, m.decoder[i].value2, m.textHeads)
@@ -409,17 +411,17 @@ func (m *whisper) listen(ctx context.Context, samples []float32) (heard, error) 
 	return out, ctx.Err()
 }
 
-func remember(n workers, x []float32, rows int, key, value linear, heads int) *memory {
-	d := key.out
-	keys, values, memory := key.apply(n, x, rows), value.apply(n, x, rows), newMemory(d, heads, rows)
+func remember(n neural.Workers, x []float32, rows int, key, value neural.Linear, heads int) *neural.Memory {
+	d := key.Out
+	keys, values, memory := key.Apply(n, x, rows), value.Apply(n, x, rows), neural.NewMemory(d, heads, rows)
 	for r := range rows {
-		memory.add(keys[r*d:(r+1)*d], values[r*d:(r+1)*d])
+		memory.Add(keys[r*d:(r+1)*d], values[r*d:(r+1)*d])
 	}
 	return memory
 }
 
 // over is GELU of a convolution over three rows.
-func over(l linear, n workers, x []float32, width, stride int) []float32 {
+func over(l neural.Linear, n neural.Workers, x []float32, width, stride int) []float32 {
 	rows := len(x) / width
 	in := make([]float32, rows/stride*3*width)
 	for r := range rows / stride {
@@ -429,8 +431,8 @@ func over(l linear, n workers, x []float32, width, stride int) []float32 {
 			}
 		}
 	}
-	y := l.apply(n, in, rows/stride)
-	gelu(n, y)
+	y := l.Apply(n, in, rows/stride)
+	neural.Gelu(n, y)
 	return y
 }
 
@@ -438,14 +440,14 @@ func over(l linear, n workers, x []float32, width, stride int) []float32 {
 type writer struct {
 	m     *whisper
 	heard heard
-	own   []*memory
+	own   []*neural.Memory
 	at    int
 }
 
 func (m *whisper) writer(h heard) *writer {
 	w := &writer{m: m, heard: h}
 	for range m.decoder {
-		w.own = append(w.own, newMemory(m.width, m.textHeads, m.textRows))
+		w.own = append(w.own, neural.NewMemory(m.width, m.textHeads, m.textRows))
 	}
 	return w
 }
@@ -454,27 +456,27 @@ func (m *whisper) writer(h heard) *writer {
 func (w *writer) next(token int) []float32 {
 	m, n := w.m, w.m.workers
 	x := make([]float32, m.width)
-	m.letters.row(token, x)
-	add(x, m.textPlaces[w.at*m.width:][:m.width])
+	m.letters.Row(token, x)
+	neural.Add(x, m.textPlaces[w.at*m.width:][:m.width])
 	w.at++
 	for i := range m.decoder {
 		l := &m.decoder[i]
-		y := l.before.apply(x)
-		w.own[i].add(l.key.apply(n, y, 1), l.value.apply(n, y, 1))
-		y = l.out.apply(n, w.own[i].attend(1, l.query.apply(n, y, 1), 1), 1)
-		add(y, x)
+		y := l.before.Apply(x)
+		w.own[i].Add(l.key.Apply(n, y, 1), l.value.Apply(n, y, 1))
+		y = l.out.Apply(n, w.own[i].Attend(1, l.query.Apply(n, y, 1), 1), 1)
+		neural.Add(y, x)
 		x = y
-		y = l.merged.apply(n, w.heard[i].attend(n, l.query2.apply(n, l.cross.apply(x), 1), 1), 1)
-		add(y, x)
+		y = l.merged.Apply(n, w.heard[i].Attend(n, l.query2.Apply(n, l.cross.Apply(x), 1), 1), 1)
+		neural.Add(y, x)
 		x = l.feed(n, y)
 	}
-	return linear{matrix: m.letters}.apply(n, m.textEnd.apply(x), 1)
+	return neural.Linear{Matrix: m.letters}.Apply(n, m.textEnd.Apply(x), 1)
 }
 
 // language gives how likely each language is, by code.
 func (m *whisper) language(h heard) map[string]float32 {
 	scores := m.writer(h).next(m.start)[m.languages : m.transcribe-1]
-	softmax(scores)
+	neural.Softmax(scores)
 	out := map[string]float32{}
 	for i, p := range scores {
 		if i < len(whisperLanguages) {
@@ -528,7 +530,7 @@ func (m *whisper) attempt(ctx context.Context, h heard, language string, seconds
 		return a, fmt.Errorf("the model does not know the language %q", language)
 	}
 	first := w.next(m.start)
-	softmax(first)
+	neural.Softmax(first)
 	a.silence = float64(first[m.silent])
 	w.next(m.languages + index)
 	scores := w.next(m.transcribe)

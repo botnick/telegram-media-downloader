@@ -1,6 +1,6 @@
 //go:build !amd64 && !arm64
 
-package speech
+package neural
 
 func pick() kernels { return generic() }
 
