@@ -593,6 +593,7 @@ be connected.
 | Deleted posts | Posts whose files are here were [deleted on Telegram](#deleted-on-telegram). Off at first. |
 | Messages people take back | Who [unsent](#unsent-messages) what. Off at first. |
 | Daily summary | At **Summary time**, in the time zone of the browser that set it. Skipped when the server was off for the two hours after it. |
+| Summaries of chats | At **Summary time**, one message for each chat you chose. See below. |
 
 Every problem is reported once when it starts. Disk problems are reported
 once more when they are over, and so are account and monitoring problems
@@ -600,6 +601,25 @@ when monitoring runs again. Messages that cannot be
 delivered are tried again for 24 hours. The token is stored encrypted.
 Chat names, account names and error texts are part of the messages and pass
 through Telegram's servers, like any bot message.
+
+#### Summaries of chats
+
+**Summaries of chats → Choose chats** lists the chats that save their messages;
+*Send me this every day* in [Catch up](#ai) of a chat is the same switch. Every
+day at **Summary time** the bot sends a few lines for each chosen chat, in the
+**Message language**, and the number behind each point opens the message it
+comes from.
+
+- It needs a model under [AI](#ai). The messages of these chats go to that
+  model, and the summary passes through Telegram's servers.
+- Fewer than five new messages are not worth a summary. They count for the next
+  day, for at most a week.
+- When no model answers or Telegram cannot be reached, it is tried again every
+  ten minutes, until six hours after the summary time.
+- The button under a summary ends them for that chat. It is there while **Chat
+  with the bot** is on.
+
+![Two messages of the bot that sum up a chat, in English and in Thai, with links to the messages](screenshots/chat-summaries.webp)
 
 #### Asking the bot
 

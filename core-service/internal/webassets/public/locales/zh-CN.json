@@ -3986,5 +3986,14 @@
     "tr.into": "翻译成",
     "tr.again": "重试",
     "tr.same": "没有需要翻译成{language}的内容。",
-    "tr.failed": "模型无法翻译这条内容。"
+    "tr.failed": "模型无法翻译这条内容。",
+    "digest.every_day": "每天发给我",
+    "digest.at": "有新消息时，机器人会在 {time} 发送",
+    "digest.no_bot": "请先在设置中连接 Telegram 机器人。",
+    "digest.title": "聊天总结",
+    "digest.help": "用几行话概括所选聊天的内容",
+    "digest.no_model": "需要模型：设置 → AI",
+    "digest.choose": "选择聊天",
+    "digest.sheet": "每天在总结时间为每个聊天发送一条消息，并附上原消息链接。没什么动静的聊天不会发送。",
+    "digest.none": "还没有聊天保存消息。请先在聊天设置中打开“保存所有消息”。"
 }

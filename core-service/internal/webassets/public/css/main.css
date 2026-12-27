@@ -14543,6 +14543,9 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
 .ai-foot:empty {
     display: none;
 }
+.ai-daily:not(:empty) {
+    margin-top: 16px;
+}
 .ai-problem {
     color: var(--tg-red, #e5484d);
 }

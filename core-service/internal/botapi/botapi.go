@@ -106,11 +106,20 @@ type Button struct {
 	Data string `json:"callback_data,omitempty"` // at most 64 bytes
 }
 
+// Entity marks a part of a text, counted in UTF-16 units like Telegram does.
+type Entity struct {
+	Type   string `json:"type"` // bold, text_link
+	Offset int    `json:"offset"`
+	Length int    `json:"length"`
+	URL    string `json:"url,omitempty"`
+}
+
 // Post is an answer with buttons and perhaps a file.
 type Post struct {
-	ReplyTo int64
-	Text    string // the caption when there is a file
-	Buttons [][]Button
+	ReplyTo  int64  // 0: a message of its own
+	Text     string // the caption when there is a file
+	Entities []Entity
+	Buttons  [][]Button
 
 	Kind string // photo, video, audio or document
 	Name string
@@ -120,15 +129,18 @@ type Post struct {
 // SendPost sends a text, or a file of at most MaxUpload bytes. The client's
 // timeout covers the upload.
 func (c Client) SendPost(ctx context.Context, chatID int64, p Post) error {
-	fields := map[string]any{
-		"chat_id":          chatID,
-		"reply_parameters": map[string]any{"message_id": p.ReplyTo, "allow_sending_without_reply": true},
+	fields := map[string]any{"chat_id": chatID}
+	if p.ReplyTo != 0 {
+		fields["reply_parameters"] = map[string]any{"message_id": p.ReplyTo, "allow_sending_without_reply": true}
 	}
 	if len(p.Buttons) > 0 {
 		fields["reply_markup"] = map[string]any{"inline_keyboard": p.Buttons}
 	}
 	if p.File == nil {
 		fields["text"] = p.Text
+		if len(p.Entities) > 0 {
+			fields["entities"] = p.Entities
+		}
 		fields["link_preview_options"] = map[string]any{"is_disabled": true}
 		return c.call(ctx, "sendMessage", fields, nil)
 	}
@@ -226,11 +238,6 @@ type Message struct {
 	VideoNote json.RawMessage `json:"video_note"`
 	Animation json.RawMessage `json:"animation"`
 	Sticker   json.RawMessage `json:"sticker"`
-}
-
-// Entity is a link hidden behind a word.
-type Entity struct {
-	URL string `json:"url"`
 }
 
 func (m Message) HasMedia() bool {

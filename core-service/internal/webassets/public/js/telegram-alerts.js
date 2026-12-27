@@ -10,6 +10,7 @@
 import { api } from './api.js';
 import { showToast, escapeHtml } from './utils.js';
 import { openSheet, confirmSheet } from './sheet.js';
+import { state } from './store.js';
 import { cardHead, switchRow, fieldRow, actionRow, button } from './setting-rows.js';
 import { t as i18nT, tf as i18nTf, onLanguageChange } from './i18n.js';
 
@@ -104,9 +105,41 @@ function render() {
                 ${EVENTS.map(([name, label]) => switchRow(`data-al-event="${name}"`, name === 'gone' || name === 'unsent' ? !!status.events?.[name] : status.events?.[name] !== false, i18nT(`alerts.event.${name}`, label))).join('')}
                 ${fieldRow('al-disk', i18nT('alerts.disk_gb', 'Warn below (GB free)'), `<input id="al-disk" type="number" min="0" max="1048576" step="any" inputmode="decimal" class="tg-input st-field st-field--short" value="${escapeHtml(String(status.diskGB))}">`)}
                 ${fieldRow('al-time', i18nT('alerts.daily_time', 'Summary time'), `<input id="al-time" type="time" required class="tg-input st-field st-field--short" value="${escapeHtml(status.dailyTime)}" aria-describedby="al-time-help">`, { help: status.timezone })}
+                ${digestRow()}
                 ${fieldRow('al-lang', i18nT('alerts.language', 'Message language'), `<select id="al-lang" class="tg-input st-field">${LANGS.map(([id, name]) => `<option value="${id}" ${id === status.lang ? 'selected' : ''}>${name}</option>`).join('')}</select>`)}
             </div>
         </fieldset>`;
+}
+
+// Chats the bot sums up at the summary time.
+function digestRow() {
+    const names = (status.digestChats || []).filter((c) => c.on).map((c) => c.name);
+    const help = !state.assistant
+        ? i18nT('digest.no_model', 'Needs a model: Settings → AI')
+        : names.length
+          ? names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '')
+          : i18nT('digest.help', 'What was said in the chats you choose, in a few lines');
+    return actionRow(i18nT('digest.title', 'Summaries of chats'), escapeHtml(help), button('data-al-digests', i18nT('digest.choose', 'Choose chats')));
+}
+
+function openDigests() {
+    const box = document.createElement('div');
+    const chats = status.digestChats || [];
+    box.innerHTML = chats.length
+        ? `<p class="cd-help">${escapeHtml(i18nT('digest.sheet', 'Once a day at the summary time, one message for each chat, with links to what was said. A quiet chat sends none.'))}</p>
+           <div class="st-list">${chats.map((c) => switchRow(`data-al-digest="${escapeHtml(c.id)}"`, c.on, c.name)).join('')}</div>`
+        : `<p class="cd-help">${escapeHtml(i18nT('digest.none', 'No chat keeps its messages yet. Switch on “Save all messages” in the settings of a chat first.'))}</p>`;
+    box.addEventListener('change', async (e) => {
+        const id = e.target.dataset.alDigest;
+        const on = e.target.checked;
+        try {
+            await api.put('/api/alerts', { digests: { [id]: on } });
+        } catch (err) {
+            e.target.checked = !on;
+            showToast(errMsg(err), 'error');
+        }
+    });
+    openSheet({ title: i18nT('digest.title', 'Summaries of chats'), content: box, size: 'sm', onClose: refresh });
 }
 
 async function refresh() {
@@ -145,7 +178,7 @@ const ownAddress = () => (/^(localhost|127\.|\[::1\])/.test(location.hostname) ?
 
 async function save(patch) {
     try {
-        status = await api.put('/api/alerts', patch);
+        status = { ...status, ...(await api.put('/api/alerts', patch)) };
         showToast(i18nT('common.saved', 'Saved'), 'success', 1500);
     } catch (e) {
         showToast(errMsg(e), 'error');
@@ -175,7 +208,7 @@ function onChange(e) {
 async function test(button) {
     button.disabled = true;
     try {
-        status = await api.post('/api/alerts/test', {});
+        status = { ...status, ...(await api.post('/api/alerts/test', {})) };
         showToast(i18nT('alerts.test_sent', 'Sent. Check Telegram.'), 'success');
         render();
     } catch (e) {
@@ -251,6 +284,7 @@ function openConnect() {
                 if (r.linked) {
                     status = r;
                     render();
+                    refresh();
                     if (open) handle.close();
                     showToast(i18nT('alerts.linked', 'Connected. A first message is on its way.'), 'success', 5000);
                     return;
@@ -299,6 +333,7 @@ export async function init() {
             if (!button) return;
             if ('alConnect' in button.dataset) openConnect();
             else if ('alTest' in button.dataset) test(button);
+            else if ('alDigests' in button.dataset) openDigests();
             else if ('alRemove' in button.dataset) disconnect();
             else if ('alReload' in button.dataset) refresh();
         });

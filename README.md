@@ -230,6 +230,12 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
     <td align="center"><b>Ask the bot a question</b> — the same answers, in Telegram</td>
   </tr>
   <tr>
+    <td colspan="2"><img src="docs/screenshots/chat-summaries.webp" alt="Two messages of the bot that sum up a chat, in English and in Thai, with links to the messages"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Summaries of chats</b> — once a day from your bot, in your language, with links to what was said</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/search-by-picture.webp" alt="The search a road through the forest and the photos it finds"></td>
     <td><img src="docs/screenshots/more-like-this.webp" alt="Photos that show the same kind of thing as one of them"></td>
   </tr>

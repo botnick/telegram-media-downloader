@@ -3986,5 +3986,14 @@
     "tr.into": "Translate into",
     "tr.again": "Try again",
     "tr.same": "Nothing to translate into {language}.",
-    "tr.failed": "The model could not translate this."
+    "tr.failed": "The model could not translate this.",
+    "digest.every_day": "Send me this every day",
+    "digest.at": "Your bot writes at {time} when something was said",
+    "digest.no_bot": "Connect a Telegram bot in the settings first.",
+    "digest.title": "Summaries of chats",
+    "digest.help": "What was said in the chats you choose, in a few lines",
+    "digest.no_model": "Needs a model: Settings → AI",
+    "digest.choose": "Choose chats",
+    "digest.sheet": "Once a day at the summary time, one message for each chat, with links to what was said. A quiet chat sends none.",
+    "digest.none": "No chat keeps its messages yet. Switch on “Save all messages” in the settings of a chat first."
 }

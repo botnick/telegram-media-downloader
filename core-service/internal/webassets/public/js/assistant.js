@@ -2,7 +2,9 @@
 // link for every message they come from. Used by the search page (Ask) and by
 // a conversation (Catch up). Settings → AI connects the models.
 
-import { escapeHtml } from './utils.js';
+import { api } from './api.js';
+import { escapeHtml, showToast } from './utils.js';
+import { switchRow } from './setting-rows.js';
 import { openSheet } from './sheet.js';
 import { state } from './store.js';
 import { navigate } from './router.js';
@@ -169,7 +171,32 @@ const SINCE = [
     ['last', () => i18nT('ai.since.last', 'Last 200 messages'), () => ({ last: 200 })],
 ];
 
-export function openCatchUp({ groupId, name, topic = 0 }) {
+// The switch below a summary: the bot sends one of this chat every day.
+async function dailyRow(box, groupId) {
+    let bot;
+    const show = () => {
+        const help = bot.linked && bot.enabled ? i18nTf('digest.at', { time: bot.dailyTime }, `Your bot writes at ${bot.dailyTime} when something was said`) : i18nT('digest.no_bot', 'Connect a Telegram bot in the settings first.');
+        box.innerHTML = switchRow('data-ai-daily', bot.digests.includes(groupId), i18nT('digest.every_day', 'Send me this every day'), { help, disabled: !bot.linked || !bot.enabled });
+    };
+    try {
+        bot = await api.get('/api/alerts');
+    } catch {
+        return; // the summary itself works without it
+    }
+    show();
+    box.addEventListener('change', async (e) => {
+        try {
+            bot = await api.put('/api/alerts', { digests: { [groupId]: e.target.checked } });
+        } catch (err) {
+            showToast(err?.data?.error || err.message, 'error');
+        }
+        show();
+        box.querySelector('input').focus({ preventScroll: true });
+    });
+}
+
+/** `kept`: the chat keeps its messages, so there will be some tomorrow. */
+export function openCatchUp({ groupId, name, topic = 0, kept = false }) {
     if (!assistantReady(i18nT('ai.catch_up', 'Catch up'))) return;
     const root = document.createElement('div');
     let stop = new AbortController();
@@ -178,7 +205,9 @@ export function openCatchUp({ groupId, name, topic = 0 }) {
         <p class="ai-chat">${escapeHtml(name)}</p>
         <div class="ai-since" role="group" aria-label="${escapeHtml(i18nT('ai.since', 'Since'))}">${SINCE.map(([id, label]) => `<button type="button" class="ai-chip" data-ai-since="${id}" aria-pressed="false">${escapeHtml(label())}</button>`).join('')}</div>
         <div class="ai-answer" aria-live="polite"></div>
-        <p class="ai-foot"></p>`;
+        <p class="ai-foot"></p>
+        <div class="st-list ai-daily"></div>`;
+    if (kept && !topic) dailyRow(root.querySelector('.ai-daily'), groupId);
     const box = root.querySelector('.ai-answer');
     const foot = root.querySelector('.ai-foot');
     const run = async (id) => {

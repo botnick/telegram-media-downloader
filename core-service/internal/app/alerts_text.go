@@ -6,6 +6,9 @@ import "strings"
 // alertText; an unknown language uses English.
 var alertTexts = map[string]map[string]string{
 	"en": {
+		"digest":          "📰 {name}, {count} new messages",
+		"digest_stop":     "🔕 No more of this chat",
+		"digest_stopped":  "No more summaries of “{name}”.",
 		"linked":          "✅ Connected. Alerts from Telegram Media Downloader will arrive here.",
 		"test":            "✅ Test message from Telegram Media Downloader.",
 		"disk_low":        "⚠️ Disk almost full: {free} left for downloads (alert set at {limit}).",
@@ -66,6 +69,9 @@ var alertTexts = map[string]map[string]string{
 		"save_unreadable": "⚠️ None of the connected accounts can open this chat. Join it with one of them, then send this again.",
 	},
 	"th": {
+		"digest":          "📰 {name} มีข้อความใหม่ {count} ข้อความ",
+		"digest_stop":     "🔕 เลิกสรุปแชตนี้",
+		"digest_stopped":  "จะไม่สรุป “{name}” แล้ว",
 		"linked":          "✅ เชื่อมต่อแล้ว การแจ้งเตือนจาก Telegram Media Downloader จะส่งมาที่นี่",
 		"test":            "✅ ข้อความทดสอบจาก Telegram Media Downloader",
 		"disk_low":        "⚠️ ดิสก์ใกล้เต็ม เหลือที่สำหรับดาวน์โหลด {free} (ตั้งเตือนไว้ที่ {limit})",
@@ -126,6 +132,9 @@ var alertTexts = map[string]map[string]string{
 		"save_unreadable": "⚠️ ไม่มีบัญชีที่เชื่อมไว้เปิดแชตนี้ได้ ให้เข้าร่วมด้วยบัญชีใดบัญชีหนึ่งก่อน แล้วส่งมาใหม่",
 	},
 	"id": {
+		"digest":          "📰 {name}, {count} pesan baru",
+		"digest_stop":     "🔕 Jangan ringkas obrolan ini lagi",
+		"digest_stopped":  "“{name}” tidak akan diringkas lagi.",
 		"linked":          "✅ Terhubung. Peringatan dari Telegram Media Downloader akan dikirim ke sini.",
 		"test":            "✅ Pesan uji dari Telegram Media Downloader.",
 		"disk_low":        "⚠️ Disk hampir penuh: tersisa {free} untuk unduhan (batas peringatan {limit}).",
@@ -186,6 +195,9 @@ var alertTexts = map[string]map[string]string{
 		"save_unreadable": "⚠️ Tidak ada akun terhubung yang bisa membuka obrolan ini. Bergabunglah dengan salah satunya, lalu kirim lagi.",
 	},
 	"zh-CN": {
+		"digest":          "📰 {name}，{count} 条新消息",
+		"digest_stop":     "🔕 不再总结此聊天",
+		"digest_stopped":  "将不再总结“{name}”。",
 		"linked":          "✅ 已连接。Telegram Media Downloader 的提醒将发送到这里。",
 		"test":            "✅ 来自 Telegram Media Downloader 的测试消息。",
 		"disk_low":        "⚠️ 磁盘即将写满：下载空间仅剩 {free}（提醒阈值 {limit}）。",

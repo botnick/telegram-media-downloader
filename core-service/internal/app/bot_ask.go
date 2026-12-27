@@ -127,6 +127,8 @@ func (s *alertService) pressed(ctx context.Context, client botapi.Client, token 
 	question := press.Message.ReplyTo
 	note := ""
 	switch {
+	case kind == "quiet" && value != "":
+		note = s.quiet(ctx, value, lang)
 	case err != nil || number < 0:
 	case kind == "file":
 		s.answer(ctx, token, func(ctx context.Context, client botapi.Client) error {

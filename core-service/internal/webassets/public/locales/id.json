@@ -3986,5 +3986,14 @@
     "tr.into": "Terjemahkan ke",
     "tr.again": "Coba lagi",
     "tr.same": "Tidak ada yang perlu diterjemahkan ke {language}.",
-    "tr.failed": "Model tidak bisa menerjemahkan ini."
+    "tr.failed": "Model tidak bisa menerjemahkan ini.",
+    "digest.every_day": "Kirim ini setiap hari",
+    "digest.at": "Bot Anda menulis pukul {time} jika ada percakapan",
+    "digest.no_bot": "Hubungkan bot Telegram di pengaturan dahulu.",
+    "digest.title": "Ringkasan obrolan",
+    "digest.help": "Isi obrolan pilihan Anda dalam beberapa baris",
+    "digest.no_model": "Perlu model: Pengaturan → AI",
+    "digest.choose": "Pilih obrolan",
+    "digest.sheet": "Sekali sehari pada waktu ringkasan, satu pesan per obrolan, dengan tautan ke pesan aslinya. Obrolan yang sepi tidak dikirim.",
+    "digest.none": "Belum ada obrolan yang menyimpan pesan. Aktifkan “Simpan semua pesan” di pengaturan obrolan dahulu."
 }

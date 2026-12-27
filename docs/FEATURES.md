@@ -238,7 +238,7 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   a chat you missed. Read whole chats, single messages and captions in your own
   language. With a model that runs on your server, or services with a
   free allowance (Google, OpenRouter, Groq, Z.ai, Cloudflare), or your own Ollama. The
-  Telegram bot answers questions, too.
+  Telegram bot answers questions, too, and sums up the chats you choose every day.
 - **[Search by picture](CONFIGURATION.md#search-by-picture)**: describe a photo
   or a moment in a video in your own language and find it, or open one and ask
   for more like it. Built in, no graphics card, no picture leaves the server.

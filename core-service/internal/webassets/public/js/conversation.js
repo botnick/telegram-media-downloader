@@ -1074,7 +1074,7 @@ function wire() {
         if (t.closest('[data-cv-catch]')) {
             const topic = (cur.topics || []).find((one) => Number(one.id) === Number(cur.topic))?.name;
             const chat = getGroupName(cur.groupId);
-            return void import('./assistant.js').then((m) => m.openCatchUp({ groupId: String(cur.groupId), name: topic ? `${chat} · ${topic}` : chat, topic: Number(cur.topic) || 0 }));
+            return void import('./assistant.js').then((m) => m.openCatchUp({ groupId: String(cur.groupId), name: topic ? `${chat} · ${topic}` : chat, topic: Number(cur.topic) || 0, kept: cur.enabled }));
         }
         const menu = t.closest('[data-cv-menu]');
         if (menu) {

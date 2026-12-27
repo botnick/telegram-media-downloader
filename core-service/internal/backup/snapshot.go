@@ -81,7 +81,7 @@ func sanitizeLabel(label string) string {
 }
 
 func syncFile(path string) error {
-	f, err := os.OpenFile(path, os.O_RDONLY, 0)
+	f, err := os.OpenFile(path, os.O_RDWR, 0) // Windows only syncs what may be written
 	if err != nil {
 		return fmt.Errorf("open backup for sync: %w", err)
 	}

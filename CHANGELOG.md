@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.61.0] — 2026-12-28
+### Added
+- **The bot sums up your chats every day.** Choose chats under **Settings → Telegram bot → Summaries of chats**, or switch on *Send me this every day* in *Catch up* of a chat. At the summary time the bot sends a few lines for each, in its message language, with a link to the message behind every point. A chat with fewer than five new messages sends nothing; they count for the next day. The button under a summary ends them for that chat. Off until you choose a chat; needs a model under **Settings → AI** and chats that save their messages.
+### Changed
+- Service worker cache version `v361000`.
+### Fixed
+- **Windows: backups of the database and of the whole app failed** with "Access is denied".
+
 ## [3.60.0] — 2026-12-28
 ### Added
 - **Translate a chat.** Open the menu of a conversation and choose *Translate chat*: what is on the screen is translated into the language of the page, or any other of 36, while you scroll. *original* under a message shows what was written. The menu of a single message has *Translate*, too, and so have the words under a photo or video in the viewer. Uses the model under **Settings → AI**, also the one that runs on your own server.

@@ -32,13 +32,16 @@ func (s *alertService) viewLocked() map[string]any {
 		"dailyTime": s.state.DailyTime, "timezone": s.state.Timezone, "lang": s.state.Lang,
 		"save": s.state.Save, "saveError": s.state.SaveError, "canSave": s.state.ChatID > 0, "address": s.state.Address,
 		"lastSentAt": s.state.LastSentAt, "lastError": s.state.LastError, "waiting": len(s.state.Outbox),
+		"digests": slices.AppendSeq([]string{}, maps.Keys(s.state.Digests)),
 	}
 }
 
-func (s *alertService) handleGet(w http.ResponseWriter, _ *http.Request) {
+func (s *alertService) handleGet(w http.ResponseWriter, r *http.Request) {
+	chats := s.digestView(r.Context())
 	s.mu.Lock()
 	view := s.viewLocked()
 	s.mu.Unlock()
+	view["digestChats"] = chats
 	writeJSON(w, http.StatusOK, view)
 }
 
@@ -51,12 +54,18 @@ type alertSettings struct {
 	Lang      *string         `json:"lang"`
 	Save      *bool           `json:"save"`
 	Address   *string         `json:"address"`
+	Digests   map[string]bool `json:"digests"` // chat: summed up once a day
 }
 
 func (p alertSettings) problem() string {
 	for name := range p.Events {
 		if !slices.Contains(alertEvents, name) {
 			return "unknown alert: " + name
+		}
+	}
+	for chat := range p.Digests {
+		if chat == "" || len(chat) > 40 {
+			return "digests needs the IDs of chats"
 		}
 	}
 	if p.DiskGB != nil && (*p.DiskGB < 0 || *p.DiskGB > maxMinFreeGB) {
@@ -129,6 +138,9 @@ func (s *alertService) handleSave(w http.ResponseWriter, r *http.Request) {
 	if s.state.DailyTime != before.DailyTime || s.state.Timezone != before.Timezone {
 		s.restartDailyLocked()
 	}
+	for chat, on := range patch.Digests {
+		s.setDigestLocked(chat, on)
+	}
 	if patch.Save != nil {
 		s.setSaveLocked(*patch.Save)
 	}
@@ -150,6 +162,7 @@ func (s *alertService) handleRemove(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	s.pending = nil
 	s.state.Token, s.state.BotUsername, s.state.ChatID, s.state.ChatName = "", "", 0, ""
+	s.state.Digests = nil
 	s.state.Active, s.state.BackupSeen, s.state.Outbox = map[string]int64{}, map[string]int64{}, nil
 	s.state.LastError, s.state.LastSentAt = "", 0
 	s.setSaveLocked(false)
@@ -283,6 +296,9 @@ func (s *alertService) handleLink(w http.ResponseWriter, r *http.Request) {
 	}
 	s.pending = nil
 	patch.apply(&s.state)
+	if s.state.ChatID != chat.ID {
+		s.state.Digests = nil // chosen for somebody else
+	}
 	s.state.Token, s.state.BotUsername, s.state.ChatID, s.state.ChatName = sealed, link.username, chat.ID, chat.DisplayName()
 	s.state.Enabled = true
 	s.setSaveLocked(chat.ID > 0)

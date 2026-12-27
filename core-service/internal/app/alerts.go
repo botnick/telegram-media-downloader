@@ -69,10 +69,11 @@ type alertState struct {
 	LastSentAt  int64            `json:"lastSentAt"`
 	LastError   string           `json:"lastError"`
 
-	Save      bool   `json:"save"`      // download what the owner sends to the bot
-	SaveSince int64  `json:"saveSince"` // unix seconds; older messages are not for that
-	SaveError string `json:"saveError"`
-	Address   string `json:"address"` // of the dashboard, for buttons that open it
+	Save      bool                  `json:"save"`      // download what the owner sends to the bot
+	SaveSince int64                 `json:"saveSince"` // unix seconds; older messages are not for that
+	SaveError string                `json:"saveError"`
+	Digests   map[string]chatDigest `json:"digests,omitempty"` // chats summed up once a day (digest.go)
+	Address   string                `json:"address"`           // of the dashboard, for buttons that open it
 }
 
 func (s *alertState) linked() bool { return s.Token != "" && s.ChatID != 0 }
@@ -583,6 +584,10 @@ func (s *alertService) restartDailyLocked() {
 		location = time.UTC
 	}
 	_, s.state.LastDaily = lastDue(s.now().In(location), s.state.DailyTime)
+	for chat, digest := range s.state.Digests {
+		digest.Day = s.state.LastDaily
+		s.state.Digests[chat] = digest
+	}
 }
 
 func (s *alertService) checkDaily(ctx context.Context) error {
@@ -722,6 +727,10 @@ func (s *alertService) openToken(ctx context.Context, sealed string) (string, er
 
 // send delivers one text to the linked chat now.
 func (s *alertService) send(ctx context.Context, text string) error {
+	return s.sendWith(ctx, func(client botapi.Client, chat int64) error { return client.Send(ctx, chat, text) })
+}
+
+func (s *alertService) sendWith(ctx context.Context, send func(botapi.Client, int64) error) error {
 	s.mu.Lock()
 	sealed, chat := s.state.Token, s.state.ChatID
 	s.mu.Unlock()
@@ -736,7 +745,7 @@ func (s *alertService) send(ctx context.Context, text string) error {
 	if err != nil {
 		return err
 	}
-	err = client.Send(ctx, chat, text)
+	err = send(client, chat)
 	var answer *botapi.Error
 	if errors.As(err, &answer) && answer.MigrateTo != 0 {
 		// The group became a supergroup and has a new ID.
@@ -746,7 +755,7 @@ func (s *alertService) send(ctx context.Context, text string) error {
 			_ = s.saveLocked(ctx)
 		}
 		s.mu.Unlock()
-		err = client.Send(ctx, answer.MigrateTo, text)
+		err = send(client, answer.MigrateTo)
 	}
 	return err
 }
