@@ -179,6 +179,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   ZIP download.
 - **[Unsent messages](CONFIGURATION.md#unsent-messages)**: keep only what people
   take back, with who and when, from every chat, and a notice through your bot.
+- **[On this day](CONFIGURATION.md#on-this-day-and-going-to-a-month)**: photos,
+  videos and messages from this date in earlier years, and a calendar that takes
+  you to any month.
 - **[Deleted on Telegram](CONFIGURATION.md#deleted-on-telegram)**: files whose post is gone from
   Telegram in one album, for every chat, with a notice if you want one.
 - Albums: put files together by hand, or save a search as an album that keeps

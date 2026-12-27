@@ -82,6 +82,8 @@ import { playAll, setupPlayer } from './player.js';
 import { setupMiniPlayer, shrinkToMini, dismiss as dismissMiniPlayer } from './mini-player.js';
 import { initTrash, trashOn, deleteNote, showTrashed } from './trash.js';
 import { openAlbumPicker, removeFromAlbum, createAlbum, shareAlbum, albumHref } from './albums.js';
+import { rangeLabel, rangeQs, setupTimeline, syncRange } from './timeline.js';
+import { setupMemories, showMemories, showMemoryLine } from './on-this-day.js';
 import { setupContinueRow, showContinueRow, watchedBarHtml } from './watch.js';
 import { wireChangelogTrigger } from './changelog-viewer.js';
 import * as WakeLock from './wake-lock.js';
@@ -1111,6 +1113,12 @@ async function init() {
     };
     onLanguageChange(rebuildSidebar);
     rebuildSidebar();
+    // So has the grid: it names days and months.
+    const renameSections = () => {
+        if (state.currentPage === 'viewer' && state.files.length && state.files === _galleryFilesRef) renderMediaGrid({ keepScroll: true });
+    };
+    onLanguageChange(renameSections);
+    renameSections();
     startReloadWatch();
     const langSelect = document.getElementById('setting-language');
     if (langSelect) {
@@ -1207,6 +1215,12 @@ function renderPage(page, params = {}) {
     if (page === 'unsent' && !document.getElementById('page-unsent')) {
         const el = document.createElement('div');
         el.id = 'page-unsent';
+        el.className = 'hidden';
+        document.getElementById('content-area')?.appendChild(el);
+    }
+    if (page === 'memories' && !document.getElementById('page-memories')) {
+        const el = document.createElement('div');
+        el.id = 'page-memories';
         el.className = 'hidden';
         document.getElementById('content-area')?.appendChild(el);
     }
@@ -1335,6 +1349,10 @@ function renderPage(page, params = {}) {
         import('./unsent.js')
             .then((m) => m.showUnsent(params.chat || ''))
             .catch((e) => console.error('unsent', e));
+    } else if (page === 'memories') {
+        _setPageText('title', 'memories.title', 'On this day');
+        _setPageText('subtitle', 'memories.subtitle', 'From earlier years, by the date of the post');
+        showMemories();
     } else if (page === 'trash') {
         _setPageText('title', 'trash.title', 'Trash');
         _setPageText('subtitle', 'trash.subtitle', 'Deleted files you can bring back');
@@ -1597,6 +1615,7 @@ function registerRoutes() {
     // Albums and hashtags (js/albums.js); one of them opens in the gallery.
     router.route('/unsent', () => renderPage('unsent'));
     router.route('/unsent/:chat', ({ params }) => renderPage('unsent', { chat: params.chat }));
+    router.route('/on-this-day', () => renderPage('memories'));
     router.route('/trash', () => renderPage('trash'));
     router.route('/albums', () => renderPage('albums'));
     router.route('/deleted', () => _openCollection({ kind: 'gone', id: 1, name: i18nT('gone.title', 'Deleted on Telegram') }));
@@ -2273,6 +2292,7 @@ const PAGE_HEADER_ICON = {
     search: 'ri-search-eye-line',
     albums: 'ri-folder-image-line',
     unsent: 'ri-chat-delete-line',
+    memories: 'ri-calendar-event-line',
     trash: 'ri-delete-bin-line',
     settings: 'ri-settings-3-line',
     maintenance: 'ri-tools-line',
@@ -2405,6 +2425,7 @@ function _galleryViewKey() {
         isPinnedFirst() ? 1 : 0,
         gallerySort(),
         _galleryScopeQs(),
+        rangeQs(),
         state.searchQuery || '',
     ].join('|');
 }
@@ -2447,7 +2468,7 @@ function _setGallerySubtitle(total) {
 // type tab, the pinned mode and the federation scope.
 function _galleryPageUrl(groupId, opts = {}) {
     const type = opts.type || state.currentFilter || 'all';
-    const common = `page=${opts.page ?? state.page}&limit=${opts.limit ?? FILES_PER_PAGE}&type=${encodeURIComponent(type)}${orderQs()}${_galleryScopeQs()}`;
+    const common = `page=${opts.page ?? state.page}&limit=${opts.limit ?? FILES_PER_PAGE}&type=${encodeURIComponent(type)}${orderQs()}${rangeQs()}${_galleryScopeQs()}`;
     if (state.searchQuery) {
         const g = groupId ? `&groupId=${encodeURIComponent(groupId)}` : '';
         return `/api/downloads/search?q=${encodeURIComponent(state.searchQuery)}&order=newest&${common}${g}`;
@@ -2459,6 +2480,7 @@ function _galleryPageUrl(groupId, opts = {}) {
 
 // Refetch page 1 of whatever the gallery shows (filter / search change).
 function _reloadGallery() {
+    syncRange(); // its words depend on the order
     state.page = 1;
     state.hasMore = true;
     state.files = [];
@@ -2485,14 +2507,16 @@ function _galleryLoadedFor(key) {
 // Continue watching belongs to the plain library, not to a chat, a search or
 // the pinned files.
 function _syncContinueRow() {
-    showContinueRow(
+    const type = state.currentFilter || 'all';
+    const plain =
         !state.currentGroupId &&
-            !state.collection &&
-            !state.viewerPeerScope &&
-            !state.searchQuery &&
-            !state.pinnedFilter &&
-            ['all', 'videos'].includes(state.currentFilter || 'all'),
-    );
+        !state.collection &&
+        !state.viewerPeerScope &&
+        !state.searchQuery &&
+        !state.pinnedFilter &&
+        !state.galleryRange;
+    showContinueRow(plain && ['all', 'videos'].includes(type));
+    showMemoryLine(plain && type === 'all');
 }
 
 // Put back the bits of gallery chrome other pages overwrite (the subtitle
@@ -3170,29 +3194,36 @@ function renderMediaGrid(opts = {}) {
 
     const matches = (file) => state.currentFilter === 'all' || file.type === state.currentFilter;
     if (append) {
-        // Page 2+: hand only the new tail to the window. No time-section
-        // banding — re-bucketing the tail in isolation can't produce
-        // sensible relative labels, and the headers up the page stay
-        // correct visually.
+        // Page 2+: hand only the new tail to the window, with the headers
+        // of the sections that start in it.
         const indices = [];
+        const headers = new Map();
+        const labelOf = _sectionLabels();
         for (let i = fromIndex; i < state.files.length; i++) {
-            if (matches(state.files[i])) indices.push(i);
+            if (!matches(state.files[i])) continue;
+            const label = labelOf(state.files[i]);
+            if (label !== _lastSection) headers.set(indices.length, label);
+            _lastSection = label;
+            indices.push(i);
         }
-        appendPositions(indices);
+        appendPositions(indices, headers);
     } else {
         // Full render. Each file keeps its index in the UNFILTERED list
         // (`originalIndex`) so the viewer's `state.files[idx]` lookup stays
         // correct under filter. Sections become (position → label) headers.
-        const filteredWithIndex = [];
-        state.files.forEach((file, originalIndex) => {
-            if (matches(file)) filteredWithIndex.push({ file, originalIndex });
-        });
         const order = [];
         const headers = new Map();
-        for (const [label, items] of groupFilesByTime(filteredWithIndex)) {
-            if (label && items.length) headers.set(order.length, label);
-            for (const it of items) order.push(it.originalIndex);
-        }
+        const labelOf = _sectionLabels();
+        _lastSection = '';
+        state.files.forEach((file, originalIndex) => {
+            if (!matches(file)) return;
+            const label = labelOf(file);
+            if (label !== _lastSection) headers.set(order.length, label);
+            _lastSection = label;
+            order.push(originalIndex);
+        });
+        // All of a short list in one section needs no header.
+        if (headers.size === 1 && !state.hasMore) headers.clear();
         if (opts.keepScroll) rerenderGalleryWindow(order, headers);
         else resetGalleryWindow(order, headers);
     }
@@ -3382,12 +3413,14 @@ function renderGalleryEmptyState() {
     }
     if (getPinnedMode() === 'only')
         activeFilters.push(i18nT('gallery.filter.state_only', 'Pinned only'));
+    if (state.galleryRange) activeFilters.push(rangeLabel());
     const clearFiltersAction = {
         label: i18nT('gallery.filter.clear_filters', 'Clear filters'),
         icon: 'ri-filter-off-line',
         onClick: () => {
             state.pinnedFilter = false;
             state.currentFilter = 'all';
+            state.galleryRange = null;
             _paintTypeTabs();
             syncGalleryToolbar();
             _reloadGallery();
@@ -3751,44 +3784,29 @@ function _setupSelectHint() {
     });
 }
 
-// Group files into Telegram-style time sections. Accepts an array of
-// {file, originalIndex} entries — the index is the position in the
-// caller's unfiltered backing list (state.files), preserved so the
-// click handler can pass it directly to openMediaViewer() without the
-// filtered-vs-unfiltered mismatch that previously opened the wrong
-// file when a media-type filter was active.
-function groupFilesByTime(items) {
-    // Days only make sense for a list that runs from new to old.
-    if (['posted_asc', 'liked', 'size'].includes(gallerySort())) return [['', items]];
+// The time section a file is listed under: today, yesterday, this week, then
+// its month. '' in lists that do not run by time.
+const _monthNames = new Map();
+let _lastSection = ''; // of the last file handed to the grid; the next page goes on from it
+function _sectionLabels() {
+    if (['liked', 'size'].includes(gallerySort())) return () => '';
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
-    const startOfWeek = startOfToday - 6 * 24 * 60 * 60 * 1000;
-    const buckets = { today: [], yesterday: [], week: [], older: [] };
-
-    items.forEach(({ file, originalIndex }) => {
+    const day = (back) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime();
+    const [startOfToday, startOfYesterday, startOfWeek] = [day(0), day(1), day(6)];
+    const pinnedFirst = isPinnedFirst() && !state.pinnedFilter;
+    const lang = document.documentElement.lang || undefined;
+    return (file) => {
+        if (pinnedFirst && file.pinned) return i18nT('viewer.section.pinned', 'Pinned');
         const t = parseServerTime(galleryTime(file));
-        if (!Number.isFinite(t)) {
-            buckets.older.push({ file, originalIndex });
-            return;
-        }
-        if (t >= startOfToday) buckets.today.push({ file, originalIndex });
-        else if (t >= startOfYesterday) buckets.yesterday.push({ file, originalIndex });
-        else if (t >= startOfWeek) buckets.week.push({ file, originalIndex });
-        else buckets.older.push({ file, originalIndex });
-    });
-
-    const out = [];
-    if (buckets.today.length) out.push([i18nT('viewer.section.today', 'Today'), buckets.today]);
-    if (buckets.yesterday.length)
-        out.push([i18nT('viewer.section.yesterday', 'Yesterday'), buckets.yesterday]);
-    if (buckets.week.length)
-        out.push([i18nT('viewer.section.week', 'Earlier this week'), buckets.week]);
-    if (buckets.older.length) out.push([i18nT('viewer.section.older', 'Older'), buckets.older]);
-    // If we ended up with a single section, drop the header so a small group
-    // doesn't get an awkward "Older" label above one row.
-    if (out.length === 1) out[0][0] = '';
-    return out;
+        if (!Number.isFinite(t)) return i18nT('viewer.section.older', 'Older');
+        if (t >= startOfToday) return i18nT('viewer.section.today', 'Today');
+        if (t >= startOfYesterday) return i18nT('viewer.section.yesterday', 'Yesterday');
+        if (t >= startOfWeek) return i18nT('viewer.section.week', 'Earlier this week');
+        const at = new Date(t);
+        const key = `${lang}|${at.getFullYear()}|${at.getMonth()}`;
+        if (!_monthNames.has(key)) _monthNames.set(key, new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(at));
+        return _monthNames.get(key);
+    };
 }
 
 // Promote every .tg-toggle div to a keyboard-accessible switch. The visual
@@ -4718,6 +4736,8 @@ async function confirmDeleteFile() {
 // preference and stays.
 function resetGalleryFilter() {
     state.currentFilter = 'all';
+    state.galleryRange = null;
+    syncRange();
     _paintTypeTabs();
     resetGallerySearch();
 }
@@ -4771,17 +4791,30 @@ function setupMediaTabs() {
             if (made) navigateTo(albumHref(made.id));
         },
     });
-    setupContinueRow({
-        galleryFiles: () => _galleryFilesRef || [],
-        open(files, index) {
-            const grid = state.files;
-            const count = files.length;
-            Viewer.openMediaViewerList(files, index, {
-                onClose() {
-                    state.files = grid;
-                    if (files.length < count) _reloadGallery(); // deleted in the viewer
-                },
-            });
+    const open = (files, index) => {
+        const grid = state.files;
+        const count = files.length;
+        Viewer.openMediaViewerList(files, index, {
+            onClose() {
+                state.files = grid;
+                if (files.length < count) _reloadGallery(); // deleted in the viewer
+            },
+        });
+    };
+    setupContinueRow({ galleryFiles: () => _galleryFilesRef || [], open });
+    setupTimeline({
+        reload: _reloadGallery,
+        query: () =>
+            `${state.currentGroupId ? `&groupId=${encodeURIComponent(state.currentGroupId)}` : ''}${state.searchQuery ? `&q=${encodeURIComponent(state.searchQuery)}` : ''}&type=${encodeURIComponent(state.currentFilter || 'all')}${state.pinnedFilter ? '&pinned=1' : ''}${_galleryScopeQs()}`,
+    });
+    setupMemories({
+        open,
+        showDay(range) {
+            resetGalleryFilter();
+            state.pinnedFilter = false;
+            state.galleryRange = range;
+            syncRange();
+            showAllMedia({ force: true, keepFilters: true });
         },
     });
 }

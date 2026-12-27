@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.55.0] — 2026-12-28
+### Added
+- **On this day.** Photos and videos posted on this date in earlier years, the best liked first, with a few of the messages people wrote that day if you save messages. A line above the library tells you when there are any, and the daily summary of your bot too. You can go to any other day, leave chats out, or switch the line off. Files flagged by the NSFW check never come up.
+- **Go to a month.** The calendar button of the library shows every year and month with its number of files, for the chat, album or search you are in, and takes you there.
+### Changed
+- The library has a heading for every month as you scroll, not only for this week.
+- Pinned files listed first have a heading of their own.
+- *Deleted on Telegram* is headed by when the posts were deleted.
+- Service worker cache version `v355000`.
+### Fixed
+- The headings of the library stayed in English until the first refresh in other languages.
+
 ## [3.54.0] — 2026-12-28
 ### Added
 - **Every video plays (#158).** A video with sound but a black picture, or one the browser refuses, now gets a copy that every browser shows: old MPEG-4 (DivX, Xvid), AVI, HEVC and 10-bit files. The server makes it with ffmpeg when you open the video, shows how far it is, and plays it at once. The original is not changed. Copies take 10 GB at most and go when their file goes.

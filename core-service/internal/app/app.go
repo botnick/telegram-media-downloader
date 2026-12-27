@@ -211,6 +211,7 @@ type App struct {
 	alerts               *alertService
 	hooks                *hookService
 	unsent               *unsentService
+	memories             memoriesStore
 	speech               *speechService
 	pictureText          *pictureTextService
 }
@@ -387,6 +388,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerPlayableRoutes(mux, a)
 	registerAlbumRoutes(mux, a)
 	registerUnsentRoutes(mux, a)
+	registerTimelineRoutes(mux, a)
 	registerTrashRoutes(mux, a)
 	registerHookRoutes(mux, a)
 	registerFaststartRoutes(mux, a)

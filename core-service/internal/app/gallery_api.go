@@ -2,6 +2,7 @@ package app
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -69,15 +70,21 @@ type galleryQuery struct {
 	groupID, search, typeName, sort           string
 	pinnedOnly, pinnedFirst, newest, perGroup bool
 	watching                                  bool
-	gone                                      bool     // posts deleted on Telegram
-	today                                     bool     // arrived in the last 24 hours
-	file                                      int64    // only this one
-	album                                     int64    // files of this album
-	addedBy                                   int64    // put into it by hand until then (ms)
-	upTo                                      int64    // found by its search among files up to this id
-	bytes                                     *int64   // set to the size of all that matches
-	tags                                      []string // files with all of these hashtags
-	none                                      bool     // asks for two things that exclude each other
+	gone                                      bool          // posts deleted on Telegram
+	today                                     bool          // arrived in the last 24 hours
+	file                                      int64         // only this one
+	album                                     int64         // files of this album
+	addedBy                                   int64         // put into it by hand until then (ms)
+	upTo                                      int64         // found by its search among files up to this id
+	bytes                                     *int64        // set to the size of all that matches
+	tags                                      []string      // files with all of these hashtags
+	none                                      bool          // asks for two things that exclude each other
+	from, to                                  int64         // posted from, and before (seconds)
+	memories                                  bool          // photos and videos fit to come up by themselves
+	unsafe                                    float64       // with memories: this NSFW score or higher stays away
+	without                                   []string      // with memories: not from these chats
+	months                                    *[]monthCount // count per month of the post instead of reading files
+	ahead                                     int           // seconds the reader's clock is ahead of UTC, for months
 	limit, offset                             int
 }
 
@@ -112,6 +119,13 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	}
 	if q.file == 0 {
 		q.file, _ = strconv.ParseInt(r.URL.Query().Get("file"), 10, 64)
+	}
+	if q.from == 0 && q.to == 0 {
+		q.from, _ = strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
+		q.to, _ = strconv.ParseInt(r.URL.Query().Get("to"), 10, 64)
+	}
+	if q.sort == "" && (q.from != 0 || q.to != 0) {
+		q.sort = "posted"
 	}
 	q.gone = q.gone || truthy(r.URL.Query().Get("gone"))
 	q.tags = append(q.tags, r.URL.Query().Get("tag"))
@@ -197,6 +211,8 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
             0 AS pinned, NULL AS duration_sec, d.peer_id, p.name AS peer_name, NULL AS message_id,
             NULL AS posted_at, NULL AS caption, NULL AS reactions, NULL AS views, CAST(d.created_at AS INTEGER) AS sort_ts, CAST(d.created_at AS INTEGER) AS posted_ts`
 		peerWhere := strings.ReplaceAll(where, "d.pinned = 1", "0 = 1")
+		// Peers share when a file came, not when it was posted.
+		peerWhere = strings.ReplaceAll(peerWhere, postedOrder, "CAST(d.created_at AS INTEGER) / 1000")
 		peerArgs := append([]any(nil), args...)
 		// Per-group routes honor peerId. All-media retains the released
 		// include=peers behavior; a separate API change can narrow that later.
@@ -230,6 +246,14 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		order = "d.pinned DESC, " + order
 	}
 	from += " WHERE " + localWhere
+	if q.months != nil {
+		posted := postedOrder
+		if peers {
+			posted = "d.posted_ts / 1000"
+		}
+		*q.months, err = countMonths(r.Context(), tx, posted, from, localArgs, q.ahead)
+		return nil, 0, err
+	}
 	if q.search == "" || total == 0 || peers {
 		if err := tx.QueryRowContext(r.Context(), "SELECT COUNT(*)"+from, localArgs...).Scan(&total); err != nil {
 			return nil, 0, err
@@ -396,6 +420,23 @@ func galleryNarrowing(q galleryQuery) (string, []any) {
 	}
 	if q.none {
 		where += " AND 0 = 1"
+	}
+	if q.from != 0 {
+		where += " AND " + postedOrder + " >= ?"
+		args = append(args, q.from)
+	}
+	if q.to != 0 {
+		where += " AND " + postedOrder + " < ?"
+		args = append(args, q.to)
+	}
+	if q.memories {
+		where += " AND d.file_type IN ('photo','video') AND COALESCE(d.nsfw_score,0) < ? AND COALESCE(d.nsfw_whitelist,0) = 0"
+		args = append(args, q.unsafe)
+		if len(q.without) > 0 {
+			raw, _ := json.Marshal(q.without)
+			where += " AND CAST(d.group_id AS TEXT) NOT IN (SELECT value FROM json_each(?))"
+			args = append(args, string(raw))
+		}
 	}
 	return where, args
 }

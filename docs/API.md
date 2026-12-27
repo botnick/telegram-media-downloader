@@ -48,7 +48,7 @@ change passwords or settings, add Telegram accounts or make other tokens.
 
 Without a valid session, API calls get `401 {"error":"Unauthorized"}` and pages redirect to `/login.html`.
 
-Guest sessions are **read-only and allowlisted**. Before any route runs, a guest may only make `GET` requests under `/api/auth_check`, `/api/version`, `/api/downloads`, `/api/groups`, `/api/stats`, `/api/thumbs`, `/api/seekbar/sprite`, `/api/seekbar/meta`, `/api/music`, `/api/playable`, `/api/monitor/status` and `/api/files/token`, plus `POST /api/logout`. Guests may also open `/files/…`, `/photos/…` and the WebSocket. Every other API call is admin-only for guests, including some routes whose handler only asks for "a session", such as `/api/config`, `/api/jobs`, `/api/dialogs`, `/api/ai/*` and `/api/update/status`. The tables below mark those as **Admin**.
+Guest sessions are **read-only and allowlisted**. Before any route runs, a guest may only make `GET` requests under `/api/auth_check`, `/api/version`, `/api/downloads`, `/api/groups`, `/api/stats`, `/api/thumbs`, `/api/seekbar/sprite`, `/api/seekbar/meta`, `/api/music`, `/api/playable`, `/api/timeline`, `/api/on-this-day`, `/api/monitor/status` and `/api/files/token`, plus `POST /api/logout`. Guests may also open `/files/…`, `/photos/…` and the WebSocket. Every other API call is admin-only for guests, including some routes whose handler only asks for "a session", such as `/api/config`, `/api/jobs`, `/api/dialogs`, `/api/ai/*` and `/api/update/status`. The tables below mark those as **Admin**.
 
 ### Rate limits
 
@@ -375,6 +375,10 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `GET` | `/api/music/{id}/lyrics` | Guest | `text`: the words in the file, plain or with `[mm:ss.xx]` times. |
 | `GET` | `/api/downloads/all?file={id}` | Guest | One file by its id, or an empty list. |
 | `GET` | `/api/downloads/all?gone=1` | Guest | Files whose post was deleted on Telegram, latest first; `goneAt` says when. `gone` of `/api/albums` has their `count` and `cover`. |
+| `GET` | `/api/downloads/all?from={s}&to={s}` | Guest | Files posted from, and before, these times (unix seconds; one is enough), newest post first unless `sort` says otherwise. Also on `/api/downloads/{groupId}` and `/search`. |
+| `GET` | `/api/timeline` | Guest | `{months: [{month: "2024-03", count}]}` by post date, latest first. Query: `zone` (IANA name, default UTC) and what narrows the library: `groupId`, `q`, `type`, `pinned`, `album`, `tag`, `gone`, `include`. |
+| `GET` | `/api/on-this-day` | Guest | [This day in earlier years](CONFIGURATION.md#on-this-day-and-going-to-a-month): `{day, library, years: [{year, from, to, total, files, written, messages}]}`. Query: `day` (`2026-12-28`, default today), `zone`, `limit` (files per year, default 12), `messages=0`. Guests get no messages. |
+| `GET`, `PUT` | `/api/on-this-day/settings` | Admin | `{library, without}`: whether the line above the library shows, and the chat IDs that never come up. What is left out stays. |
 | `GET` | `/api/unsent` | Admin | [Unsent messages](CONFIGURATION.md#unsent-messages), latest first: `{items, total, next, enabled}`. Query: `chat`, `q`, `before` (the last answer's `next`). An item has `id, groupId, messageId, kind` (`private`, `groups`, `channels`), `chat, sender, senderId, date, deletedAt, text, before` (its first words, when it was edited), `entities` and `media` (`kind, name, size, seconds, file`: `here`, `library` with `downloadId`, or `missing`). |
 | `GET` | `/api/unsent/{id}/file` | Admin | The file of an unsent message. |
 | `DELETE` | `/api/unsent` | Admin | `{ids}` or `{all: true}`. |

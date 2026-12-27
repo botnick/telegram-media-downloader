@@ -576,6 +576,10 @@
                         <span id="gallery-filter-label" class="gallery-filter-label">Filter</span>
                         <span id="gallery-filter-dot" class="gallery-filter-dot hidden" aria-hidden="true"></span>
                     </button>
+                    <button type="button" id="gallery-date-btn" class="gallery-filter-btn" aria-haspopup="dialog"
+                        data-i18n-title="timeline.title" title="Go to a month" data-i18n-aria-label="timeline.title" aria-label="Go to a month">
+                        <i class="ri-calendar-line" aria-hidden="true"></i>
+                    </button>
                     <!-- Layout (Grid / Compact / List) — media view only, so it
                          lives here, not in the header (#144). -->
                     <div id="header-view-mode-control" class="gallery-layout-control">
@@ -692,6 +696,9 @@
                     </div>
                     <!-- Continue watching (js/watch.js) -->
                     <section id="continue-row" class="continue-row hidden" data-i18n-aria-label="watch.title" aria-label="Continue watching"></section>
+                    <!-- On this day (js/on-this-day.js), the chosen month (js/timeline.js) -->
+                    <div id="memory-row" class="memory-row hidden"></div>
+                    <div id="gallery-range" class="gallery-range hidden" aria-live="polite"></div>
                     <div id="media-grid" class="media-grid"></div>
                     <!-- Drag-to-select rubber-band rectangle. Single shared
                          element managed by gallery-select.js — kept outside

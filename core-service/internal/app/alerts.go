@@ -664,6 +664,11 @@ func (s *alertService) dailyText(ctx context.Context, lang string, now time.Time
 	if free, err := freeSpaceFor(s.app.downloadsDir); err == nil {
 		lines = append(lines, alertText(lang, "daily_free", "free", formatBytes(int64(min(free, 1<<62)))))
 	}
+	if count, years, err := s.app.memoriesCount(ctx, now); err != nil {
+		return "", err
+	} else if count > 0 {
+		lines = append(lines, alertText(lang, "daily_memories", "count", n(count), "years", n(years)))
+	}
 	return strings.Join(lines, "\n"), nil
 }
 

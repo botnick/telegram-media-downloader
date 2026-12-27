@@ -384,6 +384,33 @@ counted. The numbers of your files are read when a post is downloaded and once
 more when it is two days old. Files from before 3.51 get theirs little by
 little, 100 posts per request, while an account is connected.
 
+### On this day, and going to a month
+
+**On this day** (`#/on-this-day`) shows the photos and videos that were posted
+on this date in earlier years, twelve of each year, the best liked first. *See
+the whole day* opens all files of that day. When you [save the messages](#message-archive)
+of chats, a few of the messages people wrote that day are there too, for admins
+only. The arrows and the date go to any other day.
+
+![Photos, videos and messages of this day in earlier years](screenshots/on-this-day.webp)
+
+- A line above the library says when there is something. Its **✕** hides it for
+  today, and *Show it above the library* in the settings of the page for good.
+- **Chats that may come up**: switch off those you do not want to be reminded of.
+- Files the NSFW check has flagged never come up.
+- The daily summary of [your bot](#telegram-alerts) counts them.
+
+The calendar button of the library lists every year and month with its number
+of files, for the chat, album, type or search you are in. Choose one and the
+library goes on from there, by post date; with *Most liked* or *Largest file*
+it shows that month only.
+
+![Every month of the library with its number of files](screenshots/timeline.webp)
+
+Dates are those of the posts on Telegram, in the time zone of your browser. A
+file whose post date is not known yet counts by when it was downloaded; the
+dates of older files are read little by little while an account is connected.
+
 ### Sharing an album
 
 Open an album and press **Share**, or choose *Share link* in its menu under

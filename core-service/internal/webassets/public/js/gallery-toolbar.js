@@ -72,7 +72,8 @@ function setSort(id) {
 
 /** The time a file is listed under: its post's while sorted by that. */
 export function galleryTime(file) {
-    return gallerySort().startsWith('posted') && file.postedAt ? file.postedAt : file.modified;
+    if ((gallerySort().startsWith('posted') || state.galleryRange) && file.postedAt) return file.postedAt;
+    return state.collection?.kind === 'gone' && !gallerySort() && !state.searchQuery && file.goneAt ? file.goneAt : file.modified;
 }
 
 /** Query-string suffix for the order and pinned mode, shared by every gallery feed. */

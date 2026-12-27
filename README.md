@@ -147,6 +147,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Optional folders per forum topic (`Group/Topic/images`), globally or per chat
 
 **Library**
+- On this day: photos, videos and messages from this date in earlier years, and
+  a jump to any month
 - Duplicates skipped by Telegram media identity, confirmed by SHA-256, plus a
   duplicate finder with bulk delete that also finds the same photo or video in
   another size or quality
@@ -266,6 +268,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>The best of a chat</b> — most liked first, before you download</td>
     <td align="center"><b>Most liked</b> — the same order for what you already have</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/on-this-day.webp" alt="Photos, videos and messages of this day in earlier years"></td>
+    <td><img src="docs/screenshots/timeline.webp" alt="Every month of the library with its number of files"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>On this day</b> — what was posted on this date in earlier years</td>
+    <td align="center"><b>Go to a month</b> — in the library, a chat, an album or a search</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/playable-copy.webp" alt="The viewer making a playable copy of an old video, at 44 percent"></td>

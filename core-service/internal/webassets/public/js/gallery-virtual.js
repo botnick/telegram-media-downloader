@@ -286,10 +286,18 @@ export function rerenderGalleryWindow(order, headers) {
     _onInserted?.(nodes);
 }
 
-/** Append freshly fetched positions (state.files indices) to the list. */
-export function appendPositions(indices) {
+/**
+ * Append freshly fetched positions (state.files indices) to the list.
+ * `headers` = Map(place in `indices` → section label).
+ */
+export function appendPositions(indices, headers = new Map()) {
     if (!_grid || !indices.length) return;
     const wasAtEnd = _end === _order.length;
+    for (const [at, label] of headers) {
+        if (!label) continue;
+        _headers.set(_order.length + at, label);
+        _headerPos.push(_order.length + at);
+    }
     for (const i of indices) _order.push(i);
     if (wasAtEnd) {
         const from = _end;
