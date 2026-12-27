@@ -28,6 +28,7 @@ func registerGalleryRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("GET /api/forward-queue", a.requireAdmin(http.HandlerFunc(a.handleAPIForwardQueueSnapshot)))
 	mux.Handle("GET /api/downloads", guard(http.HandlerFunc(a.handleAPIDownloads)))
 	mux.Handle("GET /api/downloads/all", guard(http.HandlerFunc(a.handleAPIDownloadsAll)))
+	mux.Handle("GET /api/downloads/undated", guard(http.HandlerFunc(a.handleUndatedCount)))
 	mux.Handle("GET /api/downloads/search", guard(http.HandlerFunc(a.handleAPIDownloadsSearch)))
 	mux.Handle("GET /api/downloads/{id}", guard(http.HandlerFunc(a.handleAPIDownloadsGroup)))
 	mux.Handle("GET /api/groups", guard(http.HandlerFunc(a.handleAPIGroups)))

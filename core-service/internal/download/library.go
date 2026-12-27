@@ -48,7 +48,18 @@ type Item struct {
 	// not catalogued again. Reposts and forwards of one photo or clip
 	// otherwise each became an entry pointing at the same file.
 	SkipDuplicates bool
-	generation     int64
+	// Post is when and with which words the file was posted.
+	Post       Post
+	generation int64
+}
+
+// Post is what a file's Telegram message says about it. An album has its
+// words on one message; CaptionID is the message Caption was read from.
+type Post struct {
+	Date      int // unix seconds, 0 when unknown
+	AlbumID   int64
+	Caption   string
+	CaptionID int64
 }
 
 type Record struct {
@@ -636,17 +647,23 @@ func (l *Library) register(ctx context.Context, item Item, media candidate, reus
 	var id int64
 	facts := item.Facts
 	err = tx.QueryRowContext(ctx, `INSERT INTO downloads(group_id,group_name,message_id,file_name,file_size,file_type,file_path,file_hash,source_hash,telegram_media_kind,telegram_media_id,telegram_media_size,
-		telegram_mime,media_width,media_height,media_duration_ms,forward_origin,telegram_thumb,ttl_seconds,topic_id,topic_name,status)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'completed') ON CONFLICT(group_id,message_id) DO UPDATE SET
+		telegram_mime,media_width,media_height,media_duration_ms,forward_origin,telegram_thumb,ttl_seconds,topic_id,topic_name,posted_at,album_id,caption,caption_id,status)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'completed') ON CONFLICT(group_id,message_id) DO UPDATE SET
 		group_name=excluded.group_name,file_name=excluded.file_name,file_size=excluded.file_size,file_type=excluded.file_type,
 		file_path=excluded.file_path,file_hash=excluded.file_hash,source_hash=excluded.source_hash,telegram_media_kind=excluded.telegram_media_kind,
 		telegram_media_id=excluded.telegram_media_id,telegram_media_size=excluded.telegram_media_size,
 		telegram_mime=excluded.telegram_mime,media_width=excluded.media_width,media_height=excluded.media_height,
 		media_duration_ms=excluded.media_duration_ms,forward_origin=excluded.forward_origin,telegram_thumb=excluded.telegram_thumb,
-		ttl_seconds=COALESCE(excluded.ttl_seconds,ttl_seconds),topic_id=COALESCE(excluded.topic_id,topic_id),topic_name=COALESCE(excluded.topic_name,topic_name),status='completed' RETURNING id`,
+		ttl_seconds=COALESCE(excluded.ttl_seconds,ttl_seconds),topic_id=COALESCE(excluded.topic_id,topic_id),topic_name=COALESCE(excluded.topic_name,topic_name),
+		posted_at=COALESCE(excluded.posted_at,posted_at),album_id=COALESCE(excluded.album_id,album_id),
+		caption=COALESCE(excluded.caption,caption),caption_id=COALESCE(excluded.caption_id,caption_id),status='completed' RETURNING id`,
 		item.GroupID, item.GroupName, item.MessageID, item.Name, item.Identity.Size, item.Type, filepath.ToSlash(media.path), media.sha256, nullString(media.sourceSHA), item.Identity.Kind, item.Identity.ID, item.Identity.Size,
-		nullString(facts.Mime), nullInt(int64(facts.Width)), nullInt(int64(facts.Height)), nullInt(facts.DurationMs), nullString(facts.Origin), nullBytes(facts.Thumb), nullInt(int64(item.TTLSeconds)), nullInt(item.TopicID), nullString(item.TopicName)).Scan(&id)
+		nullString(facts.Mime), nullInt(int64(facts.Width)), nullInt(int64(facts.Height)), nullInt(facts.DurationMs), nullString(facts.Origin), nullBytes(facts.Thumb), nullInt(int64(item.TTLSeconds)), nullInt(item.TopicID), nullString(item.TopicName),
+		nullInt(int64(item.Post.Date)), nullNonZero(item.Post.AlbumID), nullString(item.Post.Caption), nullInt(item.Post.CaptionID)).Scan(&id)
 	if err != nil {
+		return Record{}, err
+	}
+	if err := ShareAlbumCaption(ctx, tx, item.GroupID, item.Post.AlbumID); err != nil {
 		return Record{}, err
 	}
 	// A source-delete receipt can arrive before or during the byte transfer.
@@ -679,6 +696,26 @@ func (l *Library) register(ctx context.Context, item Item, media candidate, reus
 		return Record{}, err
 	}
 	return Record{ID: id, Path: filepath.ToSlash(media.path), SHA256: media.sha256, Reused: reused}, l.CleanDerived(ctx)
+}
+
+// ShareAlbumCaption gives the album's files without words those of its first
+// file that has some.
+func ShareAlbumCaption(ctx context.Context, tx *sql.Tx, groupID string, albumID int64) error {
+	if albumID == 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE downloads SET caption=s.caption, caption_id=s.caption_id
+		FROM (SELECT caption, caption_id FROM downloads WHERE group_id=? AND album_id=? AND caption_id IS NOT NULL ORDER BY caption_id LIMIT 1) s
+		WHERE downloads.group_id=? AND downloads.album_id=? AND downloads.caption_id IS NULL`, groupID, albumID, groupID, albumID)
+	return err
+}
+
+// Album IDs may be negative.
+func nullNonZero(v int64) any {
+	if v == 0 {
+		return nil
+	}
+	return v
 }
 
 // Unknown facts stay NULL so "not reported" never matches as zero.

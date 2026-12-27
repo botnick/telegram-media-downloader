@@ -408,7 +408,9 @@ func (a *App) archiveMessages(ctx context.Context, accountID string, list []tg.M
 
 // archiveLiveMessage is the engine's MessageArchiver.
 func (a *App) archiveLiveMessage(ctx context.Context, accountID string, message tg.MessageClass, updates tg.UpdatesClass) {
+	a.albums.note(message)
 	a.archiveMessages(ctx, accountID, []tg.MessageClass{message}, archiveNamesFromUpdates(updates))
+	a.recordPosts(ctx, []tg.MessageClass{message})
 }
 
 // archiveHistoryPage stores a backfill page.
@@ -420,6 +422,7 @@ func (a *App) archiveHistoryPage(ctx context.Context, accountID string, page tel
 		names = newArchiveNames(nil, nil)
 	}
 	a.archiveMessages(ctx, accountID, page.Messages, names)
+	a.recordPosts(ctx, page.Messages)
 }
 
 // markArchivedDeleted keeps deleted messages and marks them. Channel IDs are

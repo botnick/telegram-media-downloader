@@ -157,7 +157,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 
 ## Dashboard
 
-- Library with thumbnails, search, type filters, pinning, bulk delete and bulk
+- Library with thumbnails, search in file names and captions, sorting by
+  download, post date or size, type filters, pinning, bulk delete and bulk
   ZIP download.
 - Full-screen viewer and video player; MP4 files are rewritten for instant
   streaming (faststart). Hover previews on the video scrub bar (seekbar

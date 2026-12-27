@@ -891,12 +891,14 @@ export function openMediaViewer(index) {
             groupChip.classList.add('hidden');
         }
     }
+    const posted = file.postedAt ? formatDate(file.postedAt) : '';
     document.getElementById('modal-meta').textContent = [
         file.sizeFormatted,
-        formatDate(file.modified),
+        posted ? i18nTf('viewer.posted', { date: posted }, `Posted ${posted}`) : formatDate(file.modified),
     ]
         .filter(Boolean)
         .join(' • ');
+    _syncPostText(file);
     document.getElementById('modal-counter').textContent = `${index + 1} / ${state.files.length}`;
     document.getElementById('modal-download').href = downloadUrl;
     _setTypeChip(file);
@@ -924,6 +926,27 @@ export function openMediaViewer(index) {
     prefetchNeighbor(index + 1);
 
     _renderReviewToolbar(file, index);
+}
+
+// The words of the file's post: two lines, a tap opens the rest.
+function _syncPostText(file) {
+    const el = document.getElementById('modal-post-text');
+    if (!el) return;
+    el.textContent = (file.caption || '').trim();
+    el.classList.toggle('hidden', !el.textContent);
+    el.setAttribute('aria-expanded', 'false');
+    el.scrollTop = 0;
+    el.onclick = () => {
+        if (String(window.getSelection?.() || '')) return; // selecting to copy
+        el.scrollTop = 0;
+        el.setAttribute('aria-expanded', String(el.getAttribute('aria-expanded') !== 'true'));
+    };
+    el.onkeydown = (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        e.stopPropagation(); // Space also plays and pauses
+        el.click();
+    };
 }
 
 // Generic "no inline preview" pane — used by the office case and as the

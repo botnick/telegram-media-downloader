@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.33.0] — 2026-12-27
+### Added
+- **The library finds captions.** The search box looks at what was written with a file on Telegram, in any language, next to file and chat names. An album's caption finds every file of the album.
+- **Sort by when it was posted.** **Sort & filter** has a new choice: *Latest download* (as before), *Newest post*, *Oldest post* and *Largest file*. It works in a chat, in All Media, with the type tabs and with a search, and is remembered.
+- **The caption in the viewer.** Photos and videos show their words under the name, two lines at first; tap to read all of it. The list layout shows them too, and the date in the viewer is now the date of the post.
+- Files you already have get their dates and captions by themselves: from saved messages at once, the rest from Telegram, 100 messages every few seconds while an account is connected. Nothing is downloaded again. Files whose message is gone keep the download date.
+- An edited caption is updated in the library as well.
+- `sort` for the library lists, `postedAt` and `caption` on files, `GET /api/downloads/undated`.
+### Changed
+- A search with several words finds files where every word is in the name, the caption or the chat name; they no longer have to be in the same place.
+- Service worker cache version `v333000`.
+### Fixed
+- On very narrow phones the last button of the viewer was cut off.
+
 ## [3.32.0] — 2026-12-27
 ### Added
 - **Rules for what a chat downloads.** Open a chat's settings, then **Rules** under the content filters: only messages with certain words, skip messages with others, only (or all except) some file types, a size range and a length range. They work for new messages, backfills and forwarding. See [Download rules](https://github.com/botnick/telegram-media-downloader/blob/main/docs/CONFIGURATION.md#download-rules).

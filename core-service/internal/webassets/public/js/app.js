@@ -90,7 +90,9 @@ import {
     setSearchResultCount,
     formatResultCount,
     isPinnedFirst,
-    pinnedQs,
+    orderQs,
+    gallerySort,
+    galleryTime,
     getPinnedMode,
 } from './gallery-toolbar.js';
 
@@ -2235,6 +2237,7 @@ function _galleryViewKey() {
         state.currentFilter || 'all',
         state.pinnedFilter ? 1 : 0,
         isPinnedFirst() ? 1 : 0,
+        gallerySort(),
         _galleryScopeQs(),
         state.searchQuery || '',
     ].join('|');
@@ -2278,7 +2281,7 @@ function _setGallerySubtitle(total) {
 // type tab, the pinned mode and the federation scope.
 function _galleryPageUrl(groupId, opts = {}) {
     const type = state.currentFilter && state.currentFilter !== 'all' ? state.currentFilter : 'all';
-    const common = `page=${opts.page ?? state.page}&limit=${opts.limit ?? FILES_PER_PAGE}&type=${encodeURIComponent(type)}${pinnedQs()}${_galleryScopeQs()}`;
+    const common = `page=${opts.page ?? state.page}&limit=${opts.limit ?? FILES_PER_PAGE}&type=${encodeURIComponent(type)}${orderQs()}${_galleryScopeQs()}`;
     if (state.searchQuery) {
         const g = groupId ? `&groupId=${encodeURIComponent(groupId)}` : '';
         return `/api/downloads/search?q=${encodeURIComponent(state.searchQuery)}&order=newest&${common}${g}`;
@@ -2824,7 +2827,9 @@ function _galleryTileHtml(file, originalIndex) {
             : '';
     const groupLine = file.groupName || file.groupId || '';
     const sizeLine = file.sizeFormatted || (file.size ? formatBytes(file.size) : '');
-    const dateLine = file.modified ? formatRelativeTime(file.modified) : '';
+    const time = galleryTime(file);
+    const dateLine = time ? formatRelativeTime(time) : '';
+    const caption = (file.caption || '').replace(/\s+/g, ' ').slice(0, 200);
     // Pin chip — appears on hover, golden when pinned. data-tile-pin
     // is what the gallery delegation handler keys off below.
     const pinnedCls = file.pinned ? 'is-pinned' : '';
@@ -2852,10 +2857,10 @@ ${pinChip}
 ${tileMenuBtn}
 <div class="tile-text">
     <div class="tile-name" title="${escapeHtml(file.name || '')}">${escapeHtml(file.name || '')}</div>
-    <div class="tile-sub">${escapeHtml(groupLine)}${peerSubInline}</div>
+    <div class="tile-sub">${escapeHtml(groupLine)}${peerSubInline}${caption ? `${groupLine ? ' · ' : ''}${escapeHtml(caption)}` : ''}</div>
 </div>
 <div class="tile-size">${escapeHtml(sizeLine)}</div>
-<div class="tile-date" title="${file.modified ? new Date(parseServerTime(file.modified)).toLocaleString() : ''}">${escapeHtml(dateLine)}</div>
+<div class="tile-date" title="${time ? new Date(parseServerTime(time)).toLocaleString() : ''}">${escapeHtml(dateLine)}</div>
 <div class="tile-actions">
     <button type="button" class="w-7 h-7 rounded-md hover:bg-tg-hover flex items-center justify-center text-tg-textSecondary"
             data-tile-open title="${escapeHtml(i18nT('viewer.open', 'Open'))}" aria-label="${escapeHtml(i18nT('viewer.open', 'Open'))}">
@@ -3543,6 +3548,8 @@ function _setupSelectHint() {
 // filtered-vs-unfiltered mismatch that previously opened the wrong
 // file when a media-type filter was active.
 function groupFilesByTime(items) {
+    // Days only make sense for a list that runs from new to old.
+    if (['posted_asc', 'size'].includes(gallerySort())) return [['', items]];
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
@@ -3550,7 +3557,7 @@ function groupFilesByTime(items) {
     const buckets = { today: [], yesterday: [], week: [], older: [] };
 
     items.forEach(({ file, originalIndex }) => {
-        const t = parseServerTime(file.modified);
+        const t = parseServerTime(galleryTime(file));
         if (!Number.isFinite(t)) {
             buckets.older.push({ file, originalIndex });
             return;

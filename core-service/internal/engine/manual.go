@@ -241,6 +241,24 @@ func (s *MessageSession) Read(dialog telegram.Dialog, id int) (*telegram.Refresh
 	return source.ReadMessage(ctx, dialog, id)
 }
 
+type manyMessageSource interface {
+	ReadMessages(context.Context, telegram.Dialog, []int) ([]*tg.Message, error)
+}
+
+// ReadMany returns the messages with these IDs that still exist, at most 100.
+func (s *MessageSession) ReadMany(dialog telegram.Dialog, ids []int) ([]*tg.Message, error) {
+	if err := s.ctx.Err(); err != nil {
+		return nil, err
+	}
+	source, ok := s.source.(manyMessageSource)
+	if !ok {
+		return nil, errors.New("account cannot read messages")
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+	return source.ReadMessages(ctx, dialog, ids)
+}
+
 func (s *MessageSession) Filter(ctx context.Context, message *tg.Message, entities *tg.Updates) (Target, bool, error) {
 	if err := s.ctx.Err(); err != nil {
 		return Target{}, false, err

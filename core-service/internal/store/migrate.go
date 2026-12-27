@@ -442,6 +442,49 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			}
 		}
 	}
+	// The Telegram post a file came from: when it was posted (unix seconds; 0
+	// when Telegram no longer has it), its album, and its words. An album has
+	// its words on one message, so every file of it carries them, with
+	// caption_id saying whose they are.
+	for _, column := range []struct{ name, kind string }{
+		{"posted_at", "INTEGER"}, {"album_id", "INTEGER"}, {"caption", "TEXT"}, {"caption_id", "INTEGER"},
+	} {
+		var exists int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('downloads') WHERE name=?`, column.name).Scan(&exists); err != nil {
+			return 0, err
+		}
+		if exists == 0 {
+			if _, err := db.ExecContext(ctx, `ALTER TABLE downloads ADD COLUMN `+column.name+` `+column.kind); err != nil {
+				return 0, fmt.Errorf("add post column %s: %w", column.name, err)
+			}
+		}
+	}
+	for _, stmt := range []string{
+		`CREATE INDEX IF NOT EXISTS idx_downloads_undated ON downloads(group_id, message_id) WHERE posted_at IS NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_downloads_album ON downloads(group_id, album_id) WHERE album_id IS NOT NULL`,
+		// Sorting by the post's time; see postedOrder in the app package.
+		`CREATE INDEX IF NOT EXISTS idx_posted ON downloads(` + postedOrder + `, message_id, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_posted_pinned ON downloads(pinned, ` + postedOrder + `, message_id, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_posted_type ON downloads(file_type, ` + postedOrder + `, message_id, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_posted_group ON downloads(group_id, ` + postedOrder + `, message_id, id)`,
+		`CREATE VIRTUAL TABLE IF NOT EXISTS tgdl_captions_fts USING fts5(caption, content='downloads', content_rowid='id', tokenize='trigram')`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_captions_ai AFTER INSERT ON downloads WHEN new.caption<>'' BEGIN
+			INSERT INTO tgdl_captions_fts(rowid, caption) VALUES (new.id, new.caption);
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_captions_ad AFTER DELETE ON downloads WHEN old.caption<>'' BEGIN
+			INSERT INTO tgdl_captions_fts(tgdl_captions_fts, rowid, caption) VALUES ('delete', old.id, old.caption);
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_captions_before BEFORE UPDATE OF caption ON downloads WHEN old.caption<>'' BEGIN
+			INSERT INTO tgdl_captions_fts(tgdl_captions_fts, rowid, caption) VALUES ('delete', old.id, old.caption);
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_captions_after AFTER UPDATE OF caption ON downloads WHEN new.caption<>'' BEGIN
+			INSERT INTO tgdl_captions_fts(rowid, caption) VALUES (new.id, new.caption);
+		END`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("post facts schema: %w", err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_downloads_topic ON downloads(group_id, topic_id, id) WHERE topic_id IS NOT NULL`); err != nil {
 		return 0, err
 	}
@@ -567,6 +610,10 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 	}
 	return version, nil
 }
+
+// postedOrder is a file's post time, or its download time while that is
+// unknown. Queries must use the same expression to use the indexes.
+const postedOrder = `COALESCE(NULLIF(posted_at,0), CAST(strftime('%s', created_at) AS INTEGER))`
 
 func makeIdempotent(schema string) string {
 	schema = strings.ReplaceAll(schema, "CREATE VIRTUAL TABLE ", "CREATE VIRTUAL TABLE IF NOT EXISTS ")

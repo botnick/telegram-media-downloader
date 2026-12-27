@@ -1,14 +1,15 @@
 // Gallery toolbar — the search box and the "Sort & filter" sheet that sit
 // above the type tabs (All / Photos / Videos / Files / Audio).
 //
-// Search: typing (debounced) searches file names + chat names through
+// Search: typing (debounced) searches file names, captions and chat names through
 // GET /api/downloads/search, scoped to the open chat or to All Media, and
 // keeps the active type tab and pinned filter. Results use the normal
 // gallery grid, paging and viewer; the loaders in app.js read
 // `state.searchQuery` to pick the endpoint.
 //
 // Sort & filter: one sheet that combines the type (mirrors the tabs), the
-// pinned mode and the layout. Pinned mode is stored exactly where the old
+// order, the pinned mode and the layout. The order is kept in localStorage
+// (tgdl-gallery-sort; absent = newest download first). Pinned mode is stored exactly where the old
 // controls kept it, so saved preferences carry over:
 //   all   → state.pinnedFilter = false, localStorage tgdl-pinned-first = '0'
 //   first → state.pinnedFilter = false, localStorage tgdl-pinned-first = '1'
@@ -18,7 +19,9 @@ import { state } from './store.js';
 import { openSheet } from './sheet.js';
 import { t as i18nT, tf as i18nTf, onLanguageChange } from './i18n.js';
 import { escapeHtml } from './utils.js';
+import { api } from './api.js';
 
+const SORT_KEY = 'tgdl-gallery-sort';
 const PINNED_FIRST_KEY = 'tgdl-pinned-first';
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -50,11 +53,34 @@ function setPinnedMode(mode) {
     }
 }
 
-/** Query-string suffix for the pinned mode, shared by every gallery feed. */
-export function pinnedQs() {
+/** '' (newest download first) | 'posted' | 'posted_asc' | 'size' */
+export function gallerySort() {
+    try {
+        const id = localStorage.getItem(SORT_KEY) || '';
+        return SORTS.some((s) => s.id === id) ? id : '';
+    } catch {
+        return '';
+    }
+}
+
+function setSort(id) {
+    try {
+        if (id) localStorage.setItem(SORT_KEY, id);
+        else localStorage.removeItem(SORT_KEY);
+    } catch {}
+}
+
+/** The time a file is listed under: its post's while sorted by that. */
+export function galleryTime(file) {
+    return gallerySort().startsWith('posted') && file.postedAt ? file.postedAt : file.modified;
+}
+
+/** Query-string suffix for the order and pinned mode, shared by every gallery feed. */
+export function orderQs() {
     const mode = getPinnedMode();
-    if (mode === 'only') return `&pinned=1${isPinnedFirst() ? '&pinnedFirst=1' : ''}`;
-    return mode === 'first' ? '&pinnedFirst=1' : '';
+    const sort = gallerySort() ? `&sort=${gallerySort()}` : '';
+    if (mode === 'only') return `&pinned=1${isPinnedFirst() ? '&pinnedFirst=1' : ''}${sort}`;
+    return (mode === 'first' ? '&pinnedFirst=1' : '') + sort;
 }
 
 const $ = (id) => document.getElementById(id);
@@ -194,7 +220,7 @@ export function syncGalleryToolbar() {
         const inGroup = !!state.currentGroupId;
         input.placeholder = inGroup
             ? i18nT('gallery.search.placeholder_group', 'Search this chat')
-            : i18nT('gallery.search.placeholder', 'Search files and chats');
+            : i18nT('gallery.search.placeholder', 'Search files and captions');
         if ((input.value || '').trim() !== (state.searchQuery || '')) {
             // Only overwrite while the user isn't mid-typing a new query.
             if (document.activeElement !== input) input.value = state.searchQuery || '';
@@ -211,17 +237,21 @@ function _syncFilterButton() {
     const mode = getPinnedMode();
     const label = $('gallery-filter-label');
     const dot = $('gallery-filter-dot');
+    const sort = SORTS.find((s) => s.id === gallerySort());
     const text =
         mode === 'only'
             ? i18nT('gallery.filter.state_only', 'Pinned only')
             : mode === 'first'
               ? i18nT('gallery.filter.state_first', 'Pinned first')
-              : i18nT('gallery.filter.button', 'Filter');
+              : sort.id
+                ? i18nT(sort.k, sort.def)
+                : i18nT('gallery.filter.button', 'Filter');
+    const plain = mode === 'all' && !sort.id;
     if (label) label.textContent = text;
-    btn.classList.toggle('is-active', mode !== 'all');
-    dot?.classList.toggle('hidden', mode === 'all');
+    btn.classList.toggle('is-active', !plain);
+    dot?.classList.toggle('hidden', plain);
     const title = i18nT('gallery.filter.title', 'Sort & filter');
-    btn.setAttribute('aria-label', mode === 'all' ? title : `${title}: ${text}`);
+    btn.setAttribute('aria-label', plain ? title : `${title}: ${text}`);
 }
 
 // ─── Sort & filter sheet ────────────────────────────────────────────
@@ -233,20 +263,16 @@ const TYPES = [
     { id: 'documents', icon: 'ri-file-text-line', k: 'viewer.tab.documents', def: 'Files' },
     { id: 'audio', icon: 'ri-music-2-line', k: 'viewer.tab.audio', def: 'Audio' },
 ];
+const SORTS = [
+    { id: '', icon: 'ri-download-2-line', k: 'gallery.sort.downloaded', def: 'Latest download' },
+    { id: 'posted', icon: 'ri-calendar-line', k: 'gallery.sort.posted', def: 'Newest post' },
+    { id: 'posted_asc', icon: 'ri-history-line', k: 'gallery.sort.posted_asc', def: 'Oldest post' },
+    { id: 'size', icon: 'ri-hard-drive-2-line', k: 'gallery.sort.size', def: 'Largest file' },
+];
 const PINNED = [
-    {
-        id: 'all',
-        icon: 'ri-time-line',
-        k: 'gallery.filter.pinned_all',
-        def: 'Everything, newest first',
-    },
-    {
-        id: 'first',
-        icon: 'ri-pushpin-2-line',
-        k: 'gallery.filter.pinned_first',
-        def: 'Pinned first, then newest',
-    },
-    { id: 'only', icon: 'ri-pushpin-2-fill', k: 'gallery.filter.pinned_only', def: 'Only pinned' },
+    { id: 'all', icon: 'ri-stack-line', k: 'gallery.filter.pinned_all', def: 'With the rest' },
+    { id: 'first', icon: 'ri-pushpin-2-line', k: 'gallery.filter.pinned_first', def: 'First' },
+    { id: 'only', icon: 'ri-pushpin-2-fill', k: 'gallery.filter.pinned_only', def: 'Only these' },
 ];
 const LAYOUTS = [
     { id: 'grid', icon: 'ri-layout-grid-line', k: 'header.view_mode.grid', def: 'Grid' },
@@ -283,16 +309,21 @@ function _sheetHtml() {
             <section class="gf-section">
                 <h4 class="gf-heading">${escapeHtml(i18nT('gallery.filter.order', 'Order'))}</h4>
                 <div class="gf-list" role="radiogroup" aria-label="${escapeHtml(i18nT('gallery.filter.order', 'Order'))}">
-                    ${PINNED.map(
-                        (p) => `
-                        <button type="button" role="radio" class="gf-option" data-gf-pinned="${p.id}"
-                            aria-checked="${p.id === pinned ? 'true' : 'false'}">
-                            <i class="${p.icon} gf-option-icon" aria-hidden="true"></i>
-                            <span class="gf-option-label">${escapeHtml(i18nT(p.k, p.def))}</span>
+                    ${SORTS.map(
+                        (s) => `
+                        <button type="button" role="radio" class="gf-option" data-gf-sort="${s.id}"
+                            aria-checked="${s.id === gallerySort() ? 'true' : 'false'}">
+                            <i class="${s.icon} gf-option-icon" aria-hidden="true"></i>
+                            <span class="gf-option-label">${escapeHtml(i18nT(s.k, s.def))}</span>
                             <i class="ri-check-line gf-option-check" aria-hidden="true"></i>
                         </button>`,
                     ).join('')}
                 </div>
+                <p class="gf-note hidden" data-gf-undated aria-live="polite"></p>
+            </section>
+            <section class="gf-section">
+                <h4 class="gf-heading">${escapeHtml(i18nT('gallery.filter.pinned', 'Pinned files'))}</h4>
+                ${_segment('pinned', PINNED, pinned, 'gallery.filter.pinned', 'Pinned files')}
             </section>
             <section class="gf-section">
                 <h4 class="gf-heading">${escapeHtml(i18nT('gallery.filter.layout', 'Layout'))}</h4>
@@ -318,11 +349,31 @@ function _paint(root) {
     root.querySelectorAll('[data-gf-pinned]').forEach((b) =>
         b.setAttribute('aria-checked', b.dataset.gfPinned === pinned ? 'true' : 'false'),
     );
+    root.querySelectorAll('[data-gf-sort]').forEach((b) =>
+        b.setAttribute('aria-checked', b.dataset.gfSort === gallerySort() ? 'true' : 'false'),
+    );
+    _paintUndated(root);
     root.querySelectorAll('[data-gf-layout]').forEach((b) =>
         b.setAttribute('aria-checked', b.dataset.gfLayout === layout ? 'true' : 'false'),
     );
     const reset = root.querySelector('[data-gf-reset]');
-    if (reset) reset.disabled = type === 'all' && pinned === 'all';
+    if (reset) reset.disabled = type === 'all' && pinned === 'all' && !gallerySort();
+}
+
+// Files from before 3.33 get their post date from Telegram bit by bit; until
+// then they are sorted by when they were downloaded.
+let _undated = null;
+function _paintUndated(root) {
+    const note = root.querySelector('[data-gf-undated]');
+    if (!note) return;
+    const left = _undated?.left || 0;
+    const show = gallerySort().startsWith('posted') && left > 0;
+    note.classList.toggle('hidden', !show);
+    if (!show) return;
+    const count = left.toLocaleString();
+    note.textContent = _undated.reading
+        ? i18nTf('gallery.sort.undated', { count }, `Post dates of ${count} older files are still being read from Telegram. Until then they are sorted by download date.`)
+        : i18nTf('gallery.sort.undated_offline', { count }, `${count} older files have no post date yet and are sorted by download date. The dates are read while an account is connected.`);
 }
 
 export function openFilterSheet() {
@@ -335,7 +386,23 @@ export function openFilterSheet() {
         onClose: () => $('gallery-filter-btn')?.focus?.(),
     });
     _paint(wrap);
+    api.get('/api/downloads/undated')
+        .then((r) => {
+            _undated = r;
+            _paintUndated(wrap);
+        })
+        .catch(() => {});
     wrap.addEventListener('click', (e) => {
+        const sortBtn = e.target.closest('[data-gf-sort]');
+        if (sortBtn) {
+            if (sortBtn.dataset.gfSort !== gallerySort()) {
+                setSort(sortBtn.dataset.gfSort);
+                _syncFilterButton();
+                _hooks.reload?.();
+            }
+            _paint(wrap);
+            return;
+        }
         const typeBtn = e.target.closest('[data-gf-type]');
         if (typeBtn) {
             if (typeBtn.dataset.gfType !== (state.currentFilter || 'all')) {
@@ -364,8 +431,9 @@ export function openFilterSheet() {
         }
         if (e.target.closest('[data-gf-reset]')) {
             const typeChanged = (state.currentFilter || 'all') !== 'all';
-            const pinChanged = getPinnedMode() !== 'all';
-            if (pinChanged) setPinnedMode('all');
+            const pinChanged = getPinnedMode() !== 'all' || !!gallerySort();
+            setPinnedMode('all');
+            setSort('');
             _syncFilterButton();
             // setType reloads; only reload separately when it won't run.
             if (typeChanged) _hooks.setType?.('all');

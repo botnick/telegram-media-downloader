@@ -18,28 +18,7 @@ func readMessage(ctx context.Context, api messageAPI, dialog Dialog, id int) (*R
 	if id <= 0 || int64(id) > 2147483647 {
 		return nil, errors.New("invalid Telegram message id")
 	}
-	var peer tg.PeerClass
-	switch p := dialog.peer.(type) {
-	case *tg.InputPeerChannel:
-		peer = &tg.PeerChannel{ChannelID: p.ChannelID}
-	case *tg.InputPeerChat:
-		peer = &tg.PeerChat{ChatID: p.ChatID}
-	case *tg.InputPeerUser:
-		peer = &tg.PeerUser{UserID: p.UserID}
-	default:
-		return nil, errors.New("message dialog has no account-specific peer")
-	}
-	if markedHistoryPeer(peer) != dialog.ID {
-		return nil, errors.New("message dialog does not match its peer")
-	}
-	ids := []tg.InputMessageClass{&tg.InputMessageID{ID: id}}
-	var result tg.MessagesMessagesClass
-	var err error
-	if channel, ok := dialog.peer.(*tg.InputPeerChannel); ok {
-		result, err = api.ChannelsGetMessages(ctx, &tg.ChannelsGetMessagesRequest{Channel: &tg.InputChannel{ChannelID: channel.ChannelID, AccessHash: channel.AccessHash}, ID: ids})
-	} else {
-		result, err = api.MessagesGetMessages(ctx, ids)
-	}
+	peer, result, err := requestMessages(ctx, api, dialog, []int{id})
 	if err != nil {
 		return nil, err
 	}
@@ -77,4 +56,66 @@ func readMessage(ctx context.Context, api messageAPI, dialog Dialog, id int) (*R
 		fresh.PTS = channel.Pts
 	}
 	return fresh, nil
+}
+
+// requestMessages asks for messages of a chat by ID.
+func requestMessages(ctx context.Context, api messageAPI, dialog Dialog, ids []int) (tg.PeerClass, tg.MessagesMessagesClass, error) {
+	var peer tg.PeerClass
+	switch p := dialog.peer.(type) {
+	case *tg.InputPeerChannel:
+		peer = &tg.PeerChannel{ChannelID: p.ChannelID}
+	case *tg.InputPeerChat:
+		peer = &tg.PeerChat{ChatID: p.ChatID}
+	case *tg.InputPeerUser:
+		peer = &tg.PeerUser{UserID: p.UserID}
+	default:
+		return nil, nil, errors.New("message dialog has no account-specific peer")
+	}
+	if markedHistoryPeer(peer) != dialog.ID {
+		return nil, nil, errors.New("message dialog does not match its peer")
+	}
+	list := make([]tg.InputMessageClass, len(ids))
+	for i, id := range ids {
+		list[i] = &tg.InputMessageID{ID: id}
+	}
+	var result tg.MessagesMessagesClass
+	var err error
+	if channel, ok := dialog.peer.(*tg.InputPeerChannel); ok {
+		result, err = api.ChannelsGetMessages(ctx, &tg.ChannelsGetMessagesRequest{Channel: &tg.InputChannel{ChannelID: channel.ChannelID, AccessHash: channel.AccessHash}, ID: list})
+	} else {
+		result, err = api.MessagesGetMessages(ctx, list)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return peer, result, nil
+}
+
+// ReadMessages returns the messages of a chat with these IDs (at most 100)
+// that still exist.
+func (a *Account) ReadMessages(ctx context.Context, dialog Dialog, ids []int) ([]*tg.Message, error) {
+	list, err := readMessages(ctx, a.API(), dialog, ids)
+	err = retryLostConnection(ctx, err, func() (e error) {
+		list, e = readMessages(ctx, a.API(), dialog, ids)
+		return e
+	})
+	return list, err
+}
+
+func readMessages(ctx context.Context, api messageAPI, dialog Dialog, ids []int) ([]*tg.Message, error) {
+	peer, result, err := requestMessages(ctx, api, dialog, ids)
+	if err != nil {
+		return nil, err
+	}
+	messages, _, _, err := historyMessages(result)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*tg.Message, 0, len(messages))
+	for _, raw := range messages {
+		if m, ok := raw.(*tg.Message); ok && samePeer(m.PeerID, peer) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
 }

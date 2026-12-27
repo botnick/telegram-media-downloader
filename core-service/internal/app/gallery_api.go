@@ -15,7 +15,7 @@ import (
 
 func (a *App) handleAPIDownloadsAll(w http.ResponseWriter, r *http.Request) {
 	page, limit := galleryPageLimit(r.URL.Query(), 500, false)
-	files, total, err := a.queryGalleryFiles(r, galleryQuery{typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), limit: limit, offset: (page - 1) * limit})
+	files, total, err := a.queryGalleryFiles(r, galleryQuery{typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), sort: r.URL.Query().Get("sort"), limit: limit, offset: (page - 1) * limit})
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "database downloads query failed")
 		return
@@ -30,7 +30,7 @@ func (a *App) handleAPIDownloadsGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page, limit := galleryPageLimit(r.URL.Query(), 500, true)
-	files, total, err := a.queryGalleryFiles(r, galleryQuery{perGroup: true, groupID: groupID, typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), limit: limit, offset: max(0, (page-1)*limit)})
+	files, total, err := a.queryGalleryFiles(r, galleryQuery{perGroup: true, groupID: groupID, typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), sort: r.URL.Query().Get("sort"), limit: limit, offset: max(0, (page-1)*limit)})
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "database downloads query failed")
 		return
@@ -45,7 +45,7 @@ func (a *App) handleAPIDownloadsSearch(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"files": []any{}, "total": 0, "page": page, "totalPages": 0})
 		return
 	}
-	files, total, err := a.queryGalleryFiles(r, galleryQuery{newest: r.URL.Query().Get("order") == "newest", search: q, groupID: r.URL.Query().Get("groupId"), typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), limit: limit, offset: (page - 1) * limit})
+	files, total, err := a.queryGalleryFiles(r, galleryQuery{newest: r.URL.Query().Get("order") == "newest", search: q, groupID: r.URL.Query().Get("groupId"), typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), sort: r.URL.Query().Get("sort"), limit: limit, offset: (page - 1) * limit})
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "database search query failed")
 		return
@@ -54,7 +54,7 @@ func (a *App) handleAPIDownloadsSearch(w http.ResponseWriter, r *http.Request) {
 }
 
 type galleryQuery struct {
-	groupID, search, typeName                 string
+	groupID, search, typeName, sort           string
 	pinnedOnly, pinnedFirst, newest, perGroup bool
 	limit, offset                             int
 }
@@ -82,9 +82,8 @@ func galleryPageLimit(values url.Values, cap int, allowNegative bool) (int, int)
 func truthy(value string) bool { return value == "1" || strings.EqualFold(value, "true") }
 
 // queryGalleryFiles performs counts and page reads in one SQLite snapshot.
-// FTS is required: query failures are returned rather than hidden behind a
-// second runtime. Substring matching is used only when a valid term has no
-// prefix matches, preserving the public search semantics.
+// Query failures of the search index are returned, not hidden. A search that
+// finds nothing by words looks for the text as typed inside names.
 func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]any, int64, error) {
 	config, err := a.config.Load(r.Context())
 	if err != nil {
@@ -106,69 +105,82 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	localColumns := `d.id, CAST(d.group_id AS TEXT) AS group_id, d.group_name, d.file_name,
         d.file_path, d.file_size, d.file_type, CAST(d.created_at AS TEXT) AS created_at,
         d.pending_until, d.rescued_at, d.pinned, sb.duration_sec, 'self' AS peer_id,
-        NULL AS peer_name, d.message_id`
+        NULL AS peer_name, d.message_id, NULLIF(d.posted_at,0) AS posted_at, d.caption`
 	var total int64
-	prefixMatches := false
-	if q.search != "" && !peers {
-		terms := strings.Fields(strings.NewReplacer("'", "", "\"", "").Replace(q.search))
-		for i, term := range terms {
-			terms[i] = `"` + term + `"*`
-		}
-		if len(terms) > 0 {
-			ftsFrom := from + " INNER JOIN downloads_fts fts ON fts.rowid = d.id"
-			ftsWhere := "downloads_fts MATCH ? AND " + where
-			ftsArgs := append([]any{strings.Join(terms, " ")}, args...)
-			if err := tx.QueryRowContext(r.Context(), "SELECT COUNT(*)"+ftsFrom+" WHERE "+ftsWhere, ftsArgs...).Scan(&total); err != nil {
+	var orderArgs []any
+	localWhere, localArgs := where, args
+	if q.search != "" {
+		match, matchArgs := librarySearchWhere(q.search)
+		if match != "" {
+			localWhere, localArgs = where+match, append(append([]any(nil), args...), matchArgs...)
+			if err := tx.QueryRowContext(r.Context(), "SELECT COUNT(*)"+from+" WHERE "+localWhere, localArgs...).Scan(&total); err != nil {
 				return nil, 0, err
 			}
-			if total > 0 {
-				prefixMatches = true
-				from, where, args = ftsFrom, ftsWhere, ftsArgs
-				if !q.newest {
-					order = "fts.rank, d.id ASC"
-				}
-			}
+		}
+		// Peers share names, not captions.
+		pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q.search) + "%"
+		where += ` AND (d.file_name LIKE ? ESCAPE '\' OR d.group_name LIKE ? ESCAPE '\')`
+		args = append(args, pattern, pattern)
+		if total == 0 {
+			// Part of a name, as typed: "026-05" in 2026-05-01.jpg.
+			localWhere, localArgs = where, args
+		} else if !q.newest && q.sort == "" {
+			// Best match first: names before captions.
+			order = "(d.file_name LIKE ? ESCAPE '\\' OR d.group_name LIKE ? ESCAPE '\\') DESC, " + order
+			orderArgs = []any{pattern, pattern}
 		}
 	}
-	if q.search != "" && !prefixMatches {
-		where += ` AND (d.file_name LIKE ? ESCAPE '\' OR d.group_name LIKE ? ESCAPE '\')`
-		pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q.search) + "%"
-		args = append(args, pattern, pattern)
+	switch q.sort {
+	case "posted":
+		order = postedOrder + " DESC, d.message_id DESC, d.id DESC"
+	case "posted_asc":
+		order = postedOrder + ", d.message_id, d.id"
+	case "size":
+		order = "d.file_size DESC, d.id DESC"
 	}
 	if peers {
 		// The legacy merged feed omits rescue metadata on both catalog sides.
 		localColumns = strings.Replace(localColumns, "d.pending_until, d.rescued_at", "NULL AS pending_until, NULL AS rescued_at", 1)
-		localColumns += ", CAST(strftime('%s', d.created_at) AS INTEGER) * 1000 AS sort_ts"
+		localColumns += ", CAST(strftime('%s', d.created_at) AS INTEGER) * 1000 AS sort_ts, " + postedOrder + " * 1000 AS posted_ts"
 		peerColumns := `d.remote_id AS id, d.group_id, d.group_name, d.file_name, d.file_path,
             d.file_size, d.file_type, d.created_at, NULL AS pending_until, NULL AS rescued_at,
             0 AS pinned, NULL AS duration_sec, d.peer_id, p.name AS peer_name, NULL AS message_id,
-            CAST(d.created_at AS INTEGER) AS sort_ts`
+            NULL AS posted_at, NULL AS caption, CAST(d.created_at AS INTEGER) AS sort_ts, CAST(d.created_at AS INTEGER) AS posted_ts`
 		peerWhere := strings.ReplaceAll(where, "d.pinned = 1", "0 = 1")
 		peerArgs := append([]any(nil), args...)
 		// Per-group routes honor peerId. All-media retains the released
 		// include=peers behavior; a separate API change can narrow that later.
 		if q.perGroup && r.URL.Query().Get("peerId") != "" {
-			where += " AND 0 = 1"
+			localWhere += " AND 0 = 1"
 			peerWhere += " AND d.peer_id = ?"
 			peerArgs = append(peerArgs, r.URL.Query().Get("peerId"))
 		}
-		from = " FROM (SELECT " + localColumns + from + " WHERE " + where +
+		from = " FROM (SELECT " + localColumns + from + " WHERE " + localWhere +
 			" UNION ALL SELECT " + peerColumns + " FROM peer_downloads d LEFT JOIN peers p ON p.peer_id = d.peer_id WHERE " + peerWhere + ") d"
-		where, args = "1 = 1", append(args, peerArgs...)
-		localColumns = "d.id, d.group_id, d.group_name, d.file_name, d.file_path, d.file_size, d.file_type, d.created_at, d.pending_until, d.rescued_at, d.pinned, d.duration_sec, d.peer_id, d.peer_name, d.message_id"
-		order = "d.sort_ts DESC, d.id DESC"
+		localWhere, localArgs = "1 = 1", append(append([]any(nil), localArgs...), peerArgs...)
+		localColumns = "d.id, d.group_id, d.group_name, d.file_name, d.file_path, d.file_size, d.file_type, d.created_at, d.pending_until, d.rescued_at, d.pinned, d.duration_sec, d.peer_id, d.peer_name, d.message_id, d.posted_at, d.caption"
+		orderArgs = nil
+		switch q.sort {
+		case "posted":
+			order = "d.posted_ts DESC, d.message_id DESC, d.id DESC"
+		case "posted_asc":
+			order = "d.posted_ts, d.message_id, d.id"
+		case "size":
+		default:
+			order = "d.sort_ts DESC, d.id DESC"
+		}
 	}
 	if q.pinnedFirst {
 		order = "d.pinned DESC, " + order
 	}
-	from += " WHERE " + where
-	if !prefixMatches {
-		if err := tx.QueryRowContext(r.Context(), "SELECT COUNT(*)"+from, args...).Scan(&total); err != nil {
+	from += " WHERE " + localWhere
+	if q.search == "" || total == 0 || peers {
+		if err := tx.QueryRowContext(r.Context(), "SELECT COUNT(*)"+from, localArgs...).Scan(&total); err != nil {
 			return nil, 0, err
 		}
 	}
 	query := "SELECT " + localColumns + from + " ORDER BY " + order + " LIMIT ? OFFSET ?"
-	rows, err := tx.QueryContext(r.Context(), query, append(args, q.limit, q.offset)...)
+	rows, err := tx.QueryContext(r.Context(), query, append(append(append([]any(nil), localArgs...), orderArgs...), q.limit, q.offset)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -184,11 +196,11 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	}()
 	for rows.Next() {
 		var id, pinned int64
-		var groupID, groupName, name, filePath, kind, peerID, peerName sql.NullString
-		var size, pending, rescued, messageID sql.NullInt64
+		var groupID, groupName, name, filePath, kind, peerID, peerName, caption sql.NullString
+		var size, pending, rescued, messageID, posted sql.NullInt64
 		var duration sql.NullFloat64
 		var created any
-		if err := rows.Scan(&id, &groupID, &groupName, &name, &filePath, &size, &kind, &created, &pending, &rescued, &pinned, &duration, &peerID, &peerName, &messageID); err != nil {
+		if err := rows.Scan(&id, &groupID, &groupName, &name, &filePath, &size, &kind, &created, &pending, &rescued, &pinned, &duration, &peerID, &peerName, &messageID, &posted, &caption); err != nil {
 			return nil, 0, err
 		}
 		displayName := groupName.String
@@ -226,6 +238,12 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 			"extension": filepath.Ext(fileName), "modified": created, "pendingUntil": nullableInt(pending),
 			"rescuedAt": nullableInt(rescued), "pinned": pinned == 1, "peer_id": peerID.String,
 			"peer_name": nullableString(peerName), "duration": nullableFloat(duration),
+		}
+		if posted.Valid {
+			item["postedAt"] = posted.Int64 * 1000
+		}
+		if caption.String != "" {
+			item["caption"] = caption.String
 		}
 		if peerID.String == "self" && kind.String != "stories" {
 			if messageID.Valid && messageID.Int64 > 0 {

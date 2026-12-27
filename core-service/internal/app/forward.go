@@ -1798,7 +1798,7 @@ func (a *App) downloadForForward(ctx context.Context, job *forwardJob) error {
 	job.facts = attachment.Facts
 	job.stage = "fallback_download"
 	a.persistForwardProgress(ctx, *job)
-	item := download.Item{GroupID: job.groupID, GroupName: job.groupName, MessageID: int64(job.messageID), Name: attachment.Name, Type: attachment.Type, Identity: attachment.Identity, Facts: job.facts}
+	item := download.Item{GroupID: job.groupID, GroupName: job.groupName, MessageID: int64(job.messageID), Name: attachment.Name, Type: attachment.Type, Identity: attachment.Identity, Facts: job.facts, Post: a.postOf(job.groupID, message)}
 	if item.Name == "" {
 		item.Name = job.fileName
 	}

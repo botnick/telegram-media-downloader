@@ -271,8 +271,9 @@ re-reads the counts on either event (debounced ~1.5 s).
 |---|---|---|---|
 | `GET` | `/api/stats` | Guest | Library totals for the dashboard header. |
 | `GET` | `/api/downloads` | Guest | Downloads overview. |
-| `GET` | `/api/downloads/all` | Guest | Paged list of all downloads (gallery). Local items other than stories carry `messageLink`: `linked` with `messageId`, or `unlinked` when the entry has no Telegram message yet (see [Message links](#message-links)). |
-| `GET` | `/api/downloads/search` | Guest | Search downloads. |
+| `GET` | `/api/downloads/all` | Guest | Paged list of all downloads (gallery). Local items other than stories carry `messageLink`: `linked` with `messageId`, or `unlinked` when the entry has no Telegram message yet (see [Message links](#message-links)). `sort`: `posted` (newest post first), `posted_asc` or `size`; without it, the latest download comes first. Items carry `postedAt` (unix ms) and `caption` when known. `/api/downloads/{groupId}` and the search take and return the same. |
+| `GET` | `/api/downloads/search` | Guest | Search the library: `q` is matched against file names, captions and chat names; every word has to be found, `"a phrase"` as it is. Best match first, `order=newest` for the latest download first, or `sort`. |
+| `GET` | `/api/downloads/undated` | Guest | `{left, reading}`: files whose post date was not read yet, and whether an account is connected to read them. |
 | `GET` | `/api/downloads/{id}` | Guest | Downloads of one chat (`{id}` is the chat ID). |
 | `POST` | `/api/downloads/{id}/pin` | Admin | Pin or unpin one download. |
 | `POST` | `/api/downloads/pin` | Admin | Pin or unpin several downloads. |

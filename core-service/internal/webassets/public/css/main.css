@@ -6603,6 +6603,12 @@ body {
     opacity: 1;
     color: var(--tg-blue);
 }
+.gf-note {
+    margin: 8px 2px 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--tg-textSecondary);
+}
 .gf-seg-btn:focus-visible,
 .gf-option:focus-visible,
 .gf-reset:focus-visible {
@@ -10931,6 +10937,30 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
     flex: 1 1 18rem;
     min-width: 0;
 }
+.viewer-post-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    width: 100%;
+    max-width: 70ch;
+    margin-top: 4px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    text-align: start;
+    font-size: 13px;
+    line-height: 1.45;
+    color: rgb(255 255 255 / 0.88);
+    user-select: text;
+}
+.viewer-post-text.hidden {
+    display: none;
+}
+.viewer-post-text[aria-expanded="true"] {
+    display: block;
+    max-height: 30vh;
+    overflow-y: auto;
+}
 .viewer-info-actions {
     flex: 0 1 auto;
     max-width: 100%;
@@ -10955,6 +10985,11 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
     .viewer-info-actions #modal-group-chip {
         flex: 0 1 auto;
         min-width: 0;
+    }
+}
+@media (max-width: 359px) {
+    .viewer-info-actions #modal-group-chip {
+        display: none;
     }
 }
 /* Telegram alerts card (js/telegram-alerts.js) */

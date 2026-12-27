@@ -37,7 +37,7 @@ func (a *App) ingestTelegramWithForward(ctx context.Context, message *tg.Message
 		groupID = attachment.GroupID
 	}
 	ttl := telegram.MessageTTL(message)
-	item := download.Item{GroupID: groupID, GroupName: groupName, MessageID: attachment.MessageID, Name: attachment.Name, Type: attachment.Type, Identity: attachment.Identity, Facts: attachment.Facts, TTLSeconds: ttl}
+	item := download.Item{GroupID: groupID, GroupName: groupName, MessageID: attachment.MessageID, Name: attachment.Name, Type: attachment.Type, Identity: attachment.Identity, Facts: attachment.Facts, TTLSeconds: ttl, Post: a.postOf(groupID, message)}
 	if engine.Origin(ctx) == "stories" {
 		item.MessageID, err = telegram.StoryKey(message.ID)
 		if err != nil {

@@ -381,6 +381,39 @@ func (c *albumCaptions) page(messages []tg.MessageClass, done bool) {
 	}
 }
 
+// note remembers the words of one live album message, for the files of the
+// album that are still to come.
+func (c *albumCaptions) note(raw tg.MessageClass) {
+	message, ok := raw.(*tg.Message)
+	if !ok || message.GroupedID == 0 {
+		return
+	}
+	groupID, _ := peerGroupID(message.PeerID)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entry(groupID, message.GroupedID).texts[message.ID] = message.Message
+}
+
+// caption is a message's own words, or those of the first message of its
+// album that has some, and which message they are from.
+func (c *albumCaptions) caption(groupID string, message *tg.Message) (string, int) {
+	if message.Message != "" {
+		return message.Message, message.ID
+	}
+	if message.GroupedID == 0 {
+		return "", 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	text, from := "", 0
+	for id, t := range c.entry(groupID, message.GroupedID).texts {
+		if t != "" && (from == 0 || id < from) {
+			text, from = t, id
+		}
+	}
+	return text, from
+}
+
 // known returns the album's words read so far, without asking Telegram.
 func (c *albumCaptions) known(groupID string, message *tg.Message) string {
 	album, ok := message.GetGroupedID()
