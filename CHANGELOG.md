@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.30.0] — 2026-12-27
+### Added
+- **The speech engine can run on another computer.** A NAS or a small server leaves speech to text to a faster machine. **Settings → Speech to text → Choose the engine → Another computer** shows one Docker command with a key in it; run it there and enter the address. Without Docker, run `tgdl-server speech-server`. It is the same program and the same engine, so nothing else has to be installed.
+  - Several dashboards can share one computer. Recordings wait in line, and when the computer is off the files wait and the work goes on by itself.
+  - Every request needs the key. The models are downloaded on the first start and leave the memory when there is no work.
+  - Other programs can use it too: it answers the OpenAI transcription API (`POST /v1/audio/transcriptions`) with text, JSON, SRT or VTT. See [Speech engine on another computer](https://github.com/botnick/telegram-media-downloader/blob/main/docs/CONFIGURATION.md#speech-engine-on-another-computer).
+### Changed
+- **Own server** under **Choose the engine** is now called **Other engine**.
+- A speech engine that answers "not ready yet" is asked again later, and the file is not counted as failed.
+- Service worker cache version `v330000`.
+
 ## [3.29.1] — 2026-12-26
 The first 3.29 with files to install. 3.29.0 was only published as a Docker image, because a test in its release build needed ffmpeg. The program works the same.
 

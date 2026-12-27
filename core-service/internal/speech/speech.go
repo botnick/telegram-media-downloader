@@ -21,6 +21,9 @@ const (
 	Every       = "all"   // and Whisper for the other languages
 )
 
+// ModelPrefix and the pack is what a text made by this engine is filed under.
+const ModelPrefix = "built-in/"
+
 // Languages can be fixed; everything else is found out.
 func Languages(pack string) []string {
 	if pack == ThaiEnglish {
@@ -34,6 +37,9 @@ var hopeless = map[string]bool{"my": true, "lo": true}
 
 // Engine keeps the models in memory while there is work.
 type Engine struct {
+	// Threads is how many processor threads work at once; 0 leaves half free.
+	Threads int
+
 	dir string
 
 	mu        sync.Mutex
@@ -60,9 +66,9 @@ func (e *Engine) load(file File) (*syllables, *whisper, error) {
 	var err error
 	path := filepath.Join(e.dir, file.Name)
 	if file.Name == syllableFile.Name && e.syllables == nil {
-		e.syllables, err = loadSyllables(path, newWorkers())
+		e.syllables, err = loadSyllables(path, newWorkers(e.Threads))
 	} else if file.Name == whisperFile.Name && e.whisper == nil {
-		e.whisper, err = loadWhisper(path, newWorkers())
+		e.whisper, err = loadWhisper(path, newWorkers(e.Threads))
 	}
 	return e.syllables, e.whisper, err
 }

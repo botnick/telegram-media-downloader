@@ -111,7 +111,7 @@ arm64, arm, 386), Windows (amd64, arm64) and macOS (amd64, arm64), plus a
 `SHA256SUMS` file.
 
 ```sh
-VERSION=3.29.1
+VERSION=3.30.0
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/tgdl-server-v$VERSION-linux-amd64.tar.gz
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
@@ -121,7 +121,7 @@ TGDL_DATA_DIR=./data PORT=3000 ./tgdl-server
 
 Install ffmpeg from your package manager for thumbnails, or point
 `FFMPEG_PATH` at it. `./tgdl-server help` lists the commands (`setup`,
-`backup-restore`, `backup-decrypt`, `backup-oauth`, `version`).
+`backup-restore`, `backup-decrypt`, `backup-oauth`, `speech-server`, `version`).
 
 ### Windows with Scoop
 

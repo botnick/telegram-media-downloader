@@ -39,6 +39,9 @@ type Result struct {
 	Segments []Segment
 	Language string
 	Timed    bool // the engine said when each segment starts
+	// Model is set when the answer comes from this program on another
+	// computer (tgdl-server speech-server). Nothing has to be made up for.
+	Model string
 }
 
 // Engine is where and how to ask.
@@ -142,7 +145,7 @@ const (
 func (e *Engine) TranscribeAll(ctx context.Context, samples []int16) (result Result, windows bool, err error) {
 	if !e.Plain {
 		result, err = e.Transcribe(ctx, samples)
-		if err != nil || len(result.Segments) == 0 {
+		if err != nil || len(result.Segments) == 0 || result.Model != "" {
 			return result, false, err
 		}
 		long := 0
@@ -312,6 +315,9 @@ func parse(raw []byte, length int64) (Result, error) {
 	var answer struct {
 		Text     *string `json:"text"`
 		Language string  `json:"language"`
+		Tgdl     struct {
+			Model string `json:"model"`
+		} `json:"tgdl"`
 		Segments []struct {
 			Start    float64  `json:"start"`
 			End      float64  `json:"end"`
@@ -323,7 +329,7 @@ func parse(raw []byte, length int64) (Result, error) {
 	if err := json.Unmarshal(raw, &answer); err != nil || (answer.Text == nil && answer.Segments == nil) {
 		return Result{}, errors.New("the answer is not a transcript; check the address")
 	}
-	result := Result{Language: answer.Language, Timed: len(answer.Segments) > 0}
+	result := Result{Language: answer.Language, Timed: len(answer.Segments) > 0, Model: answer.Tgdl.Model}
 	at := int64(0)
 	for _, s := range answer.Segments {
 		text := unloop(strings.Join(strings.Fields(s.Text), " "))
@@ -336,7 +342,7 @@ func parse(raw []byte, length int64) (Result, error) {
 		end := min(max(milliseconds(s.End), start), length)
 		at = start
 		// A decoder that got stuck repeats one line over and over.
-		if n := len(result.Segments); n > 0 && result.Segments[n-1].Text == text {
+		if n := len(result.Segments); n > 0 && result.Segments[n-1].Text == text && result.Model == "" {
 			result.Segments[n-1].End = max(end, result.Segments[n-1].End)
 			continue
 		}

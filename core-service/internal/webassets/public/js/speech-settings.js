@@ -1,6 +1,7 @@
 // Settings → Speech to text: the engine that turns videos and voice messages
 // into text, and which files it gets. The built-in engine is one press
-// (PUT /api/speech/local) and downloads its models. Any server with the OpenAI
+// (PUT /api/speech/local) and downloads its models. It can also run on another
+// computer (tgdl-server speech-server), which this page explains. Any server with the OpenAI
 // transcription API works too; it is tried before it is saved
 // (PUT /api/speech/engine). Every other control saves itself.
 
@@ -18,6 +19,8 @@ const ENGINES = {
 };
 const LANGUAGES = ['th', 'en', 'id', 'zh', 'ja', 'ko', 'vi', 'ms', 'hi', 'ar', 'ru', 'uk', 'es', 'pt', 'fr', 'de', 'it', 'tr'];
 const PACKS = ['all', 'th-en'];
+const BUILT_IN = 'built-in/'; // the model name another computer reports
+const RELEASES = 'https://github.com/botnick/telegram-media-downloader/releases/latest';
 const REFRESH_MS = 3000;
 
 let card = null;
@@ -58,6 +61,34 @@ function hours(seconds) {
 const megabytes = (bytes) => i18nTf('speech.mb', { n: Math.round(bytes / 1e6).toLocaleString() }, `${Math.round(bytes / 1e6)} MB`);
 
 const packName = (pack) => (pack === 'th-en' ? i18nT('speech.pack_th', 'Thai and English') : i18nT('speech.pack_all', 'Every language'));
+
+/** Is the engine this program on another computer? */
+const isPeer = () => !status.local && (status.model || '').startsWith(BUILT_IN);
+
+const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+const dockerCommand = (key) =>
+    `docker run -d --name tgdl-speech --restart unless-stopped -p 3100:3000 -e TGDL_SPEECH_KEY=${key} -v tgdl-speech:/app/data ghcr.io/botnick/telegram-media-downloader:latest tgdl-server speech-server`;
+
+async function copy(text) {
+    let done = false;
+    try {
+        await navigator.clipboard.writeText(text);
+        done = true;
+    } catch {
+        // Not allowed without HTTPS.
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.className = 'sr-only';
+        const back = document.activeElement;
+        (back?.closest('form') || document.body).append(area);
+        area.select();
+        done = document.execCommand('copy');
+        area.remove();
+        back?.focus({ preventScroll: true });
+    }
+    done ? showToast(i18nT('maintenance.export.copied', 'Copied'), 'success', 1500) : showToast(i18nT('speech.copy_failed', 'Could not copy. Select the text instead.'), 'error');
+}
 
 const host = () => {
     try {
@@ -132,8 +163,8 @@ function render() {
     card.innerHTML = `${heading}${noFfmpeg}
         <div class="al-bot">
             <div class="min-w-0">
-                <div class="al-bot-name">${escapeHtml(status.local ? i18nT('speech.built_in', 'Built-in engine') : status.model)}</div>
-                <p class="cd-help">${escapeHtml(status.local ? packName(status.local) : host())} · ${escapeHtml(language)}</p>
+                <div class="al-bot-name">${escapeHtml(status.local ? i18nT('speech.built_in', 'Built-in engine') : isPeer() ? i18nT('speech.peer_name', 'Engine on another computer') : status.model)}</div>
+                <p class="cd-help">${escapeHtml(status.local ? packName(status.local) : isPeer() ? `${host()} · ${packName(status.model.slice(BUILT_IN.length))}` : host())} · ${escapeHtml(language)}</p>
             </div>
             <div class="al-bot-actions">
                 <button type="button" class="tg-btn-secondary text-sm px-3 py-2 rounded-lg" data-sp-connect>${escapeHtml(i18nT('speech.change', 'Change'))}</button>
@@ -219,7 +250,7 @@ async function older(run) {
                     ? i18nTf('speech.confirm_local', { n: status.left.toLocaleString() }, `${status.left} files, one after the other on this server.`)
                     : i18nTf('speech.confirm', { n: status.left.toLocaleString(), host: host() }, `The sound of ${status.left} files is sent to ${host()}.`),
                 status.leftSeconds ? i18nTf('speech.confirm_length', { h: hours(status.leftSeconds) }, `Known length: ${hours(status.leftSeconds)} hours.`) : '',
-                status.local ? i18nT('speech.confirm_local_end', 'You can stop at any time.') : i18nT('speech.confirm_end', 'A cloud engine may charge for this. You can stop at any time.'),
+                status.local || isPeer() ? i18nT('speech.confirm_local_end', 'You can stop at any time.') : i18nT('speech.confirm_end', 'A cloud engine may charge for this. You can stop at any time.'),
             ]
                 .filter(Boolean)
                 .join(' '),
@@ -272,7 +303,9 @@ async function start(button) {
 }
 
 function openConnect() {
-    let local = !!status.local || !status.connected;
+    let engine = status.local || !status.connected ? 'local' : isPeer() ? 'peer' : Object.keys(ENGINES).find((k) => ENGINES[k].url && ENGINES[k].url === status.url) || 'own';
+    const key = isPeer() ? '' : newKey();
+    const local = engine === 'local';
     const box = document.createElement('form');
     box.className = 'aw-form';
     box.noValidate = true;
@@ -286,11 +319,12 @@ function openConnect() {
     box.innerHTML = `
         <div class="sp-engines" role="group" aria-label="${escapeHtml(i18nT('speech.options', 'Choose the engine'))}">
             <button type="button" class="tg-btn-secondary" data-sp-engine="local">${escapeHtml(i18nT('speech.built_in_short', 'Built in'))}</button>
-            <button type="button" class="tg-btn-secondary" data-sp-engine="own">${escapeHtml(i18nT('speech.own', 'Own server'))}</button>
+            <button type="button" class="tg-btn-secondary" data-sp-engine="peer">${escapeHtml(i18nT('speech.peer', 'Another computer'))}</button>
+            <button type="button" class="tg-btn-secondary" data-sp-engine="own">${escapeHtml(i18nT('speech.own', 'Other engine'))}</button>
             <button type="button" class="tg-btn-secondary" data-sp-engine="openai">OpenAI</button>
             <button type="button" class="tg-btn-secondary" data-sp-engine="groq">Groq</button>
         </div>
-        <div data-sp-local>
+        <div class="sp-group" data-sp-for="local">
             <p class="cd-help">${escapeHtml(i18nT('speech.local_help', 'Runs on this server without a graphics card, and no sound leaves it.'))}</p>
             <fieldset class="sp-packs">
                 <legend class="cd-label">${escapeHtml(i18nT('speech.packs', 'Languages to download'))}</legend>
@@ -299,19 +333,36 @@ function openConnect() {
                 ).join('')}
             </fieldset>
         </div>
-        <div data-sp-remote>
+        <div class="sp-group" data-sp-for="peer">
+            <p class="cd-help">${escapeHtml(i18nT('speech.peer_help', 'Leaves the work to a faster computer of yours, with the same engine. Several dashboards can share it.'))}</p>
+            ${
+                key
+                    ? `<p class="cd-label">${escapeHtml(i18nT('speech.peer_run', '1. Run this on the other computer (Docker)'))}</p>
+            <div class="sp-command"><code tabindex="0">${escapeHtml(dockerCommand(key))}</code><button type="button" class="tg-btn-secondary" data-sp-copy><i class="ri-file-copy-line" aria-hidden="true"></i> ${escapeHtml(i18nT('common.copy', 'Copy'))}</button></div>
+            <p class="cd-help">${escapeHtml(i18nT('speech.peer_native', 'Without Docker: {download} there and run {command}. It shows the address and the key to enter below.'))
+                .replace('{download}', `<a href="${RELEASES}" target="_blank" rel="noopener noreferrer" class="sp-link">${escapeHtml(i18nT('speech.peer_download', 'download the program'))}</a>`)
+                .replace('{command}', '<code>tgdl-server speech-server</code>')}</p>
+            <p class="cd-label">${escapeHtml(i18nT('speech.peer_enter', '2. Enter where it runs'))}</p>`
+                    : ''
+            }
+        </div>
+        <div class="sp-group" data-sp-for="own openai groq">
         <p class="cd-help">${escapeHtml(i18nT('speech.help', 'Use your own server, where the sound stays with you, or a cloud service, which receives the sound of your files.'))}</p>
+        </div>
+        <div class="sp-group" data-sp-for="peer own openai groq">
         <label class="cd-label" for="sp-url">${escapeHtml(i18nT('speech.url', 'Address'))}</label>
         <input id="sp-url" type="url" class="tg-input aw-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ENGINES.own.placeholder}" value="${escapeHtml(status.url || '')}">
         <label class="cd-label" for="sp-key">${escapeHtml(i18nT('speech.key', 'API key'))}</label>
         <input id="sp-key" type="password" class="tg-input aw-input" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" placeholder="${escapeHtml(status.hasKey ? i18nT('speech.key_keep', 'Saved. Leave empty to keep it') : i18nT('speech.key_none', 'Empty if the engine needs none'))}">
+        </div>
+        <div class="sp-group" data-sp-for="own openai groq">
         <label class="cd-label" for="sp-model">${escapeHtml(i18nT('speech.model', 'Model'))}</label>
-        <input id="sp-model" type="text" class="tg-input aw-input" autocomplete="off" autocapitalize="off" spellcheck="false" value="${escapeHtml((!status.local && status.model) || ENGINES.own.model)}">
+        <input id="sp-model" type="text" class="tg-input aw-input" autocomplete="off" autocapitalize="off" spellcheck="false" value="${escapeHtml((!status.local && !isPeer() && status.model) || ENGINES.own.model)}">
         </div>
         <label class="cd-label" for="sp-lang">${escapeHtml(i18nT('speech.language', 'Language of the speech'))}</label>
         <select id="sp-lang" class="tg-input aw-input"></select>
-        <p class="cd-help" data-sp-remote>${escapeHtml(i18nT('speech.language_help', 'If almost everything is in one language, choose it: detecting often guesses wrong.'))}</p>
-        <p class="cd-help" data-sp-credit>${credits()}</p>
+        <p class="cd-help" data-sp-for="own openai groq">${escapeHtml(i18nT('speech.language_help', 'If almost everything is in one language, choose it: detecting often guesses wrong.'))}</p>
+        <p class="cd-help" data-sp-for="local">${credits()}</p>
         <div class="aw-error hidden" role="alert" data-sp-error></div>
         <div class="aw-footer">
             <button type="button" class="aw-cancel" data-sp-close>${escapeHtml(i18nT('common.cancel', 'Cancel'))}</button>
@@ -319,20 +370,19 @@ function openConnect() {
         </div>`;
     const field = (id) => box.querySelector(`#sp-${id}`);
     const pack = () => box.querySelector('[name="sp-pack"]:checked').value;
-    const label = () => (local ? (status.local ? i18nT('common.save', 'Save') : i18nT('speech.start', 'Turn on')) : i18nT('speech.try', 'Try and save'));
-    const show = (engine) => {
-        local = engine === 'local';
-        box.querySelector('[data-sp-local]').hidden = !local;
-        box.querySelector('[data-sp-credit]').hidden = !local;
-        for (const el of box.querySelectorAll('[data-sp-remote]')) el.hidden = local;
+    const label = () => (engine === 'local' ? (status.local ? i18nT('common.save', 'Save') : i18nT('speech.start', 'Turn on')) : i18nT('speech.try', 'Try and save'));
+    const show = (next) => {
+        engine = next;
+        for (const el of box.querySelectorAll('[data-sp-for]')) el.hidden = !el.dataset.spFor.split(' ').includes(engine);
+        field('url').placeholder = engine === 'peer' ? 'http://192.168.1.20:3100' : ENGINES.own.placeholder;
         box.querySelector('[data-sp-submit]').textContent = label();
         for (const b of box.querySelectorAll('[data-sp-engine]')) b.setAttribute('aria-pressed', String(b.dataset.spEngine === engine));
         const chosen = field('lang').options.length ? field('lang').value : lang;
-        field('lang').innerHTML = languages(local && pack() === 'th-en' ? ['th', 'en'] : null);
+        field('lang').innerHTML = languages(engine === 'local' && pack() === 'th-en' ? ['th', 'en'] : null);
         field('lang').value = chosen;
         if (field('lang').selectedIndex < 0) field('lang').value = '';
     };
-    show(local ? 'local' : Object.keys(ENGINES).find((k) => ENGINES[k].url && ENGINES[k].url === status.url) || 'own');
+    show(engine);
     const handle = openSheet({ title: i18nT('speech.options', 'Choose the engine'), content: box, size: 'sm' });
     const showError = (msg) => {
         const el = box.querySelector('[data-sp-error]');
@@ -341,10 +391,18 @@ function openConnect() {
     };
     box.addEventListener('click', (e) => {
         if (e.target.closest('[data-sp-close]')) return handle.close();
-        const engine = e.target.closest('[data-sp-engine]')?.dataset.spEngine;
-        if (!engine) return;
+        if (e.target.closest('[data-sp-copy]')) return copy(dockerCommand(key));
+        const next = e.target.closest('[data-sp-engine]')?.dataset.spEngine;
+        if (!next || next === engine) return;
+        // The key made up for another computer is of no use elsewhere.
+        if (field('key').value === key) field('key').value = '';
         showError('');
-        show(engine);
+        show(next);
+        if (engine === 'peer') {
+            field('url').value = isPeer() ? status.url : '';
+            field('key').value = key;
+            return;
+        }
         const preset = ENGINES[engine];
         if (!preset) return;
         field('url').value = preset.url;
@@ -358,22 +416,29 @@ function openConnect() {
         e.preventDefault();
         const submit = box.querySelector('[data-sp-submit]');
         if (submit.disabled) return;
-        const body = { url: field('url').value.trim(), model: field('model').value.trim(), language: field('lang').value };
+        const builtIn = engine === 'local';
+        const peer = engine === 'peer';
+        const body = { url: field('url').value.trim(), model: peer ? '' : field('model').value.trim(), language: field('lang').value };
         if (field('key').value.trim()) body.key = field('key').value.trim();
-        if (!local && !body.url) return showError(i18nT('speech.err.url', 'This is not a web address.'));
+        if (!builtIn && !body.url) return showError(i18nT('speech.err.url', 'This is not a web address.'));
+        if (!builtIn && !peer && !body.model) return showError(i18nT('speech.err.model', 'Enter the name of the model.'));
+        const first = !status.connected;
         submit.disabled = true;
         submit.textContent = i18nT('speech.trying', 'Trying…');
         showError('');
         try {
-            const builtIn = local;
             status = builtIn
                 ? await api.put('/api/speech/local', { pack: pack(), language: body.language, auto: !status.connected })
                 : await api.put('/api/speech/engine', body, { timeoutMs: 100000 });
+            // A computer of your own costs nothing: new files start by themselves,
+            // as with the built-in engine.
+            if (peer && first) status = await api.put('/api/speech', { auto: true });
             render();
             handle.close();
             showToast(builtIn ? i18nT('common.saved', 'Saved') : i18nT('speech.connected', 'Connected. The engine works.'), 'success');
         } catch (err) {
-            showError(errMsg(err));
+            // Only an engine that is not ours asks for a model name here.
+            showError(peer && err?.data?.code === 'NO_MODEL' ? i18nT('speech.err.not_ours', 'Something answers there, but it is not this program. Choose Other engine for it.') : errMsg(err));
             submit.disabled = false;
             submit.textContent = label();
         }

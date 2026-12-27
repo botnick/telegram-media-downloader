@@ -105,7 +105,7 @@ func (s *speechService) handleLocal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	s.state.Local, s.state.Model, s.state.Language = body.Pack, speechLocalModel+body.Pack, body.Language
+	s.state.Local, s.state.Model, s.state.Language = body.Pack, speech.ModelPrefix+body.Pack, body.Language
 	s.state.Endpoint, s.state.URL, s.state.Key, s.state.Plain, s.state.LastError = "", "", "", false, ""
 	if body.Auto && !s.state.Auto {
 		s.state.Auto = true
@@ -129,8 +129,8 @@ func (s *speechService) handleLocal(w http.ResponseWriter, r *http.Request) {
 func (s *speechService) handleEngine(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		URL      string  `json:"url"`
-		Key      *string `json:"key"` // absent: keep the stored one
-		Model    string  `json:"model"`
+		Key      *string `json:"key"`   // absent: keep the stored one
+		Model    string  `json:"model"` // may be empty for this program on another computer
 		Language string  `json:"language"`
 	}
 	if err := decodeBody(w, r, &body); err != nil {
@@ -145,7 +145,7 @@ func (s *speechService) handleEngine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Model, body.Language = strings.TrimSpace(body.Model), strings.TrimSpace(body.Language)
-	if body.Model == "" || len(body.Model) > 200 {
+	if len(body.Model) > 200 {
 		refuse(http.StatusBadRequest, "NO_MODEL", "the model name is missing")
 		return
 	}
@@ -173,10 +173,17 @@ func (s *speechService) handleEngine(w http.ResponseWriter, r *http.Request) {
 	// The first request may load the model.
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
-	plain, err := checkEngine(ctx, engine)
+	model, plain, err := checkEngine(ctx, engine)
+	var answer *asr.Error
+	if body.Model == "" && model == "" && (err == nil || errors.As(err, &answer) && (answer.Status == http.StatusBadRequest || answer.Status == http.StatusUnprocessableEntity)) {
+		refuse(http.StatusBadRequest, "NO_MODEL", "the model name is missing")
+		return
+	}
+	if model != "" {
+		next.Model = model
+	}
 	if err != nil {
 		code := "ENGINE_REFUSED"
-		var answer *asr.Error
 		switch {
 		case asr.Unreachable(err):
 			code = "ENGINE_UNREACHABLE"

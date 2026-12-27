@@ -33,7 +33,6 @@ const (
 	speechMissingFor = 1 * time.Hour    // until a file that is not there is tried again
 	speechMaxWait    = 30 * time.Minute // between tries while the engine is down
 	speechTries      = 3                // before a file counts as the problem
-	speechLocalModel = "built-in/"      // and the pack, where a model name is kept
 )
 
 // Row states. "long" was over the length limit and never sent; "removed"
@@ -608,7 +607,8 @@ func (s *speechService) problem(ctx context.Context, state speechState, file *sp
 		fail()
 		return
 	case errors.As(err, &answer):
-		if answer.Status == http.StatusTooManyRequests {
+		// Busy, or still getting ready: the file is not to blame.
+		if answer.Status == http.StatusTooManyRequests || answer.Status == http.StatusServiceUnavailable && answer.RetryAfter > 0 {
 			s.pause(ctx, state, err, answer.RetryAfter)
 			return
 		}
@@ -616,7 +616,7 @@ func (s *speechService) problem(ctx context.Context, state speechState, file *sp
 			// Does it refuse this file, or everything?
 			engine, engineErr := s.engine(ctx, state)
 			if engineErr == nil {
-				_, engineErr = checkEngine(ctx, engine)
+				_, _, engineErr = checkEngine(ctx, engine)
 			}
 			if engineErr == nil {
 				fail()
@@ -656,22 +656,24 @@ func (s *speechService) pause(ctx context.Context, state speechState, err error,
 }
 
 // checkEngine sends a second of silence and learns what the engine offers.
-func checkEngine(ctx context.Context, engine *asr.Engine) (plain bool, err error) {
+// model is its name when it is this program on another computer.
+func checkEngine(ctx context.Context, engine *asr.Engine) (model string, plain bool, err error) {
 	probe := *engine
 	probe.Plain = false
 	silence := make([]int16, asr.SampleRate)
-	if _, err = probe.Ask(ctx, silence); err == nil {
-		return false, nil
+	result, err := probe.Ask(ctx, silence)
+	if err == nil {
+		return result.Model, false, nil
 	}
 	var answer *asr.Error
 	if !errors.As(err, &answer) || (answer.Status != http.StatusBadRequest && answer.Status != http.StatusUnprocessableEntity) {
-		return false, err
+		return "", false, err
 	}
 	probe.Plain = true
 	if _, plainErr := probe.Ask(ctx, silence); plainErr != nil {
-		return false, plainErr
+		return "", false, plainErr
 	}
-	return true, nil
+	return "", true, nil
 }
 
 func (s *speechService) progress(id int64, percent int) {

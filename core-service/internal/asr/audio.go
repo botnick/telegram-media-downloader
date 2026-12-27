@@ -162,6 +162,58 @@ func writeWAV(w io.Writer, samples []int16) error {
 	return nil
 }
 
+// ReadWAV reads the sound this package sends: 16 kHz, one channel, 16 bit, at
+// most limit bytes of it. ok is false for everything else.
+func ReadWAV(r io.Reader, limit int64) (samples []int16, ok bool) {
+	var head [12]byte
+	if _, err := io.ReadFull(r, head[:]); err != nil || string(head[:4]) != "RIFF" || string(head[8:]) != "WAVE" {
+		return nil, false
+	}
+	for known := false; ; {
+		var chunk [8]byte
+		if _, err := io.ReadFull(r, chunk[:]); err != nil {
+			return nil, false
+		}
+		size := int64(binary.LittleEndian.Uint32(chunk[4:]))
+		switch string(chunk[:4]) {
+		case "fmt ":
+			format := make([]byte, 16)
+			if size < 16 || size > 1024 {
+				return nil, false
+			}
+			if _, err := io.ReadFull(r, format); err != nil {
+				return nil, false
+			}
+			if binary.LittleEndian.Uint16(format) != 1 || binary.LittleEndian.Uint16(format[2:]) != 1 ||
+				binary.LittleEndian.Uint32(format[4:]) != SampleRate || binary.LittleEndian.Uint16(format[14:]) != 16 {
+				return nil, false
+			}
+			known, size = true, size-16
+		case "data":
+			if !known || size > limit {
+				return nil, false
+			}
+			raw, err := io.ReadAll(io.LimitReader(r, size))
+			if err != nil {
+				return nil, false
+			}
+			samples = make([]int16, len(raw)/2)
+			for i := range samples {
+				samples[i] = int16(binary.LittleEndian.Uint16(raw[2*i:])) // #nosec G115 -- the same 16 bits
+			}
+			return samples, true
+		}
+		if _, err := io.CopyN(io.Discard, r, size+size%2); err != nil {
+			return nil, false
+		}
+	}
+}
+
+// Parts cuts sound that is in memory the way Reader cuts a file.
+func Parts(samples []int16) [][2]int {
+	return Pieces(samples, samplesIn(part), samplesIn(partSlack))
+}
+
 // tail keeps the end of what ffmpeg complains about.
 type tail struct{ buf bytes.Buffer }
 

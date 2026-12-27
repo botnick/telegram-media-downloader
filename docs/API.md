@@ -680,7 +680,7 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `GET` | `/api/speech` | Admin | Speech to text: engine, settings, counts, the file in work, last error. Never the key. |
 | `PUT` | `/api/speech` | Admin | Any of `auto`, `audio`, `video`, `maxMinutes` (`0` = no limit). |
 | `PUT` | `/api/speech/local` | Admin | `{pack, language, auto}`. Switches the built-in engine on: `pack` is `all` or `th-en`, an empty `language` is detected, `auto` also switches new files on. The models are downloaded in the background; `GET /api/speech` shows `download`. |
-| `PUT` | `/api/speech/engine` | Admin | `{url, model, key, language}`. Tries the engine, then saves it. Without `key` the stored one is kept for the same server. `422` with a `code` when it does not work. |
+| `PUT` | `/api/speech/engine` | Admin | `{url, model, key, language}`. Tries the engine, then saves it. Without `key` the stored one is kept for the same server. `model` may be empty for `tgdl-server speech-server`. `422` with a `code` when it does not work. |
 | `DELETE` | `/api/speech` | Admin | Disconnects the engine and deletes its key, or the models of the built-in one. Texts stay. |
 | `POST` | `/api/speech/existing` | Admin | `{run}`. Starts or stops the pass over files already in the library. |
 | `GET` | `/api/downloads/{id}/transcript` | Session | `status` (`none`, `queued`, `running`, `done`, `failed`), `segments` (`s` and `e` in milliseconds, `t` text), `language`, `model`, `error`. Guests see finished ones only. |

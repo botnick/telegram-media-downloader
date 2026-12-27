@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/botnick/telegram-media-downloader/core-service/internal/asr"
 )
 
 // speechFake is an engine: silence gives no text, sound gives what say
@@ -467,4 +469,44 @@ func TestSpeechBuiltIn(t *testing.T) {
 		return view()["download"] == nil && os.IsNotExist(err)
 	})
 	close(hang)
+}
+
+// This program on another computer: no model name is needed, and while it is
+// getting ready no file is given up.
+func TestSpeechOnAnotherComputer(t *testing.T) {
+	a, token := archiveTestApp(t, true)
+	var busy atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if busy.Load() {
+			w.Header().Set("Retry-After", "30")
+			w.WriteHeader(503)
+			_, _ = w.Write([]byte(`{"error":{"message":"still being downloaded"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"text":"","segments":[],"tgdl":{"model":"built-in/all"}}`))
+	}))
+	defer server.Close()
+	connect := fmt.Sprintf(`{"url":%q,"key":"k","model":""}`, server.URL)
+	code, out := speechCall(t, a, token, "PUT", "/api/speech/engine", connect)
+	if code != 200 || out["model"] != "built-in/all" || out["local"] != "" || out["timed"] != true {
+		t.Fatalf("connect = %d %v", code, out)
+	}
+	busy.Store(true)
+	if code, out := speechCall(t, a, token, "PUT", "/api/speech/engine", connect); code != 422 || !strings.Contains(fmt.Sprint(out["error"]), "still being downloaded") {
+		t.Errorf("not ready = %d %v", code, out)
+	}
+	a.speech.mu.Lock()
+	state := a.speech.state
+	a.speech.mu.Unlock()
+	file := &speechFile{id: speechMedia(t, a, 1, "audio", "a.wav", tone(1)...), name: "a.wav"}
+	for range speechTries + 1 {
+		a.speech.problem(t.Context(), state, file, &asr.Error{Status: 503, Message: "still being downloaded", RetryAfter: 30 * time.Second})
+	}
+	if got := speechStatus(t, a, token, file.id); got["status"] == "failed" {
+		t.Errorf("the file was given up: %v", got)
+	}
+	other := newSpeechFake(t, func(int, map[string]string) (int, string) { return 200, `{"text":"x"}` })
+	if code, out := speechCall(t, a, token, "PUT", "/api/speech/engine", fmt.Sprintf(`{"url":%q,"model":""}`, other.url)); code != 400 || out["code"] != "NO_MODEL" {
+		t.Errorf("another engine without a model = %d %v", code, out)
+	}
 }

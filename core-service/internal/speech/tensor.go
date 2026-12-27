@@ -118,7 +118,12 @@ type linear struct {
 // app and of the machine.
 type workers int
 
-func newWorkers() workers { return workers(min(8, max(1, (runtime.GOMAXPROCS(0)+1)/2))) }
+func newWorkers(threads int) workers {
+	if threads > 0 {
+		return workers(threads)
+	}
+	return workers(min(8, max(1, (runtime.GOMAXPROCS(0)+1)/2)))
+}
 
 func (n workers) each(count int, work func(i int)) {
 	if n <= 1 || count <= 1 {

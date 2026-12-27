@@ -281,8 +281,9 @@ desktop processor one or two minutes and an hour in another language ten to
 twenty; a small NAS can need as long as the recording. The 32-bit builds work
 but are much slower.
 
-**Choose the engine** offers the two packs, and engines elsewhere that have
-the OpenAI transcription API (`POST /v1/audio/transcriptions`):
+**Choose the engine** offers the two packs, the same engine on another
+computer ([below](#speech-engine-on-another-computer)), and other engines
+that have the OpenAI transcription API (`POST /v1/audio/transcriptions`):
 
 | Engine | Address | Model |
 |---|---|---|
@@ -328,6 +329,56 @@ about as long as the recording, or longer.
 - **Turn off** deletes the downloaded models, **Disconnect** the address and
   the key of another engine. Texts stay; delete one in
   the viewer. Deleting a file deletes its text.
+
+### Speech engine on another computer
+
+A NAS or a small server can leave the work to a faster computer. It runs the
+same program, which then does nothing but speech to text. **Settings → Speech
+to text → Choose the engine → Another computer** shows a command with a key
+in it. Run it there, enter the address of that computer, and press **Try and
+save**. The first start downloads the models; until they are here the
+dashboard says so.
+
+```bash
+docker run -d --name tgdl-speech --restart unless-stopped -p 3100:3000 \
+  -e TGDL_SPEECH_KEY=<a long random key> -v tgdl-speech:/app/data \
+  ghcr.io/botnick/telegram-media-downloader:latest tgdl-server speech-server
+```
+
+Without Docker, download the [release](https://github.com/botnick/telegram-media-downloader/releases/latest)
+for that computer and run `tgdl-server speech-server`. It prints the address
+and a key, which stays the same from then on.
+
+| Option | Variable | Default |
+|---|---|---|
+| `--port` | `PORT` | `3100` (in the Docker image `3000`) |
+| `--languages` | `TGDL_SPEECH_LANGUAGES` | `all`; `th-en` for the small download |
+| `--threads` | `TGDL_SPEECH_THREADS` | every thread of the processor, at most 16 |
+| `--dir` | `TGDL_DATA_DIR` | models and key are in `speech-server` in this folder; without Docker the cache folder of the user |
+| | `TGDL_SPEECH_KEY` | made up at the first start; at least 8 characters |
+| | `TGDL_BIND_HOST` | every address |
+
+- Every request needs the key. Sound and key are not encrypted on the way:
+  use it in your own network or a VPN, or put a reverse proxy with HTTPS in
+  front, with a read timeout of several minutes.
+- Several dashboards can use the same computer. One recording is worked on at
+  a time and the others wait in line.
+- When it is off or restarting, files wait and the work goes on by itself.
+- It needs up to about 1 GB of memory, which it gives back after five minutes
+  without work.
+- `GET /health` says whether it is `ready`.
+
+Other programs can use it as an OpenAI transcription engine:
+`POST /v1/audio/transcriptions` with `file` and optionally `language` and
+`response_format` (`json`, `text`, `srt`, `vtt`, `verbose_json`). Any `model`
+name is accepted. Everything ffmpeg can read is taken, up to 1 GB. The answer
+comes when the whole file is done, so raise the client's timeout for long
+recordings.
+
+```bash
+curl -H "Authorization: Bearer <key>" -F file=@talk.mp3 -F response_format=srt \
+  http://192.168.1.20:3100/v1/audio/transcriptions
+```
 
 ### Recovering failed downloads
 

@@ -437,6 +437,7 @@ func TestWebSocketExpiryRevalidationFailsClosed(t *testing.T) {
 		t.Run(invalid, func(t *testing.T) {
 			a, srv := socketTestApp(t)
 			token := socketToken(t, a, "admin", 750*time.Millisecond)
+			expired := time.Now().Add(750 * time.Millisecond)
 			conn := socketDial(t, a, srv, token)
 			var err error
 			if invalid == "role" {
@@ -450,7 +451,22 @@ func TestWebSocketExpiryRevalidationFailsClosed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			requireSocketClosed(t, conn)
+			// Events from the start of the server may still arrive while the
+			// session is good; none after that.
+			_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+			for {
+				_, data, err := conn.ReadMessage()
+				var timeout net.Error
+				if errors.As(err, &timeout) && timeout.Timeout() {
+					t.Fatalf("socket was not closed: %v", err)
+				}
+				if err != nil {
+					break
+				}
+				if time.Now().After(expired.Add(250 * time.Millisecond)) {
+					t.Fatalf("expired socket received %s", data)
+				}
+			}
 		})
 	}
 }

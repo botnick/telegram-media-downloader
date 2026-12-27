@@ -43,6 +43,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 				_ = os.Setenv("TGDL_TRAY", "1")
 			}
 			args = args[1:]
+		case "speech-server":
+			return speechServer(args[1:], stdout, stderr)
 		case "setup":
 			return setupDashboard(args[1:], os.Stdin, stdout, stderr)
 		case "backup-restore":
@@ -55,7 +57,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintf(stdout, "tgdl-server %s %s/%s %s\n", version.AppVersion, runtime.GOOS, runtime.GOARCH, runtime.Version())
 			return 0
 		case "help", "--help", "-h":
-			_, _ = io.WriteString(stdout, "usage: tgdl-server [--tray | version | config --help | autostart on|off | setup --help | backup-decrypt --help | backup-restore --help | backup-oauth gdrive|dropbox]\nTGDL_DATA_DIR is required for the server (environment or tgdl-server config set TGDL_DATA_DIR=…).\n")
+			_, _ = io.WriteString(stdout, "usage: tgdl-server [--tray | version | config --help | autostart on|off | setup --help | speech-server --help | backup-decrypt --help | backup-restore --help | backup-oauth gdrive|dropbox]\nTGDL_DATA_DIR is required for the server (environment or tgdl-server config set TGDL_DATA_DIR=…).\n")
 			return 0
 		}
 	}
@@ -162,8 +164,12 @@ func serve(ctx context.Context, server *http.Server) error {
 	if err != nil {
 		return err
 	}
+	return serveOn(ctx, sanitizeListener{Listener: listener}, server)
+}
+
+func serveOn(ctx context.Context, listener net.Listener, server *http.Server) error {
 	done := make(chan error, 1)
-	go func() { done <- server.Serve(sanitizeListener{Listener: listener}) }()
+	go func() { done <- server.Serve(listener) }()
 	select {
 	case err := <-done:
 		return err
