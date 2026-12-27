@@ -275,6 +275,10 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `GET` | `/api/downloads/search` | Guest | Search the library: `q` is matched against file names, captions and chat names; every word has to be found, `"a phrase"` as it is. Best match first, `order=newest` for the latest download first, or `sort`. |
 | `GET` | `/api/downloads/undated` | Guest | `{left, reading}`: files whose post date was not read yet, and whether an account is connected to read them. |
 | `GET` | `/api/downloads/{id}` | Guest | Downloads of one chat (`{id}` is the chat ID). |
+| `GET` | `/api/watch` | Admin | Unfinished videos and recordings of 5 minutes or more, latest first, as in the library lists. `watched` is the part played (0 to 1), `watchLeft` the seconds left. |
+| `GET` | `/api/watch/{id}` | Admin | `{known, position, duration, done}` of one file, in seconds. |
+| `PUT` | `/api/watch/{id}` | Admin | Save `{position, duration}` in seconds; near the end the file counts as `done`. |
+| `DELETE` | `/api/watch/{id}` | Admin | Take a file off the list. Its position is kept. |
 | `POST` | `/api/downloads/{id}/pin` | Admin | Pin or unpin one download. |
 | `POST` | `/api/downloads/pin` | Admin | Pin or unpin several downloads. |
 | `POST` | `/api/downloads/bulk-delete` | Admin | Delete several downloads and their files. |

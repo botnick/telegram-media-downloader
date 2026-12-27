@@ -56,6 +56,7 @@ func (a *App) handleAPIDownloadsSearch(w http.ResponseWriter, r *http.Request) {
 type galleryQuery struct {
 	groupID, search, typeName, sort           string
 	pinnedOnly, pinnedFirst, newest, perGroup bool
+	watching                                  bool
 	limit, offset                             int
 }
 
@@ -92,7 +93,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	groups := configuredGroups(config)
 	session, _ := auth.SessionFromContext(r.Context())
 	include := r.URL.Query().Get("include")
-	peers := session.Role == "admin" && (include == "peers" || include == "all")
+	peers := session.Role == "admin" && !q.watching && (include == "peers" || include == "all")
 	tx, err := a.db.Reader.BeginTx(r.Context(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, 0, err
@@ -169,6 +170,9 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		default:
 			order = "d.sort_ts DESC, d.id DESC"
 		}
+	}
+	if q.watching {
+		order = watchingOrder
 	}
 	if q.pinnedFirst {
 		order = "d.pinned DESC, " + order
@@ -278,6 +282,11 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	if err := rows.Close(); err != nil {
 		return nil, 0, err
 	}
+	if session.Role == "admin" {
+		if err := describeWatched(r.Context(), tx, out); err != nil {
+			return nil, 0, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, 0, err
 	}
@@ -297,6 +306,9 @@ func galleryNarrowing(q galleryQuery) (string, []any) {
 	}
 	if q.pinnedOnly {
 		where += " AND d.pinned = 1"
+	}
+	if q.watching {
+		where += watchingWhere()
 	}
 	return where, args
 }

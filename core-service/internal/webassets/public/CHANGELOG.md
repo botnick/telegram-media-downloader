@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.36.0] — 2026-12-27
+### Added
+- **Continue where you left off, on every device.** Stop a video on the computer and it goes on from the same second on the phone. Until now each browser only knew its own place. Closing the tab in the middle is fine too.
+  - **Continue watching** above All Media lists the videos and recordings of 5 minutes or more you have not finished, with the time left. The **✕** takes one off the list; it still opens where you left it, and playing it again brings it back. The row is only there when there is something in it.
+  - A thin bar on the thumbnail shows how far a video was played, a full one that you have seen it to the end.
+  - Recordings of 10 minutes or more (podcasts, audiobooks) continue as well; songs start from the beginning.
+  - **Settings → Video Player → Remember Position** turns all of it off for a browser. Guests share one password, so their place stays in their own browser.
+- `/api/watch` endpoints, `watched` on files.
+### Changed
+- The last 5 % of a video, at most 3 minutes, count as the end. In a long film the last 9 minutes used to.
+- Service worker cache version `v336000`.
+### Fixed
+- Opening the mini player again after the page had changed could show another file.
+
 ## [3.35.0] — 2026-12-27
 ### Added
 - **Pick from Telegram.** Open a chat and choose **On Telegram** in the switch at the top (on a phone: **⋮ → Pick from Telegram**), or **Pick from Telegram** on the chat's page. You see the chat's photos and videos as they are on Telegram, before anything is downloaded. Tick what you want and press **Download** once.

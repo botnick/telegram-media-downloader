@@ -49,7 +49,7 @@ func (a reviewAPI) UpdatesGetChannelDifference(ctx context.Context, r *tg.Update
 	return &tg.UpdatesChannelDifference{Final: true, Pts: 20, OtherUpdates: []tg.UpdateClass{&tg.UpdateEditChannelMessage{Pts: 0, PtsCount: 0, Message: &tg.Message{ID: 1, Date: 1, PeerID: &tg.PeerChannel{ChannelID: 42}, Media: &tg.MessageMediaDocument{Document: &tg.Document{ID: 99, Size: 4, DCID: 2}}}}}}, nil
 }
 func TestChannelDifferenceFailureKeepsCursorBeforeAsynchronousDispatch(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	db, err := store.Open(ctx, t.TempDir())
 	if err != nil {

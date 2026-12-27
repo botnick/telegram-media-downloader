@@ -501,6 +501,14 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("look-alike schema: %w", err)
 		}
 	}
+	// How far each video or long recording was played (Continue watching).
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS tgdl_watch (
+		download_id INTEGER PRIMARY KEY REFERENCES downloads(id) ON DELETE CASCADE,
+		position_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL,
+		done INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0,
+		updated_at INTEGER NOT NULL)`); err != nil {
+		return 0, fmt.Errorf("watch schema: %w", err)
+	}
 	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_downloads_topic ON downloads(group_id, topic_id, id) WHERE topic_id IS NOT NULL`); err != nil {
 		return 0, err
 	}

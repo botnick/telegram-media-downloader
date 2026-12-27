@@ -8,6 +8,7 @@ import { pushOverlay, popOverlay } from './overlay-history.js';
 import { ws } from './ws.js';
 import { syncTranscript, closeTranscript } from './viewer-transcript.js';
 import { toggleCaptions } from './viewer-captions.js';
+import { followPlayback, isFinished, resumeAllowed } from './watch.js';
 import { renderTextInto, renderCodeInto, renderMarkdownInto, langFromExt } from './viewer-text.js';
 import { renderArchiveInto } from './viewer-archive.js';
 import { mountTgs } from './tgs.js';
@@ -357,18 +358,21 @@ export function openMediaViewerForReview(files, index, opts = {}) {
 // `state.files` is no longer its array.
 let _listFiles = null;
 let _listOnEdge = null;
+let _listOnClose = null;
 let _listEdgeBusy = false;
 
 /**
  *   files:        [{ id, fullPath, type, name, messageId?, groupId? }, ...]
  *   index:        start index into `files`
  *   opts.onEdge:  async (dir) => files[]  (optional)
+ *   opts.onClose: () => void  (optional) — the viewer closed on this list
  */
 export function openMediaViewerList(files, index, opts = {}) {
     if (!Array.isArray(files) || !files.length) return;
     state.files = files;
     _listFiles = files;
     _listOnEdge = typeof opts.onEdge === 'function' ? opts.onEdge : null;
+    _listOnClose = typeof opts.onClose === 'function' ? opts.onClose : null;
     _listEdgeBusy = false;
     openMediaViewer(Math.max(0, Math.min(index || 0, files.length - 1)));
 }
@@ -662,6 +666,8 @@ function _resetAllPreviewContainers() {
     // Detach any in-flight previews so abandoning a clip mid-load
     // doesn't leak its src into the background.
     const audio = document.getElementById('modal-audio');
+    _audioWatch?.stop();
+    _audioWatch = null;
     if (audio) {
         try {
             audio.pause();
@@ -697,6 +703,18 @@ function _setTypeChip(file) {
     const label = _typeLabelFor(file);
     chip.textContent = label;
     chip.classList.toggle('hidden', !label);
+}
+
+// A long recording continues where any browser left it.
+let _audioWatch = null;
+async function _resumeAudio(audio, watch) {
+    const known = await watch.place();
+    if (!known || known.done || _audioWatch !== watch) return;
+    const seek = () => {
+        if (_audioWatch === watch && audio.currentTime < 5) audio.currentTime = known.position;
+    };
+    if (audio.readyState >= 1) seek();
+    else audio.addEventListener('loadedmetadata', seek, { once: true });
 }
 
 export function openMediaViewer(index) {
@@ -786,6 +804,8 @@ export function openMediaViewer(index) {
                 // #t= is where a search hit is spoken.
                 if (file.startAt > 0) audio.src += `#t=${file.startAt}`;
                 audio.load();
+                _audioWatch = followPlayback(audio, file);
+                if (!(file.startAt > 0) && resumeAllowed()) _resumeAudio(audio, _audioWatch);
                 if (titleEl) titleEl.textContent = file.name || '';
                 if (metaEl) {
                     metaEl.textContent =
@@ -1595,6 +1615,8 @@ class VideoPlayer {
     /** Load a new clip. Resets all UI BEFORE any event fires. */
     load(url, fileFullPath, file = null) {
         this._currentUrl = url;
+        this._watch?.stop();
+        this._watch = null;
         this._storageKey = `video-progress-${fileFullPath}`;
         this._resumePlayed = false;
         this._lastSavedAt = 0;
@@ -1659,19 +1681,26 @@ class VideoPlayer {
         // it via Settings → Video Player, the saved key is still read on
         // the file's own per-clip path (so old saves don't disappear)
         // but we never SEEK to it.
-        const resumeAllowed = localStorage.getItem('viewer-no-resume') !== '1';
-        const applyResume = () => {
+        const canResume = resumeAllowed();
+        const startAt = file?.startAt;
+        const watch = followPlayback(this.video, file);
+        this._watch = watch;
+        // The place another browser left counts more than this one's.
+        const place = canResume && startAt == null ? watch.place() : Promise.resolve(null);
+        const applyResume = async () => {
             if (this._resumePlayed) return;
             this._resumePlayed = true;
-            if (file?.startAt != null) {
+            if (startAt != null) {
                 // Opened from a search hit: that second, not the last position.
-                this.video.currentTime = file.startAt;
+                this.video.currentTime = startAt;
                 return;
             }
-            if (!resumeAllowed) return;
-            const saved = localStorage.getItem(this._storageKey);
-            if (!saved) return;
-            const time = parseFloat(saved);
+            if (!canResume) return;
+            const known = await Promise.race([place, new Promise((done) => setTimeout(done, 4000))]);
+            // Another clip, or the user has already moved on in this one.
+            if (this._watch !== watch || this.video.currentTime > 5) return;
+            if (known?.done) return;
+            const time = known ? known.position : parseFloat(localStorage.getItem(this._storageKey));
             const dur = this.video.duration;
             if (!Number.isFinite(time) || time <= 0) return;
             if (Number.isFinite(dur) && time >= dur) return;
@@ -1723,6 +1752,8 @@ class VideoPlayer {
 
     /** Stop any in-flight network activity and reset playback. */
     unload() {
+        this._watch?.stop();
+        this._watch = null;
         try {
             this.video.pause();
         } catch {}
@@ -2287,7 +2318,7 @@ class VideoPlayer {
             this._updateFilmstripHighlight();
             // Save throttled progress; clear once we're past 95%.
             if (this._storageKey) {
-                if (v.currentTime / v.duration > 0.95) {
+                if (isFinished(v.currentTime, v.duration)) {
                     localStorage.removeItem(this._storageKey);
                 } else {
                     const now = Date.now();
@@ -2785,8 +2816,11 @@ export function closeMediaViewer() {
     // the action toolbar by mistake.
     _reviewActions = null;
     _reviewMetaRender = null;
+    const onClose = _inListMode() ? _listOnClose : null;
     _listFiles = null;
     _listOnEdge = null;
+    _listOnClose = null;
+    onClose?.();
     document.getElementById('viewer-review-bar')?.classList.add('hidden');
     document.getElementById('viewer-review-actions')?.classList.add('hidden');
     document.getElementById('viewer-review-meta')?.classList.add('hidden');

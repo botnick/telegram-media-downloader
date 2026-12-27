@@ -167,6 +167,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - Library with thumbnails, search in file names and captions, sorting by
   download, post date or size, type filters, pinning, bulk delete and bulk
   ZIP download.
+- Continue watching: a video or long recording goes on from the same second in
+  every browser you sign in with; the unfinished ones are listed above All
+  Media.
 - Full-screen viewer and video player; MP4 files are rewritten for instant
   streaming (faststart). Hover previews on the video scrub bar (seekbar
   sprites, built with ffmpeg in the server).

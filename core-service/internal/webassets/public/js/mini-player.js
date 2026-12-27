@@ -16,10 +16,13 @@
  */
 
 import { state } from './store.js';
+import { followPlayback } from './watch.js';
 
 let _wired = false;
 let _shown = false;
 let _restoreIndex = null;
+let _file = null;
+let _watch = null;
 
 function _miniEl() {
     return document.getElementById('mini-player');
@@ -69,6 +72,9 @@ export function shrinkToMini() {
     v.play().catch(() => {});
 
     _restoreIndex = state.currentFileIndex;
+    _file = state.files[_restoreIndex] || null;
+    _watch?.stop();
+    _watch = followPlayback(v, _file);
     mini.classList.remove('hidden');
     mini.setAttribute('aria-hidden', 'false');
     _shown = true;
@@ -79,24 +85,21 @@ export async function expand() {
     if (!_shown) return;
     const v = _miniVideo();
     const t = v?.currentTime || 0;
+    // dismiss() forgets both. The page may show another list by now.
+    const file = _file;
+    const index = state.files?.[_restoreIndex] === file ? _restoreIndex : state.files?.indexOf(file);
     dismiss();
-    if (_restoreIndex == null) return;
+    if (!file) return;
     try {
-        const { openMediaViewer } = await import('./viewer.js');
-        openMediaViewer(_restoreIndex);
-        // Restore the play position once the viewer's <video> finishes
-        // loading metadata so the full-size player picks up where mini
-        // left off.
-        const big = _modalVideo();
-        if (big) {
-            const seek = () => {
-                try {
-                    big.currentTime = t;
-                } catch {}
-                big.removeEventListener('loadedmetadata', seek);
-            };
-            big.addEventListener('loadedmetadata', seek);
+        const { openMediaViewer, openMediaViewerList } = await import('./viewer.js');
+        // The mini player is ahead of the place the server knows.
+        file.startAt = t;
+        if (index >= 0) openMediaViewer(index);
+        else {
+            const files = state.files;
+            openMediaViewerList([file], 0, { onClose: () => (state.files = files) });
         }
+        delete file.startAt;
     } catch {}
 }
 
@@ -105,6 +108,9 @@ export function dismiss() {
     const mini = _miniEl();
     const v = _miniVideo();
     if (!mini) return;
+    _watch?.stop();
+    _watch = null;
+    _file = null;
     try {
         v?.pause();
     } catch {}

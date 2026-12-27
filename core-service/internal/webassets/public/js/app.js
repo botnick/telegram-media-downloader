@@ -79,6 +79,7 @@ import { showQueuePage, initQueue } from './queue.js';
 import { initHeaderMobile, pushLogToNotify } from './header-mobile.js';
 import { setupDragDropLink } from './dragdrop-link.js';
 import { setupMiniPlayer, shrinkToMini, dismiss as dismissMiniPlayer } from './mini-player.js';
+import { setupContinueRow, showContinueRow, watchedBarHtml } from './watch.js';
 import { wireChangelogTrigger } from './changelog-viewer.js';
 import * as WakeLock from './wake-lock.js';
 import { startReloadWatch, noteGalleryItems } from './reload-watch.js';
@@ -2351,9 +2352,22 @@ function _galleryLoadedFor(key) {
     );
 }
 
+// Continue watching belongs to the plain library, not to a chat, a search or
+// the pinned files.
+function _syncContinueRow() {
+    showContinueRow(
+        !state.currentGroupId &&
+            !state.viewerPeerScope &&
+            !state.searchQuery &&
+            !state.pinnedFilter &&
+            ['all', 'videos'].includes(state.currentFilter || 'all'),
+    );
+}
+
 // Put back the bits of gallery chrome other pages overwrite (the subtitle
 // file count) and the scroll position the user left at.
 function _restoreGalleryChrome() {
+    _syncContinueRow();
     _setGallerySubtitle(_galleryTotal);
     const contentArea = document.getElementById('content-area');
     if (contentArea) contentArea.scrollTop = _viewerScrollTop;
@@ -2644,6 +2658,7 @@ async function _loadGalleryPage(groupId) {
     // at an empty grid for the duration of the network round-trip. Page 2+
     // adds rows so we don't replace what's already there.
     if (state.page === 1) {
+        _syncContinueRow();
         const grid = document.getElementById('media-grid');
         if (grid) _clearGalleryGrid(grid, renderGallerySkeletons(12));
         const contentArea = document.getElementById('content-area');
@@ -2887,6 +2902,7 @@ function _galleryTileHtml(file, originalIndex) {
     ${thumbInner}
     ${gridDocLabel}
     ${peerBadgeOverlay}
+    ${watchedBarHtml(file)}
 </div>
 ${pinChip}
 ${tileMenuBtn}
@@ -4557,6 +4573,19 @@ function setupMediaTabs() {
     });
     _paintTypeTabs();
     setupGalleryToolbar({ reload: _reloadGallery, setType: setGalleryType });
+    setupContinueRow({
+        galleryFiles: () => _galleryFilesRef || [],
+        open(files, index) {
+            const grid = state.files;
+            const count = files.length;
+            Viewer.openMediaViewerList(files, index, {
+                onClose() {
+                    state.files = grid;
+                    if (files.length < count) _reloadGallery(); // deleted in the viewer
+                },
+            });
+        },
+    });
 }
 
 // ============ Utils ============
