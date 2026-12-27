@@ -22,7 +22,7 @@ port to listen on and how to sit behind a proxy.
 | **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, HTTP, MTProxy), dashboard and guest passwords, share links, CSP and HTTPS policy, rescue mode, appearance |
 | **Settings → Dashboard** | Start page (`dashboard.startPage`: `viewer`, `groups`, `queue` or `last`), open chats as media or conversation (`dashboard.chatView`; a chat can override it with `defaultView`), your own sidebar folders (`dashboard.folders`: `[{id, name, chats: [chat ids]}]`, in display order), and defaults for chats added from now on (`newChatDefaults: {filters: {photos, videos, …}, archiveMessages}`; existing chats are not changed), and the sidebar's [new-content badges](#new-content-badges) (`dashboard.unseenBadges`: `unified` (default), `separate`, `both` or `none`) |
 | **Settings → Forward protection** | Protect forwarded copies by default (`forwarding.protect`); a chat can override it |
-| **Chats → a chat** | Monitor on/off, media types, senders, forum topics and their folder layout (`folderLayout`), [Save all messages](#message-archive) (`archiveMessages`), **Comments…** on a channel (adds its discussion group as a chat with `commentsOf: "<channel id>"`, so the channel's posts copied into the group are skipped), [import an existing folder](#import-an-existing-collection), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
+| **Chats → a chat** | Monitor on/off, media types, [rules](#download-rules) (`rules`), senders, forum topics and their folder layout (`folderLayout`), [Save all messages](#message-archive) (`archiveMessages`), **Comments…** on a channel (adds its discussion group as a chat with `commentsOf: "<channel id>"`, so the channel's posts copied into the group are skipped), [import an existing folder](#import-an-existing-collection), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
 | **Maintenance** | Updates, database tools, logs, sessions, cluster pairing and sweep, seekbar previews, NSFW review |
 | **Safety & AI** | Face recognition and its sidecar, see [AI](AI.md) |
 | **Backup** | Destinations and schedules, see [Backup](BACKUP.md) |
@@ -89,6 +89,46 @@ can add the topic to the path:
 - **Existing files** stay where they are when the layout changes.
 - **Archive locations** keep the relative path, so the topic folders carry
   over to the archive drive.
+
+### Download rules
+
+**Chats → a chat → Content filters → Rules** narrows what a chat downloads. The
+rules work on top of the media types, for new messages, backfills and
+auto-forward. A message link or story you ask for yourself is always
+downloaded.
+
+| Field (`groups[].rules`) | Meaning |
+|---|---|
+| `words` | Only messages with at least one of these words. Up to 100. |
+| `notWords` | Skip messages with one of these words, also when `words` matches. |
+| `extensions`, `extensionMode` | File types such as `mp4`; `only` (default) or `skip` for all except these. |
+| `minSize`, `maxSize` | Size in bytes (the page shows MB). |
+| `minSeconds`, `maxSeconds` | Length of videos and sound in seconds (the page shows minutes). |
+
+- Words are looked for in the message and in the file name, as part of a word
+  too, and upper or lower case does not matter. Thai needs no spaces.
+- A word written as `/pattern/` is a regular expression
+  ([RE2 syntax](https://github.com/google/re2/wiki/Syntax)), for example
+  `/s\d{2}e\d{2}/`.
+- **An album counts as one.** Telegram puts the caption on one of its messages;
+  the words count for all of them. When the caption lies outside the part of
+  the chat being read, it is read from Telegram, once per album. If that
+  fails, the files are downloaded rather than missed.
+- A photo has no length, so a length rule does not touch photos and documents.
+- Files that wait in the queue are checked again before they start, so a new
+  rule also applies to them.
+- **Test on the last 200 messages** lists every file in them with the reason
+  why it is skipped. Nothing is downloaded or saved.
+
+### Download hours
+
+**Queue → ⋮ → Only download during these hours** (`download.schedule.hours`)
+keeps new downloads waiting outside the hours, for example
+`{ "enabled": true, "from": "01:00", "to": "07:00", "timezone": "Asia/Bangkok" }`.
+The hours may pass midnight and use the time zone of the browser that set them.
+Chats are still read all day, so nothing is missed. Outside the hours these
+start anyway: self-destructing media, message links and stories you ask for,
+and files set to high priority. A file that is already downloading finishes.
 
 ### Message archive
 

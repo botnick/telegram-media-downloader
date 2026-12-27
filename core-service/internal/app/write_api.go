@@ -24,6 +24,7 @@ func registerConfigWriteRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("GET /api/maintenance/config/raw", a.requireAdmin(http.HandlerFunc(a.handleAPIRawConfig)))
 	mux.Handle("POST /api/config", a.requireAdmin(http.HandlerFunc(a.handleAPIConfigSave)))
 	mux.Handle("PUT /api/groups/{id}", a.requireAdmin(http.HandlerFunc(a.handleAPIGroupSave)))
+	mux.Handle("POST /api/groups/{id}/rules/test", a.requireAdmin(http.HandlerFunc(a.handleRulesTest)))
 	mux.Handle("POST /api/downloads/bulk-delete", a.requireAdmin(http.HandlerFunc(a.handleAPIBulkDelete)))
 	mux.Handle("DELETE /api/file", a.requireAdmin(http.HandlerFunc(a.handleAPIFileDelete)))
 }
@@ -295,6 +296,17 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 				} else {
 					delete(group, key)
 				}
+			case "rules":
+				rules, err := normalizedRules(value)
+				if err != nil {
+					writeJSONError(w, http.StatusBadRequest, err.Error())
+					return
+				}
+				if rules == nil {
+					delete(group, key)
+				} else {
+					group[key] = rules
+				}
 			case "topics":
 				if value == nil {
 					delete(group, key)
@@ -401,6 +413,15 @@ func (a *App) handleAPIGroupSave(w http.ResponseWriter, r *http.Request) {
 						merged[k] = v
 					}
 					saved[key] = merged
+				}
+			case "rules":
+				rules, err := normalizedRules(value)
+				if err != nil {
+					writeJSONError(w, http.StatusBadRequest, err.Error())
+					return
+				}
+				if rules != nil {
+					saved[key] = rules
 				}
 			case "topics":
 				saved[key] = normalizedTopics(value)
@@ -764,6 +785,9 @@ func validateSchedule(value any) string {
 		if n < 0 || n > 7*24*60 || n != math.Trunc(n) {
 			return "download.schedule.maxWaitMin must be an integer from 0 to 10080"
 		}
+	}
+	if raw, present := schedule["hours"]; present && raw != nil {
+		return validateHours(raw)
 	}
 	return ""
 }

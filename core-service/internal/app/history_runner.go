@@ -238,6 +238,9 @@ func (a *App) runHistory(ctx context.Context, id string) error {
 		}
 		lastPending, lastForwardPending, lastReceived = pending, forwardPending, received
 		if pending+forwardPending >= limit {
+			if !a.monitor.DownloadsOpen() {
+				lastProgress = time.Now() // waiting for the download hours
+			}
 			if time.Since(lastProgress) > stall {
 				floodWaitUntil := a.monitor.AccountFloodWaitUntil(session.AccountID)
 				if forwardAccount != "" {
@@ -297,6 +300,7 @@ func (a *App) runHistory(ctx context.Context, id string) error {
 		// Message archive (#126): every message of the page, before the
 		// media filters pick what to download.
 		a.archiveHistoryPage(ctx, session.AccountID, page)
+		a.albums.page(page.Messages, page.Done)
 		for _, raw := range page.Messages {
 			var target engine.Target
 			allowed := false

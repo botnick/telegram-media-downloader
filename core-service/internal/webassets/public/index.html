@@ -1905,6 +1905,16 @@
                     <section class="bg-tg-panel rounded-xl p-3 mb-3">
                         <div id="queue-chips" class="queue-chip-row" role="toolbar" data-i18n-aria-label="queue.chips_label" aria-label="Filter queue jobs"></div>
                     </section>
+                    <!-- Outside the download hours (js/queue.js syncHours). -->
+                    <section id="queue-hours-banner" class="hidden rounded-xl p-3 mb-3 border border-tg-border bg-tg-panel" role="status" aria-live="polite">
+                        <div class="flex items-start gap-3">
+                            <i class="ri-time-line text-xl text-tg-blue shrink-0" aria-hidden="true"></i>
+                            <div class="flex-1 min-w-0">
+                                <p id="queue-hours-title" class="text-sm text-tg-text font-medium"></p>
+                                <p id="queue-hours-body" class="text-xs text-tg-textSecondary mt-0.5"></p>
+                            </div>
+                        </div>
+                    </section>
                     <!-- #147 low-disk pause banner (js/queue.js renderDiskBanner). -->
                     <section id="queue-disk-banner" class="hidden rounded-xl p-3 mb-3 border border-yellow-500/30 bg-yellow-500/10" role="status" aria-live="polite">
                         <div class="flex items-start gap-3 flex-wrap">
@@ -2100,6 +2110,19 @@
                                             <input id="queue-schedule-threshold" type="number" min="1" max="1048576" step="any" inputmode="decimal" class="tg-input w-28 text-sm mt-1 block">
                                         </div>
                                         <p id="queue-schedule-help" class="text-[10px] text-tg-textSecondary mt-1" data-i18n="queue.schedule.help">Changes which queued file the downloader starts next. "Sort by" only changes how this list is shown.</p>
+                                    </div>
+                                    <div id="queue-hours" class="queue-throttle border-t border-tg-border/50 pt-2" role="group" aria-labelledby="queue-hours-label" data-admin-only>
+                                        <label class="cd-topic-option"><input id="queue-hours-on" type="checkbox" class="cd-checkbox-input" aria-describedby="queue-hours-help"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span id="queue-hours-label" class="cd-topic-name" data-i18n="queue.hours.label">Only download during these hours</span></label>
+                                        <div id="queue-hours-fields" class="hidden mt-2">
+                                            <div class="qh-times">
+                                                <input id="queue-hours-from" type="time" value="01:00" class="tg-input text-sm" data-i18n-aria-label="queue.hours.from" aria-label="Start">
+                                                <span aria-hidden="true">–</span>
+                                                <input id="queue-hours-to" type="time" value="07:00" class="tg-input text-sm" data-i18n-aria-label="queue.hours.to" aria-label="End">
+                                            </div>
+                                            <p id="queue-hours-zone" class="text-[10px] text-tg-textSecondary mt-1"></p>
+                                            <p id="queue-hours-error" class="hidden text-xs text-red-400 mt-1" role="alert" data-i18n="queue.hours.wrong">Choose two different times.</p>
+                                        </div>
+                                        <p id="queue-hours-help" class="text-[10px] text-tg-textSecondary mt-1" data-i18n="queue.hours.help">Outside them new files wait in the queue. Files already downloading finish, and links you send and files set to high priority start at once.</p>
                                     </div>
                                 </div>
                             </div>

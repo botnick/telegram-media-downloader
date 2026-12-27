@@ -184,3 +184,31 @@ func TestSizeOrderClaimsEachJobOnceUnderConcurrency(t *testing.T) {
 		}
 	}
 }
+
+func TestOutsideTheDownloadHoursOnlyUrgentJobsStart(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	s := scheduleFixture(t, []int64{1, 1, 1, 1}, now.Add(-time.Hour))
+	ctx := context.Background()
+	if _, _, err := s.Enqueue(ctx, "one", Target{}, ttlMessage(5, 5, 10)); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.SetPriority(ctx, "-1000000000042_3", PriorityHigh); err != nil || !ok {
+		t.Fatalf("high: %v %v", ok, err)
+	}
+	if _, err := s.writer.Exec(`UPDATE tgdl_work SET origin='url' WHERE message_id=2`); err != nil {
+		t.Fatal(err)
+	}
+	for _, policy := range []string{ScheduleOrder, ScheduleSmallest} {
+		s.SetSchedule(Schedule{Policy: policy, From: 60, To: 420, Zone: time.UTC})
+		want := "[5 3 2]"
+		if policy == ScheduleSmallest {
+			want = "[]"
+		}
+		if got := fmt.Sprint(claimAll(t, s, now)); got != want {
+			t.Fatalf("%s: started %s at noon, want %s", policy, got, want)
+		}
+	}
+	if got := fmt.Sprint(claimAll(t, s, now.Add(13*time.Hour))); got != "[1 4]" {
+		t.Fatalf("started %s at 01:00", got)
+	}
+}

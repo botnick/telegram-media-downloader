@@ -37,6 +37,12 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - **Per-chat filters**: photos, videos, files, links, voice messages, GIFs and
   stickers; include or exclude specific senders; include or exclude forum
   topics.
+- **Rules per chat**: download only messages with certain words, skip others,
+  choose file types, a size and a length. A test shows what the rules do with
+  the last 200 messages before anything is downloaded. See
+  [Configuration](CONFIGURATION.md#download-rules).
+- **Download hours**: let the queue work only at night, for example. Links you
+  send yourself and files set to high priority still start at once.
 - **Folders per forum topic** (optional): save files from forum groups as
   `Group/Topic/images` or `Group/images/Topic`, globally or per chat; every
   download records its topic ID and name. See

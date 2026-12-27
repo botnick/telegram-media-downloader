@@ -109,6 +109,7 @@ curl -b jar http://localhost:3000/api/stats
 | `POST` | `/api/dialogs/{id}/comments/join` | Admin | Joins that discussion group with the first account that can read the channel; same reply. Add it with `PUT /api/groups/{commentsId}` and `commentsOf: "<channel id>"`, which skips the channel's posts copied into the group. |
 | `GET` | `/api/groups` | Guest | Configured chats with download counts and access state. |
 | `PUT` | `/api/groups/{id}` | Admin | Save one chat's settings. `{"completed": true}` marks the chat **Backup completed** (#156): monitoring turns off and nothing more is downloaded from it; the reply adds `stoppedBackfills` and `cancelledDownloads`. `{"completed": false}` turns it off. While it is on, `{"enabled": true}` returns `409` with code `CHAT_COMPLETED`. |
+| `POST` | `/api/groups/{id}/rules/test` | Admin | What [download rules](CONFIGURATION.md#download-rules) do with the last 200 messages. Optional `rules` and `filters` that are not saved yet; without them the saved ones are used. Reply: `scanned`, `media`, `passed` and `items` (`id`, `date`, `type`, `name`, `size`, `durationMs`, `text`, `pass`, `reason`: `type`, `size_limit`, `sender`, `topic`, `comments`, `words`, `not_words`, `extension`, `size`, `length`). Downloads and saves nothing. |
 | `GET` | `/api/groups/{id}/stats` | Guest | Per-chat statistics. |
 | `GET` | `/api/groups/{id}/files` | Guest | Files downloaded from one chat. |
 | `GET` | `/api/groups/{id}/photo` | Guest | Chat profile photo, downloaded on first request and then cached. |
@@ -444,6 +445,7 @@ backfill, jobs set to low priority. Inside each group,
 | `policy` | `order` (queue order), `smallest`, `largest`, `threshold` (files below `thresholdMB` first) | `order` |
 | `thresholdMB` | number above 0 | `50` |
 | `maxWaitMin` | 0–10080. With a size policy, a job that has waited longer starts first, oldest first. `0` turns this off. | `120` |
+| `hours` | [Download hours](CONFIGURATION.md#download-hours): `enabled`, `from` and `to` (`HH:MM`), `timezone` (IANA name). Send all four to turn it on. | off |
 
 A change applies to jobs already queued; running downloads continue. Priority
 and schedule changes send `queue_changed` with `op` `priority`, `schedule` or
@@ -457,7 +459,7 @@ and schedule changes send `queue_changed` with `op` `priority`, `schedule` or
 - New fields:
   - `finishedTotals`: `{ "failed": n, "cancelled": n, "done": n }`. These are the true counts in the durable queue (`cancelled` = stored `skipped`, `done` = `completed`).
   - `disk`: the low-disk guard, same shape as `GET /api/queue/disk`.
-  - `schedule`: the active download order, `{ "policy": "order|smallest|largest|threshold", "thresholdMB": 50, "maxWaitMin": 120 }`.
+  - `schedule`: the active download order, `{ "policy": "order|smallest|largest|threshold", "thresholdMB": 50, "maxWaitMin": 120, "hours": { "enabled", "open", "from", "to", "timezone" } }`. `hours.open` is false while downloads wait.
 
 #### GET /api/queue/finished (session)
 

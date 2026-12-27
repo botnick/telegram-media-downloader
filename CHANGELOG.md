@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.32.0] — 2026-12-27
+### Added
+- **Rules for what a chat downloads.** Open a chat's settings, then **Rules** under the content filters: only messages with certain words, skip messages with others, only (or all except) some file types, a size range and a length range. They work for new messages, backfills and forwarding. See [Download rules](https://github.com/botnick/telegram-media-downloader/blob/main/docs/CONFIGURATION.md#download-rules).
+  - An album counts as one: the caption is on one of its messages, and the words count for all of them.
+  - Words are found in the message and the file name, in Thai too. `/…/` is a regular expression.
+  - **Test on the last 200 messages** shows for every file whether it would be downloaded, and why not. Nothing is downloaded.
+- **Download hours.** **Queue → ⋮ → Only download during these hours** lets the queue work at night, for example. Chats are still read all day. Links you send yourself, self-destructing media and files set to high priority start at once.
+- `POST /api/groups/{id}/rules/test`, `rules` for a chat, `download.schedule.hours`.
+### Changed
+- Service worker cache version `v332000`.
+
 ## [3.31.0] — 2026-12-27
 ### Added
 - **Captions over the video.** Videos with [text from speech](https://github.com/botnick/telegram-media-downloader/blob/main/docs/CONFIGURATION.md#speech-to-text) show the spoken words on the picture: the captions button in the player, or the **C** key. Long lines are cut to fit two lines, also in Thai, Chinese and Japanese. The player remembers the choice.

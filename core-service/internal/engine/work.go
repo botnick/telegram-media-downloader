@@ -148,6 +148,9 @@ func (s *WorkStore) Claim(ctx context.Context, accounts []string, now time.Time,
 	if len(manualOnly) > 0 && manualOnly[0] {
 		filter += " AND origin<>'live'"
 	}
+	if !s.schedule.get().Open(now) {
+		filter += outsideHours
+	}
 	const claim = `UPDATE tgdl_work SET status='processing',claim_generation=generation,attempts=attempts+1,updated_at=? WHERE `
 	const returning = ` RETURNING id,account_id,group_id,group_name,message_id,generation,media_type,file_name,file_size,body,attempts,created_at,refresh_required,origin`
 	order, orderArgs := s.claimOrder(now)

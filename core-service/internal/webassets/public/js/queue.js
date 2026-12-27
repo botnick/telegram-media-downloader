@@ -811,6 +811,65 @@ function syncScheduleControl() {
         thr.value = Number.isFinite(t) && t > 0 ? String(Math.round(t * 100) / 100) : '50';
     }
     if (wrap) wrap.classList.toggle('hidden', sel.value !== 'threshold');
+    syncHours();
+}
+// Download hours (download.schedule.hours): outside them the queue waits.
+function hoursForm() {
+    return ['queue-hours-on', 'queue-hours-from', 'queue-hours-to'].map((id) => document.getElementById(id));
+}
+// Reckoned here too, so the notice is right between two snapshots.
+function hoursOpen(h) {
+    if (h.enabled !== true) return true;
+    try {
+        const now = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: h.timezone });
+        return h.from < h.to ? now >= h.from && now < h.to : now >= h.from || now < h.to;
+    } catch {
+        return h.open !== false;
+    }
+}
+function syncHours() {
+    const [on, from, to] = hoursForm();
+    if (!on) return;
+    const h = scheduleConfig?.hours || {};
+    const zone = h.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (![on, from, to].includes(document.activeElement)) {
+        on.checked = h.enabled === true;
+        if (h.from) from.value = h.from;
+        if (h.to) to.value = h.to;
+    }
+    document.getElementById('queue-hours-fields')?.classList.toggle('hidden', !on.checked);
+    const zoneEl = document.getElementById('queue-hours-zone');
+    if (zoneEl) zoneEl.textContent = i18nTf('queue.hours.zone', { zone }, `Time zone: ${zone}`);
+    const banner = document.getElementById('queue-hours-banner');
+    if (!banner) return;
+    const waiting = !hoursOpen(h);
+    banner.classList.toggle('hidden', !waiting);
+    if (!waiting) return;
+    document.getElementById('queue-hours-title').textContent = i18nTf('queue.hours.waiting', { time: h.from }, `Downloads wait until ${h.from}`);
+    document.getElementById('queue-hours-body').textContent = i18nTf(
+        'queue.hours.waiting_body',
+        { from: h.from, to: h.to, zone: h.timezone },
+        `Download hours are ${h.from}–${h.to} (${h.timezone}). Set a file to high priority to start it now.`,
+    );
+}
+async function saveHours() {
+    const [on, from, to] = hoursForm();
+    const error = document.getElementById('queue-hours-error');
+    const wrong = on.checked && (!from.value || !to.value || from.value === to.value);
+    error?.classList.toggle('hidden', !wrong);
+    document.getElementById('queue-hours-fields')?.classList.toggle('hidden', !on.checked);
+    if (wrong) return;
+    const hours = on.checked
+        ? { enabled: true, from: from.value, to: to.value, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }
+        : { enabled: false };
+    try {
+        await api.post('/api/config', { download: { schedule: { hours } } });
+        scheduleConfig = { ...(scheduleConfig || {}), hours };
+        syncHours();
+        showToast(i18nT('queue.hours.saved', 'Download hours updated'), 'success');
+    } catch (e) {
+        showToast(i18nTf('queue.toast.action_failed', { msg: e.message }, `Action failed: ${e.message}`), 'error');
+    }
 }
 async function saveSchedule() {
     const sel = document.getElementById('queue-schedule-policy');
@@ -826,7 +885,7 @@ async function saveSchedule() {
     };
     try {
         await api.post('/api/config', { download: { schedule } });
-        scheduleConfig = schedule;
+        scheduleConfig = { ...schedule, hours: scheduleConfig?.hours };
         showToast(i18nT('queue.schedule.saved', 'Download order updated'), 'success');
     } catch (e) {
         showToast(
@@ -849,6 +908,7 @@ function bindScheduleControl() {
         void saveSchedule();
     });
     thr?.addEventListener('change', () => void saveSchedule());
+    for (const field of hoursForm()) field?.addEventListener('change', () => void saveHours());
 }
 
 // ============ Reconcile ============

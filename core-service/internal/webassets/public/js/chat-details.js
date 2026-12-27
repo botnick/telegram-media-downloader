@@ -24,6 +24,7 @@ import { t as i18nT, tf as i18nTf, ready as i18nReady } from './i18n.js';
 import { confirmSheet, openSheet } from './sheet.js';
 import { navigate } from './router.js';
 import { ws } from './ws.js';
+import { openRulesTest, readRules, rulesHtml } from './chat-rules.js';
 import { saveChatConfig, saveChatConfigResult, findConfigGroup, findDialog } from './add-sheet.js';
 import {
     dashboardPrefsLoaded,
@@ -1084,6 +1085,7 @@ function render() {
                         </button>`,
                     ).join('')}
                 </div>
+                ${rulesHtml(g?.rules)}
                 ${forumTopics.length ? `
                     <section class="cd-topic-section cd-more" aria-labelledby="cd-topics-title">
                         <div class="cd-more-body">
@@ -1672,6 +1674,13 @@ function topicsPatch() {
     };
 }
 
+function saveRules(delay) {
+    const rules = readRules();
+    if (!rules) return;
+    if (!cur.group) cur.draftTouched = true;
+    queueSave({ rules }, delay);
+}
+
 function globalCaptionPatch() {
     return {
         autoForward: {
@@ -2099,6 +2108,11 @@ function onClick(e) {
         return;
     }
     if (t.closest('[data-cd-pick]')) return void openDestinationPicker();
+    if (t.closest('[data-rules-test]')) {
+        const rules = readRules();
+        if (rules) void openRulesTest(cur.id, rules, filtersNow());
+        return;
+    }
     const accessBtn = t.closest('[data-cd-access]');
     if (accessBtn) return void onAccessAction(accessBtn.dataset.cdAccess, accessBtn);
     if (t.closest('#group-data-delete-files-btn')) return void deleteFiles();
@@ -2232,7 +2246,9 @@ async function onChange(e) {
         return;
     }
     const id = e.target.id;
-    if (e.target.matches('[data-global-caption-mode]')) {
+    if (e.target.closest('[data-rules]')) {
+        saveRules(0);
+    } else if (e.target.matches('[data-global-caption-mode]')) {
         document.querySelector('[data-global-caption-override-wrap]')?.classList.toggle('hidden', e.target.value !== 'custom');
         document.querySelector('[data-global-caption-regex-wrap]')?.classList.toggle('hidden', e.target.value !== 'custom');
         queueSave(globalCaptionPatch(), 0);
@@ -2340,7 +2356,9 @@ function onInput(e) {
         return;
     }
     const id = e.target.id;
-    if (e.target.closest('[data-global-caption]')) {
+    if (e.target.closest('[data-rules]')) {
+        saveRules(TEXT_SAVE_MS);
+    } else if (e.target.closest('[data-global-caption]')) {
         if (e.target.matches('[data-global-caption-regex]')) return;
         queueSave(globalCaptionPatch(), TEXT_SAVE_MS);
     } else if (e.target.closest('[data-forward-route]')) {

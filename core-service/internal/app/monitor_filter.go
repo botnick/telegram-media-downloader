@@ -22,9 +22,16 @@ func (a *App) monitorFilter(ctx context.Context, accountID string, message *tg.M
 }
 
 func (a *App) monitorFilterConfig(ctx context.Context, cfg map[string]any, accountID string, message *tg.Message, updates tg.UpdatesClass) (engine.Target, bool, error) {
+	target, reason, err := a.monitorVerdict(ctx, cfg, accountID, message, updates)
+	return target, err == nil && reason == "", err
+}
+
+// monitorVerdict decides whether a message is downloaded: an empty reason
+// accepts it, otherwise reason is one of the reject… codes.
+func (a *App) monitorVerdict(ctx context.Context, cfg map[string]any, accountID string, message *tg.Message, updates tg.UpdatesClass) (engine.Target, string, error) {
 	media, err := telegram.MessageAttachment(message)
 	if err != nil {
-		return engine.Target{}, false, err
+		return engine.Target{}, "", err
 	}
 	var rawID string
 	switch peer := message.PeerID.(type) {
@@ -55,42 +62,42 @@ func (a *App) monitorFilterConfig(ctx context.Context, cfg map[string]any, accou
 		}
 	}
 	if group == nil || (group["enabled"] != true && engine.Origin(ctx) != "history" && engine.Origin(ctx) != "url" && engine.Origin(ctx) != "stories") || group["suspended"] == true || chatCompleted(group) {
-		return engine.Target{}, false, nil
+		return engine.Target{}, rejectOff, nil
 	}
 	if pin := toString(group["monitorAccount"]); pin != "" && pin != accountID {
-		return engine.Target{}, false, nil
+		return engine.Target{}, rejectOff, nil
 	}
 	if peer := toString(group["ownerPeerId"]); peer != "" && peer != "local" {
 		var raw string
 		err := a.db.Reader.QueryRowContext(ctx, `SELECT value FROM kv WHERE key='peer_id'`).Scan(&raw)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return engine.Target{}, false, err
+			return engine.Target{}, "", err
 		}
 		var self string
 		if err == nil {
 			if err = json.Unmarshal([]byte(raw), &self); err != nil {
-				return engine.Target{}, false, err
+				return engine.Target{}, "", err
 			}
 		}
 		if self != peer {
-			return engine.Target{}, false, nil
+			return engine.Target{}, rejectOff, nil
 		}
 	}
 	// An explicit message link selects its media regardless of subscription
 	// filters. Account pinning, suspension and peer ownership still apply.
 	if engine.Origin(ctx) == "url" || engine.Origin(ctx) == "stories" {
-		return engine.Target{ID: toString(group["id"]), Name: toString(group["name"])}, true, nil
+		return engine.Target{ID: toString(group["id"]), Name: toString(group["name"])}, "", nil
 	}
 	if channel := commentsChannelID(toString(group["commentsOf"])); channel != 0 && isAutomaticForward(message, channel) {
-		return engine.Target{}, false, nil
+		return engine.Target{}, rejectComments, nil
 	}
 	filters, _ := group["filters"].(map[string]any)
 	key := media.FilterKey()
 	if filters[key] == false || (key == "stickers" && filters[key] != true) {
-		return engine.Target{}, false, nil
+		return engine.Target{}, rejectType, nil
 	}
 	if oversized(cfg, key, media, toString(group["id"])) {
-		return engine.Target{}, false, nil
+		return engine.Target{}, rejectSizeLimit, nil
 	}
 	users, _ := group["trackUsers"].(map[string]any)
 	if users["enabled"] == true && users["mode"] != "all" {
@@ -124,7 +131,7 @@ func (a *App) monitorFilterConfig(ctx context.Context, cfg map[string]any, accou
 			}
 		}
 		if users["mode"] == "whitelist" && !tracked || users["mode"] == "blacklist" && tracked {
-			return engine.Target{}, false, nil
+			return engine.Target{}, rejectSender, nil
 		}
 	}
 	topics, _ := group["topics"].(map[string]any)
@@ -142,10 +149,13 @@ func (a *App) monitorFilterConfig(ctx context.Context, cfg map[string]any, accou
 			}
 		}
 		if topics["mode"] == "whitelist" && !listed || topics["mode"] == "blacklist" && listed {
-			return engine.Target{}, false, nil
+			return engine.Target{}, rejectTopic, nil
 		}
 	}
-	return engine.Target{ID: toString(group["id"]), Name: toString(group["name"])}, true, nil
+	if reason := a.rulesReject(ctx, group, accountID, media, message); reason != "" {
+		return engine.Target{}, reason, nil
+	}
+	return engine.Target{ID: toString(group["id"]), Name: toString(group["name"])}, "", nil
 }
 
 // oversized applies diskManagement.maxVideoSize / maxImageSize (#131).

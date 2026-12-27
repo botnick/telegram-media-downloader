@@ -7914,6 +7914,90 @@ body:not(.in-chat) [data-chat-only] {
     gap: 8px;
     padding: 0 14px 14px;
 }
+.cd-more:not(:last-child) {
+    margin-bottom: 0;
+}
+/* Download rules (js/chat-rules.js) */
+.rulep-types,
+.rulep-range > div,
+.qh-times {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.rulep-types select {
+    flex: 0 0 auto;
+    width: auto;
+}
+.rulep-types input,
+.rulep-range input {
+    flex: 1 1 0;
+    min-width: 0;
+}
+.rulep-ranges {
+    display: grid;
+    gap: 8px 16px;
+}
+@media (min-width: 640px) {
+    .rulep-ranges {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+.rulep-range input[aria-invalid="true"] {
+    border-color: #e5484d;
+}
+.qh-times input {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    padding-inline: 8px;
+    font-size: 14px;
+}
+.rulep-test {
+    display: grid;
+    gap: 12px;
+}
+.rulep-sum {
+    font-size: 14px;
+    color: var(--tg-text);
+}
+.rulep-item {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px 0;
+    border-top: 1px solid var(--tg-border);
+}
+.rulep-item[hidden] {
+    display: none;
+}
+.rulep-item > i {
+    font-size: 18px;
+    color: var(--tg-textSecondary);
+}
+.rulep-item[data-pass="true"] > i,
+.rulep-item[data-pass="true"] .rulep-why {
+    color: #2fb344;
+}
+.rulep-name {
+    font-size: 14px;
+    color: var(--tg-text);
+    overflow-wrap: anywhere;
+}
+.rulep-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 13px;
+    color: var(--tg-textSecondary);
+    overflow-wrap: anywhere;
+}
+.rulep-facts,
+.rulep-why {
+    font-size: 12px;
+    color: var(--tg-textSecondary);
+}
 .cd-stats {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

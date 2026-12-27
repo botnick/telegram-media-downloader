@@ -186,7 +186,7 @@ func (c *Controller) Snapshot(ctx context.Context) (map[string]any, error) {
 	schedule := c.work.Schedule()
 	return map[string]any{"active": active, "queued": queued, "recent": recent, "globalPaused": globalPaused, "pausedCount": pausedCount, "workers": status["workers"], "pending": status["queue"], "engineRunning": status["state"] == "running", "maxSpeed": maxSpeed,
 		"finishedTotals": finishedTotals(counts), "disk": c.disk.status(),
-		"schedule": map[string]any{"policy": schedule.Policy, "thresholdMB": float64(schedule.ThresholdBytes) / (1024 * 1024), "maxWaitMin": schedule.MaxWait.Minutes()}}, nil
+		"schedule": map[string]any{"policy": schedule.Policy, "thresholdMB": float64(schedule.ThresholdBytes) / (1024 * 1024), "maxWaitMin": schedule.MaxWait.Minutes(), "hours": schedule.hoursStatus(time.Now())}}, nil
 }
 
 // SnapshotFailedLimit bounds the failed rows carried by the snapshot; older

@@ -61,6 +61,7 @@ type App struct {
 	bootID               string
 	fullBackups          fullBackupDownloads
 	imports              importState
+	albums               albumCaptions
 	relink               relinkState
 	archiveJobs          archiveJobState
 	topicNames           topicNameCache
@@ -300,6 +301,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 		fmt.Fprintf(cfg.Output, "Media cleanup remains pending: %v\n", err)
 	}
 	a.monitor = engine.New(db.Writer, db.Reader, cfg.DataDir, cfg.AccountFactory, a.monitorFilter, engine.ForwardSinkAdapter{ForwardSink: engine.ForwardSink(a.ingestWorkWithForward)}, a.monitorEvent)
+	a.albums.fetch = a.monitor.AlbumMessages
 	a.monitor.SetLiveRoute(a.routeLiveScan)
 	a.monitor.SetUpdateObserver(a.observeRescueUpdate)
 	a.monitor.SetMessageArchiver(a.archiveLiveMessage)

@@ -147,6 +147,25 @@ func (c *Controller) DefaultAccountID() string {
 	return run.ids[0]
 }
 
+type albumSource interface {
+	AlbumMessages(context.Context, *tg.Message) ([]*tg.Message, error)
+}
+
+// AlbumMessages reads the whole album of a message through one account.
+func (c *Controller) AlbumMessages(ctx context.Context, accountID string, message *tg.Message) ([]*tg.Message, error) {
+	c.mu.Lock()
+	run := c.run
+	c.mu.Unlock()
+	if run == nil {
+		return nil, ErrEngineNotRunning
+	}
+	source, ok := run.accounts[accountID].(albumSource)
+	if !ok {
+		return nil, fmt.Errorf("account %s cannot read albums", accountID)
+	}
+	return source.AlbumMessages(ctx, message)
+}
+
 // AccountFloodWaitUntil reports the FloodWait gate for one account, if open
 // runtime work is currently waiting for Telegram to reopen that account.
 func (c *Controller) AccountFloodWaitUntil(accountID string) time.Time {

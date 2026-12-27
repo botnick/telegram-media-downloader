@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -42,7 +43,36 @@ type Schedule struct {
 	Policy         string
 	ThresholdBytes int64         // ScheduleThreshold: files below this size go first
 	MaxWait        time.Duration // size policies: 0 never promotes waiting jobs
+	// Download hours: minutes after midnight in Zone, may pass midnight.
+	// From == To or no Zone downloads all day.
+	From, To int
+	Zone     *time.Location
 }
+
+// Open reports whether waiting downloads may start at now.
+func (s Schedule) Open(now time.Time) bool {
+	if s.Zone == nil || s.From == s.To {
+		return true
+	}
+	local := now.In(s.Zone)
+	minute := local.Hour()*60 + local.Minute()
+	if s.From < s.To {
+		return minute >= s.From && minute < s.To
+	}
+	return minute >= s.From || minute < s.To
+}
+
+func (s Schedule) hoursStatus(now time.Time) map[string]any {
+	if s.Zone == nil || s.From == s.To {
+		return map[string]any{"enabled": false, "open": true}
+	}
+	clock := func(m int) string { return fmt.Sprintf("%02d:%02d", m/60, m%60) }
+	return map[string]any{"enabled": true, "open": s.Open(now), "from": clock(s.From), "to": clock(s.To), "timezone": s.Zone.String()}
+}
+
+// outsideHours is what still starts outside the download hours: media that
+// may vanish, jobs marked high priority and links and stories asked for now.
+const outsideHours = ` AND (ttl_seconds>0 OR priority>0 OR origin IN ('url','stories'))`
 
 func (s Schedule) normalized() Schedule {
 	if !ValidSchedulePolicy(s.Policy) {
@@ -127,6 +157,9 @@ func (c *Controller) SetSchedule(schedule Schedule) {
 		c.wake(run)
 	}
 }
+
+// DownloadsOpen reports whether queued downloads may start now.
+func (c *Controller) DownloadsOpen() bool { return c.work.Schedule().Open(time.Now()) }
 
 // SetPriority works while the engine is stopped too: it only changes the
 // order in which queued jobs will start.

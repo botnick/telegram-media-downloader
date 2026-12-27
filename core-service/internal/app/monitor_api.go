@@ -126,11 +126,49 @@ func scheduleFromConfig(download map[string]any) engine.Schedule {
 	if maxWait < 0 || maxWait > 7*24*60 {
 		maxWait = 120
 	}
-	return engine.Schedule{
+	schedule := engine.Schedule{
 		Policy:         policy,
 		ThresholdBytes: int64(thresholdMB * 1024 * 1024),
 		MaxWait:        time.Duration(maxWait * float64(time.Minute)),
 	}
+	if hours, _ := raw["hours"].(map[string]any); hours["enabled"] == true && validateHours(hours) == "" {
+		schedule.From, _ = clockMinutes(hours["from"])
+		schedule.To, _ = clockMinutes(hours["to"])
+		schedule.Zone, _ = time.LoadLocation(toString(hours["timezone"]))
+	}
+	return schedule
+}
+
+// clockMinutes reads "HH:MM" as minutes after midnight.
+func clockMinutes(value any) (int, bool) {
+	text, _ := value.(string)
+	t, err := time.Parse("15:04", text)
+	return t.Hour()*60 + t.Minute(), err == nil && len(text) == 5
+}
+
+func validateHours(value any) string {
+	hours, ok := value.(map[string]any)
+	if !ok {
+		return "download.schedule.hours must be an object"
+	}
+	if on, present := hours["enabled"]; present {
+		if _, ok := on.(bool); !ok {
+			return "download.schedule.hours.enabled must be true or false"
+		}
+	}
+	if hours["enabled"] != true {
+		return ""
+	}
+	from, ok := clockMinutes(hours["from"])
+	to, okTo := clockMinutes(hours["to"])
+	if !ok || !okTo || from == to {
+		return "download.schedule.hours needs two different times, written HH:MM"
+	}
+	zone, _ := hours["timezone"].(string)
+	if _, err := time.LoadLocation(zone); err != nil || zone == "" {
+		return "download.schedule.hours.timezone is not a known time zone"
+	}
+	return ""
 }
 func (a *App) setAutoStart(ctx context.Context, value bool) error {
 	a.configMu.Lock()
@@ -230,8 +268,10 @@ func (a *App) ingestWorkWithForward(ctx context.Context, work *engine.Work, mess
 		return err
 	}
 	allowed := false
+	var chat map[string]any
 	for _, group := range configuredGroupList(cfg) {
 		if toString(group["id"]) == work.GroupID {
+			chat = group
 			pin := toString(group["monitorAccount"])
 			allowed = (group["enabled"] == true || work.Origin == "history" || work.Origin == "url" || work.Origin == "stories") && group["suspended"] != true && !chatCompleted(group) && (pin == "" || pin == work.AccountID)
 			break
@@ -240,9 +280,9 @@ func (a *App) ingestWorkWithForward(ctx context.Context, work *engine.Work, mess
 	if !allowed {
 		return engine.ErrFiltered
 	}
-	// Size limits saved after an item was queued still apply (#131).
+	// Size limits (#131) and rules saved after an item was queued still apply.
 	if work.Origin == "live" || work.Origin == "history" {
-		if media, err := telegram.MessageAttachment(message); err == nil && oversized(cfg, media.FilterKey(), media, work.GroupID) {
+		if media, err := telegram.MessageAttachment(message); err == nil && (oversized(cfg, media.FilterKey(), media, work.GroupID) || a.rulesReject(ctx, chat, work.AccountID, media, message) != "") {
 			return engine.ErrFiltered
 		}
 	}
