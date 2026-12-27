@@ -1,5 +1,5 @@
 {
-    "version": "3.38.0",
+    "version": "3.39.0",
     "description": "Telegram Media Downloader: download, organize and back up media from Telegram chats, with a web dashboard.",
     "homepage": "https://github.com/botnick/telegram-media-downloader",
     "license": "MIT",
@@ -17,12 +17,12 @@
     },
     "architecture": {
         "64bit": {
-            "url": "https://github.com/botnick/telegram-media-downloader/releases/download/v3.38.0/tgdl-server-v3.38.0-windows-amd64.tar.gz",
-            "hash": "fcd18bc618a1806b205a695e5c5cf9a325805bacad56a4d4c56add13da1fc7e0"
+            "url": "https://github.com/botnick/telegram-media-downloader/releases/download/v3.39.0/tgdl-server-v3.39.0-windows-amd64.tar.gz",
+            "hash": "ef54efee776654e5af7cec263b88c1c627c81562c061d5f78efaa39fd84192a6"
         },
         "arm64": {
-            "url": "https://github.com/botnick/telegram-media-downloader/releases/download/v3.38.0/tgdl-server-v3.38.0-windows-arm64.tar.gz",
-            "hash": "bbca832781e52137074e7e672db143473f5c36a104f1c290dd4ddd26e29f476d"
+            "url": "https://github.com/botnick/telegram-media-downloader/releases/download/v3.39.0/tgdl-server-v3.39.0-windows-arm64.tar.gz",
+            "hash": "667aed20b4951540dd8ab683c61ad62d06d5b3b259952e82eadda98bb247f503"
         }
     },
     "bin": "tgdl-server.exe",
