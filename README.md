@@ -131,7 +131,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
 
 **Library**
 - Duplicates skipped by Telegram media identity, confirmed by SHA-256, plus a
-  duplicate finder with bulk delete
+  duplicate finder with bulk delete that also finds the same photo or video in
+  another size or quality
 - Gallery with thumbnails, search, pins, bulk delete and ZIP download
 - Video player with MP4 faststart and seekbar hover previews; signed,
   expiring share links

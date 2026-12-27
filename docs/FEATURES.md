@@ -118,6 +118,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - **Skip duplicates before downloading** by Telegram media identity, then
   confirm by SHA-256 after transfer. A forwarded copy is stored once.
 - **Duplicate finder**: scan the library and bulk-delete the extra copies.
+- **Look-alike finder**: the same photo or video saved again smaller, in worse
+  quality or with a channel's name on it. Compare the files, keep the best and
+  delete the others; the pin and caption move to the kept file.
 - **Media facts** (MIME type, size in pixels, duration, forward origin) are
   recorded for every download.
 - **Split-disk installs**: keep media on another disk with

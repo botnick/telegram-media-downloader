@@ -1366,8 +1366,8 @@ function renderPage(page, params = {}) {
         _setPageText('title', 'maintenance.duplicates.title', 'Find duplicate files');
         _setPageText(
             'subtitle',
-            'maintenance.duplicates.subtitle',
-            'Hash every file and reclaim space from byte-identical copies',
+            'maintenance.hub.duplicates.body',
+            'Free space from copies: exact ones, and photos or videos that look alike.',
         );
         import('./maintenance-duplicates.js')
             .then((m) => m.init())

@@ -642,6 +642,12 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `GET` | `/api/maintenance/dedup/status` | Admin | Scan progress. |
 | `POST` | `/api/maintenance/dedup/delete` | Admin | Delete chosen duplicates. |
 | `GET` | `/api/maintenance/dedup/delete/status` | Admin | Delete progress. |
+| `GET` | `/api/maintenance/similar` | Admin | Look-alike check: `{scan:{running,done,total,skipped,finishedAt,error?}, files, left}`; `left` files were not checked yet. |
+| `POST` | `/api/maintenance/similar/scan` | Admin | Check the photos and videos that were not checked yet. |
+| `POST` | `/api/maintenance/similar/scan/stop` | Admin | Stop the check; the next one continues. |
+| `GET` | `/api/maintenance/similar/sets` | Admin | Groups that look alike, the 300 largest, best file first: `{sets:[{files,frees}], count, extra, frees}`. `near=1` is less strict. |
+| `POST` | `/api/maintenance/similar/keep` | Admin | `{groups:[{keep, remove:[id]}]}`: delete the others of each group. Progress is that of the duplicate delete. |
+| `POST` | `/api/maintenance/similar/apart` | Admin | `{ids}`: these files are not the same; do not group them again. |
 | `GET` | `/api/maintenance/thumbs/stats` | Admin | Thumbnail coverage. |
 | `GET` | `/api/maintenance/thumbs/list` | Admin | Thumbnail list. |
 | `POST` | `/api/maintenance/thumbs/build-all` | Admin | Build missing thumbnails. |
@@ -891,7 +897,7 @@ Connect to `ws://<host>:3000/ws` (or `wss://` behind TLS). An upgrade on `/` is 
 | Monitor | `monitor_state`, `monitor_status_push`, `resync_dialogs_progress`/`_done`, `restart_monitor_progress`/`_done` |
 | Chats | `groups_refreshed`, `groups_refresh_info_progress`/`_done`, `groups_refresh_photos_progress`/`_done`, `chat_access_changed`, `chat_access_recheck_progress`/`_done`, `chat_leave_batch_progress`/`_done`, `group_files_deleted`, `group_purged`, `group_purge_progress`/`_done` |
 | History backfill | `history_progress`, `history_done`, `history_error`, `history_cancelled`, `history_cancelling`, `history_deleted`, `history_cleared` |
-| Maintenance | `integrity_swept`, `db_integrity_progress`/`_done`, `db_vacuum_progress`/`_done`, `files_verify_progress`/`_done`, `reindex_progress`/`_done`, `dedup_progress`/`_done`, `dedup_delete_progress`/`_done`, `thumbs_progress`/`_done`, `thumbs_rebuild_progress`/`_done`, `faststart_progress`/`_done`, `recovery_bulk_progress`/`_done`, `disk_rotator_swept` (admin), `purge_all_progress`/`_done`, `purge_all` |
+| Maintenance | `integrity_swept`, `db_integrity_progress`/`_done`, `db_vacuum_progress`/`_done`, `files_verify_progress`/`_done`, `reindex_progress`/`_done`, `dedup_progress`/`_done`, `dedup_delete_progress`/`_done`, `similar_progress`/`_done`, `thumbs_progress`/`_done`, `thumbs_rebuild_progress`/`_done`, `faststart_progress`/`_done`, `recovery_bulk_progress`/`_done`, `disk_rotator_swept` (admin), `purge_all_progress`/`_done`, `purge_all` |
 | Rescue | `rescued`, `rescue_sweep_done` |
 | Backup (admin sockets only) | `backup_progress`, `backup_done`, `backup_error`, `backup_queue_drained`, `backup_destination_added`, `backup_destination_updated`, `backup_destination_removed`, `log` |
 | Cluster | `peer_catalog_update`, `cluster_sweep_progress`/`_done` |

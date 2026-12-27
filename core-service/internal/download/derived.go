@@ -42,7 +42,7 @@ func (l *Library) InvalidateDerived(ctx context.Context, tx *sql.Tx, id int64) e
 			return err
 		}
 	}
-	for _, table := range []string{"image_embeddings", "image_tags", "faces", "seekbar_sprites"} {
+	for _, table := range []string{"image_embeddings", "image_tags", "faces", "seekbar_sprites", "tgdl_looks"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE download_id=?", id); err != nil {
 			return err
 		}

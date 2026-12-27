@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -666,6 +667,10 @@ func (a *App) runBulkDelete(idList []int64, paths []string) (map[string]any, err
 	// Record existing physical files, then count only those actually removed by
 	// the reference-aware cleanup. Unknown IDs still count as requested work.
 	existing := map[string]bool{}
+	given := map[int64]bool{}
+	for _, id := range idList {
+		given[id] = true
+	}
 	processed := len(paths)
 	for _, id := range ids {
 		var path string
@@ -674,17 +679,18 @@ func (a *App) runBulkDelete(idList []int64, paths []string) (map[string]any, err
 				f.Close()
 				existing[strings.ReplaceAll(path, "\\", "/")] = true
 			}
-			for _, input := range idList {
-				if input == id {
-					processed++
-					break
-				}
+			if given[id] {
+				processed++
 			}
 		}
 	}
-	deleted, err := a.deleteRows(r, ids, nil)
-	if err != nil {
-		return nil, err
+	deleted := int64(0)
+	for ids := range slices.Chunk(ids, 500) {
+		n, err := a.deleteRows(r, ids, nil)
+		if err != nil {
+			return nil, err
+		}
+		deleted += n
 	}
 	unlinked := 0
 	for path := range existing {

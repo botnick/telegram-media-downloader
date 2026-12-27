@@ -54,9 +54,9 @@ export const TOOLS = {
         name: ['nav.maintenance.duplicates', 'Duplicates'],
         desc: [
             'maintenance.hub.duplicates.body',
-            'Hash every file and reclaim space from byte-identical copies.',
+            'Free space from copies: exact ones, and photos or videos that look alike.',
         ],
-        words: 'dedup duplicate hash reclaim space copies',
+        words: 'dedup duplicate hash reclaim space copies similar look alike near photo video',
     },
     thumbs: {
         icon: 'ri-image-2-line',

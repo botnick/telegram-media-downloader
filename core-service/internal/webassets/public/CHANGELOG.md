@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.34.0] — 2026-12-27
+### Added
+- **Photos and videos that look alike.** **Settings → Tools → Library health → Duplicates** has a second list, **Look alike**: the same photo or video saved again smaller, in worse quality or with a channel's name on it. Until now only copies that were the same to the byte were found.
+  - Press **Check** once; later checks only look at new files. It runs in the background at low priority and can be stopped and continued.
+  - Each group shows the files side by side with their size in pixels and bytes, best one first. The best is kept and the others are marked for deletion; change that with a tap. Tap a picture to compare the files in the same place, videos too.
+  - **Not the same** keeps a group from coming back. **Nearly the same too** also finds small crops, big watermarks and the same picture in other colours.
+  - The kept file takes over the pin and the caption of the deleted ones. Nothing is deleted when the file to keep is missing from the disk.
+- `/api/maintenance/similar` endpoints, `similar_progress` and `similar_done` events.
+### Changed
+- Service worker cache version `v334000`.
+### Fixed
+- Deleting more than about 1,000 duplicates, or 2,000 selected files, at once failed.
+- After the last duplicates were deleted, the list still showed them.
+
 ## [3.33.0] — 2026-12-27
 ### Added
 - **The library finds captions.** The search box looks at what was written with a file on Telegram, in any language, next to file and chat names. An album's caption finds every file of the album.

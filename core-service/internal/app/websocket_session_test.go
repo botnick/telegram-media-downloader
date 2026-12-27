@@ -80,8 +80,9 @@ func requireSocketClosed(t *testing.T, c *websocket.Conn) {
 		if err = c.ReadJSON(&event); err != nil {
 			break
 		}
-		// The start-up push can already be on its way when the session ends.
-		if event["type"] != "power_status" {
+		// The start-up and status pushes can already be on their way when
+		// the session ends.
+		if event["type"] != "power_status" && event["type"] != "monitor_status_push" {
 			t.Fatalf("revoked socket received %v", event["type"])
 		}
 	}

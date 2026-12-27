@@ -485,6 +485,22 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("post facts schema: %w", err)
 		}
 	}
+	// Look-alikes: what a picture or video shows, as internal/looks stores it
+	// (NULL when it has nothing to compare), and the pairs a person told apart.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_looks (
+			download_id INTEGER PRIMARY KEY REFERENCES downloads(id) ON DELETE CASCADE,
+			prints BLOB, width INTEGER, height INTEGER, duration_ms INTEGER)`,
+		`CREATE TABLE IF NOT EXISTS tgdl_looks_apart (
+			a INTEGER NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,
+			b INTEGER NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,
+			PRIMARY KEY(a, b)) WITHOUT ROWID`,
+		`CREATE INDEX IF NOT EXISTS idx_looks_apart_b ON tgdl_looks_apart(b)`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("look-alike schema: %w", err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_downloads_topic ON downloads(group_id, topic_id, id) WHERE topic_id IS NOT NULL`); err != nil {
 		return 0, err
 	}

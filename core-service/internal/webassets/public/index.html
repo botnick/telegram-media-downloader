@@ -2286,7 +2286,12 @@
                 <!-- Maintenance / Duplicates page (admin-only) -->
                 <div id="page-maintenance-duplicates" class="hidden max-w-5xl mx-auto px-3 sm:px-4" data-admin-only
                      data-page-title-key="maintenance.duplicates.title"
-                     data-page-subtitle-key="maintenance.duplicates.subtitle">
+                     data-page-subtitle-key="maintenance.hub.duplicates.body">
+                    <div class="gf-seg dup-modes" role="radiogroup" data-i18n-aria-label="maintenance.duplicates.title" aria-label="Find duplicate files">
+                        <button type="button" role="radio" class="gf-seg-btn" data-dup-mode="exact" aria-checked="true"><span data-i18n="maintenance.similar.mode_exact">Exact copies</span></button>
+                        <button type="button" role="radio" class="gf-seg-btn" data-dup-mode="similar" aria-checked="false"><span data-i18n="maintenance.similar.mode">Look alike</span></button>
+                    </div>
+                    <div id="dup-exact">
                     <section class="bg-tg-panel rounded-xl p-4 mb-3">
                         <div class="flex items-start justify-between gap-3 flex-wrap">
                             <div class="min-w-0">
@@ -2419,6 +2424,30 @@
                             </button>
                         </div>
                     </section>
+                    </div>
+                    <div id="dup-similar" class="hidden">
+                        <section class="bg-tg-panel rounded-xl p-4 mb-3">
+                            <h2 class="text-tg-text text-base font-semibold" data-i18n="maintenance.similar.title">Photos and videos that look alike</h2>
+                            <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="maintenance.similar.help">The same photo or video saved again smaller, in worse quality or with a channel's name on it. The first check takes a while; later ones only look at new files.</p>
+                            <div class="sim-bar-row">
+                                <span id="sim-status" class="text-sm text-tg-text"></span>
+                                <button id="sim-scan" type="button" class="tg-btn sim-main"><i class="ri-search-line" aria-hidden="true"></i><span data-i18n="maintenance.similar.scan">Check</span></button>
+                                <button id="sim-stop" type="button" class="tg-btn-secondary sim-main hidden"><i class="ri-stop-circle-line" aria-hidden="true"></i><span data-i18n="maintenance.duplicates.stop_scan">Stop</span></button>
+                            </div>
+                            <div id="sim-progress" class="hidden mt-3">
+                                <div id="sim-progress-text" class="text-xs text-tg-textSecondary mb-1.5 tabular-nums"></div>
+                                <div class="h-2 bg-tg-bg/60 rounded overflow-hidden"><div id="sim-bar" class="h-full bg-tg-blue transition-all" style="width:0%"></div></div>
+                            </div>
+                            <p id="sim-error" class="hidden mt-2 text-xs text-red-400" role="alert"></p>
+                            <div class="gf-seg sim-near" role="radiogroup" data-i18n-aria-label="maintenance.similar.how" aria-label="How alike">
+                                <button type="button" role="radio" class="gf-seg-btn" data-sim-near="0" aria-checked="true"><span data-i18n="maintenance.similar.same">Same picture</span></button>
+                                <button type="button" role="radio" class="gf-seg-btn" data-sim-near="1" aria-checked="false"><span data-i18n="maintenance.similar.near">Nearly the same too</span></button>
+                            </div>
+                        </section>
+                        <div id="sim-total" class="hidden sim-total"><span id="sim-total-label"></span><button id="sim-all" type="button" class="sim-act sim-act-red"><i class="ri-delete-bin-line" aria-hidden="true"></i><span id="sim-all-label"></span></button></div>
+                        <div id="sim-empty" class="hidden text-center py-8 text-sm text-tg-textSecondary" data-i18n="maintenance.similar.empty">No photos or videos look alike.</div>
+                        <div id="sim-list"></div>
+                    </div>
                 </div>
 
                 <!-- Maintenance / Thumbnails page (admin-only) -->

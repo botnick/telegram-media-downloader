@@ -377,3 +377,6 @@ func NewMeta(id int64, duration float64, plan Plan, format string, size, sourceS
 		GeneratedAt: generated.UnixMilli(),
 	}
 }
+
+// RunLowPriority runs a media tool behind everything else on the machine.
+func RunLowPriority(cmd *exec.Cmd) error { return runLowPriority(cmd) }

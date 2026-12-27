@@ -21,6 +21,7 @@ import { showToast, escapeHtml, parseServerTime } from './utils.js';
 import { confirmSheet } from './sheet.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { fileTokenQuery } from './media-url.js';
+import { initSimilar, similarOpen } from './similar.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -790,14 +791,16 @@ function _wireWs() {
                 'info',
             );
         } else if (!sets.length) {
-            showToast(
-                i18nTf(
-                    'maintenance.dedup.none',
-                    { scanned: m?.scanned ?? 0 },
-                    `No duplicates found — scanned ${m?.scanned ?? 0} files.`,
-                ),
-                'success',
+            // The sets of the scan before this one are gone.
+            _renderSets([]);
+            const none = i18nTf(
+                'maintenance.dedup.none',
+                { scanned: m?.scanned ?? 0 },
+                `No duplicates found — scanned ${m?.scanned ?? 0} files.`,
             );
+            const empty = $('dup-empty');
+            if (empty) empty.textContent = none;
+            showToast(none, 'success');
         }
         // Persisted summary just got a new entry — re-pull stats so the
         // panel shows "just now" + the new sets / reclaim numbers.
@@ -815,6 +818,7 @@ function _wireWs() {
 
     ws.on('dedup_delete_done', async (m) => {
         _setDeleteUi(false);
+        if (similarOpen()) return; // its own list shows the result
         if (m?.error) {
             showToast(
                 i18nTf('maintenance.failed', { msg: m.error }, `Failed: ${m.error}`),
@@ -1107,4 +1111,5 @@ export function init() {
     // start-on-mobile-pop-on-pc, and tab-revisit-mid-scan flows. State
     // lives on the server, the front-end is just a renderer.
     _recoverScanState();
+    initSimilar();
 }

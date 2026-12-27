@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -326,10 +327,22 @@ func (a *App) handleDedupDelete(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	removed, err := a.deleteRows(r, ids, paths)
-	if err != nil {
-		writeJSONError(w, 500, "dedup delete failed")
-		return
+	removed := int64(0)
+	for ids := range slices.Chunk(ids, 500) {
+		n, err := a.deleteRows(r, ids, nil)
+		if err != nil {
+			writeJSONError(w, 500, "dedup delete failed")
+			return
+		}
+		removed += n
+	}
+	for paths := range slices.Chunk(paths, 500) {
+		n, err := a.deleteRows(r, nil, paths)
+		if err != nil {
+			writeJSONError(w, 500, "dedup delete failed")
+			return
+		}
+		removed += n
 	}
 	missingFiles := 0
 	if len(body.IDs) == 1 {
