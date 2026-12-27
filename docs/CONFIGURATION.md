@@ -324,6 +324,28 @@ you set, such as disk rotation, rescue mode, cluster sweeps and *Delete after
 forward*. For a file in an archive location only its entry moves to the trash;
 the copy on that drive is not touched.
 
+### Deleted on Telegram
+
+When a post is deleted on Telegram, its file here stays and gets a mark.
+**Albums → Deleted on Telegram** (`#/deleted`) shows all of these files,
+latest first; in the library they carry a small sign, and the viewer says
+when the post was deleted.
+
+![Files whose posts were deleted on Telegram](screenshots/deleted-on-telegram.webp)
+
+- It works for every chat your accounts are in, without
+  [rescue mode](FEATURES.md) and without saved messages.
+- Telegram tells a deletion once, to accounts that are connected or come back
+  within a few days. What was deleted while the server was off for long may be
+  missing.
+- In private chats and small groups Telegram does not say which chat a
+  deletion belongs to. There the mark is set only when the server still knows
+  which account downloaded the file.
+- For a notice, switch on *Posts deleted on Telegram* for the
+  [Telegram bot](#telegram-alerts) or for [another app](#tell-other-apps).
+  Deletions that come together make one message. It is off at first, since
+  some chats delete all their posts after a while.
+
 ### Browser and apps
 
 **Settings → Browser and apps** gets posts into the library without opening
@@ -415,6 +437,7 @@ be connected.
 | Account | A Telegram account was signed out, which stops monitoring for every account until you remove it and add it again. Checked at every start and every 15 minutes while monitoring runs. |
 | Monitoring | Monitoring is switched on but has been down for more than 10 minutes. Not sent when an account alert already explains it. |
 | Backup | Files were given up after all retries, grouped by destination, at most every 6 hours for each. |
+| Deleted posts | Posts whose files are here were [deleted on Telegram](#deleted-on-telegram). Off at first. |
 | Daily summary | At **Summary time**, in the time zone of the browser that set it. Skipped when the server was off for the two hours after it. |
 
 Every problem is reported once when it starts. Disk problems are reported

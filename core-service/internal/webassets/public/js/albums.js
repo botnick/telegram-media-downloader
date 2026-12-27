@@ -18,6 +18,7 @@ const admin = () => state.role === 'admin';
 
 let _albums = null;
 let _tags = null;
+let _gone = null; // files whose post was deleted on Telegram
 let _allTags = false;
 let _failed = false;
 let _seq = 0;
@@ -49,7 +50,10 @@ async function _load() {
     const [albums, tags] = await Promise.allSettled([api.get('/api/albums'), api.get('/api/albums/hashtags?limit=500')]);
     if (seq !== _seq) return;
     _failed = albums.status === 'rejected';
-    if (!_failed) _albums = albums.value?.albums || [];
+    if (!_failed) {
+        _albums = albums.value?.albums || [];
+        _gone = albums.value?.gone || null;
+    }
     _tags = tags.status === 'fulfilled' ? tags.value : { total: 0, tags: [] };
     _render();
 }
@@ -65,7 +69,14 @@ function _render() {
     const make = admin()
         ? `<button type="button" class="tg-btn albums-new" data-album-new><i class="ri-add-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('albums.new', 'New album'))}</span></button>`
         : '';
-    const cards = _albums
+    const goneCover = _gone?.cover ? getThumbUrl({ id: _gone.cover }, 320) : null;
+    const gone = _gone
+        ? `<div class="album-card"><a href="#/deleted" class="album-open">
+                <span class="album-cover"><i class="ri-chat-delete-line" aria-hidden="true"></i>${goneCover ? `<img loading="lazy" decoding="async" alt="" src="${escapeHtml(goneCover)}">` : ''}</span>
+                <span class="album-name">${escapeHtml(i18nT('gone.title', 'Deleted on Telegram'))}</span>
+                <span class="album-count"><i class="ri-chat-delete-line" aria-hidden="true"></i> ${escapeHtml(_filesText(_gone.count))}</span></a></div>`
+        : '';
+    const cards = gone + _albums
         .map((a) => {
             const cover = a.cover ? getThumbUrl({ id: a.cover }, 320) : null;
             const more = escapeHtml(i18nTf('albums.more', { name: a.name }, `Actions for ${a.name}`));

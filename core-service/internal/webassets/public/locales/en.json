@@ -3669,5 +3669,10 @@
     "hooks.enabled": "Switched on",
     "hooks.reached": "Jellyfin answered. It works.",
     "hooks.sent": "Sent. Look whether it arrived.",
-    "hooks.remove_body": "Nothing more is sent there, and its address is deleted from this server."
+    "hooks.remove_body": "Nothing more is sent there, and its address is deleted from this server.",
+    "gone.title": "Deleted on Telegram",
+    "gone.badge": "Deleted on Telegram: {date}",
+    "gone.empty": "When a post is deleted on Telegram and its file is here, it shows up in this place.",
+    "alerts.event.gone": "Posts deleted on Telegram whose files are here",
+    "hooks.event.gone": "Posts deleted on Telegram"
 }

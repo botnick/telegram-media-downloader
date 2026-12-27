@@ -662,6 +662,25 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("picture text schema: %w", err)
 		}
 	}
+	// When the post of a file was deleted on Telegram (unix ms), as far as an
+	// older database knows: from the message archive and rescue mode.
+	var goneColumn int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('downloads') WHERE name='gone_at'`).Scan(&goneColumn); err != nil {
+		return 0, err
+	}
+	if goneColumn == 0 {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE downloads ADD COLUMN gone_at INTEGER`); err != nil {
+			return 0, fmt.Errorf("add deletion time: %w", err)
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE downloads SET gone_at=rescued_at WHERE rescued_at IS NOT NULL;
+			UPDATE downloads SET gone_at=m.deleted_at FROM (SELECT group_id,message_id,deleted_at FROM tgdl_chat_messages WHERE deleted_at IS NOT NULL) m
+			WHERE gone_at IS NULL AND downloads.group_id=m.group_id AND downloads.message_id=m.message_id`); err != nil {
+			return 0, fmt.Errorf("fill deletion times: %w", err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_downloads_gone ON downloads(gone_at) WHERE gone_at IS NOT NULL`); err != nil {
+		return 0, err
+	}
 	// The trash: deleted downloads with all that belonged to them (data), for a
 	// number of days. stored is where the file is now, path where it was; an id
 	// is never used twice, so a restored entry gets its own back. A file that

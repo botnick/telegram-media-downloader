@@ -20,6 +20,7 @@ const EVENTS = [
     ['monitor', 'Monitoring down for more than 10 minutes'],
     ['backup', 'Files that could not be backed up'],
     ['daily', 'Daily summary'],
+    ['gone', 'Posts deleted on Telegram whose files are here'],
 ];
 const LANGS = [
     ['en', 'English'],
@@ -97,7 +98,7 @@ function render() {
         <fieldset class="st-group" ${status.enabled ? '' : 'hidden'}>
             <legend>${escapeHtml(i18nT('alerts.events', 'Tell me about'))}</legend>
             <div class="st-list">
-                ${EVENTS.map(([name, label]) => switchRow(`data-al-event="${name}"`, status.events?.[name] !== false, i18nT(`alerts.event.${name}`, label))).join('')}
+                ${EVENTS.map(([name, label]) => switchRow(`data-al-event="${name}"`, name === 'gone' ? !!status.events?.gone : status.events?.[name] !== false, i18nT(`alerts.event.${name}`, label))).join('')}
                 ${fieldRow('al-disk', i18nT('alerts.disk_gb', 'Warn below (GB free)'), `<input id="al-disk" type="number" min="0" max="1048576" step="any" inputmode="decimal" class="tg-input st-field st-field--short" value="${escapeHtml(String(status.diskGB))}">`)}
                 ${fieldRow('al-time', i18nT('alerts.daily_time', 'Summary time'), `<input id="al-time" type="time" required class="tg-input st-field st-field--short" value="${escapeHtml(status.dailyTime)}" aria-describedby="al-time-help">`, { help: status.timezone })}
                 ${fieldRow('al-lang', i18nT('alerts.language', 'Message language'), `<select id="al-lang" class="tg-input st-field">${LANGS.map(([id, name]) => `<option value="${id}" ${id === status.lang ? 'selected' : ''}>${name}</option>`).join('')}</select>`)}

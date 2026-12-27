@@ -135,6 +135,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - SOCKS5, SOCKS4, HTTP and MTProxy proxies
 - Adaptive parallel downloads (scale between a minimum and maximum with the
   queue), FloodWait protection, retries and a live bandwidth limit
+- Deleted on Telegram: files whose post is gone in one place, with a notice if
+  you want one
 - Rescue mode: keep only media whose source message was deleted
 - Optional folders per forum topic (`Group/Topic/images`), globally or per chat
 
@@ -211,10 +213,12 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
     <td align="center"><b>Text in pictures</b> — find a photo or video by the words in it</td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/screenshots/webhooks.webp" alt="Settings with Discord, ntfy, Jellyfin and Home Assistant connected"></td>
+    <td><img src="docs/screenshots/webhooks.webp" alt="Settings with Discord, ntfy, Jellyfin and Home Assistant connected"></td>
+    <td><img src="docs/screenshots/deleted-on-telegram.webp" alt="Files whose posts were deleted on Telegram"></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><b>Tell other apps</b> — Discord, ntfy, Jellyfin, Home Assistant and others</td>
+    <td align="center"><b>Tell other apps</b> — Discord, ntfy, Jellyfin, Home Assistant and others</td>
+    <td align="center"><b>Deleted on Telegram</b> — the post is gone, the file is still here</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/continue-watching.webp" alt="Library with a row of videos that were not finished"></td>

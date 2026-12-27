@@ -12749,6 +12749,9 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.album-open:only-child .album-name {
+    padding-right: 0; /* no button beside it */
+}
 .album-count {
     display: block;
     font-size: 12px;

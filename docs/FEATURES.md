@@ -173,6 +173,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - Library with thumbnails, search in file names and captions, sorting by
   download, post date or size, type filters, pinning, bulk delete and bulk
   ZIP download.
+- **[Deleted on Telegram](CONFIGURATION.md#deleted-on-telegram)**: files whose post is gone from
+  Telegram in one album, for every chat, with a notice if you want one.
 - Albums: put files together by hand, or save a search as an album that keeps
   itself up to date. Hashtags in captions are listed and open the same way.
 - Continue watching: a video or long recording goes on from the same second in

@@ -3669,5 +3669,10 @@
     "hooks.enabled": "启用",
     "hooks.reached": "Jellyfin 已响应，可以使用。",
     "hooks.sent": "已发送，请查看是否收到。",
-    "hooks.remove_body": "不再向其发送任何内容，并从此服务器删除其地址。"
+    "hooks.remove_body": "不再向其发送任何内容，并从此服务器删除其地址。",
+    "gone.title": "已在 Telegram 上删除",
+    "gone.badge": "已在 Telegram 上删除：{date}",
+    "gone.empty": "如果消息在 Telegram 上被删除而文件仍在此处，会显示在这里。",
+    "alerts.event.gone": "已在 Telegram 上删除但文件仍在此处的消息",
+    "hooks.event.gone": "在 Telegram 上被删除的消息"
 }

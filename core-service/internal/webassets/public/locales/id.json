@@ -3669,5 +3669,10 @@
     "hooks.enabled": "Aktif",
     "hooks.reached": "Jellyfin menjawab. Berfungsi.",
     "hooks.sent": "Terkirim. Periksa apakah sudah sampai.",
-    "hooks.remove_body": "Tidak ada lagi yang dikirim ke sana, dan alamatnya dihapus dari server ini."
+    "hooks.remove_body": "Tidak ada lagi yang dikirim ke sana, dan alamatnya dihapus dari server ini.",
+    "gone.title": "Dihapus di Telegram",
+    "gone.badge": "Dihapus di Telegram: {date}",
+    "gone.empty": "Jika kiriman dihapus di Telegram dan filenya ada di sini, file itu muncul di tempat ini.",
+    "alerts.event.gone": "Kiriman yang dihapus di Telegram tetapi filenya ada di sini",
+    "hooks.event.gone": "Kiriman yang dihapus di Telegram"
 }

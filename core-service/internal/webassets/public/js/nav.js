@@ -126,7 +126,7 @@ function _syncLibraryLinks(page) {
     let href = '#/viewer';
     if (page !== 'viewer' && page !== 'albums' && page !== 'trash') {
         if (id != null) href = `#/viewer/${encodeURIComponent(String(id))}`;
-        else if (c) href = `#/${c.kind}/${encodeURIComponent(c.id)}`;
+        else if (c) href = c.kind === 'gone' ? '#/deleted' : `#/${c.kind}/${encodeURIComponent(c.id)}`;
     }
     for (const a of document.querySelectorAll('a[data-library-link]')) a.setAttribute('href', href);
 }

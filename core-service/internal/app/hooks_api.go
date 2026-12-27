@@ -76,7 +76,7 @@ func (s *hookService) resolve(w http.ResponseWriter, r *http.Request, body hookB
 		writeJSON(w, status, map[string]any{"error": text, "code": code})
 		return hookTarget{}, hookAddress{}, false
 	}
-	t := hookTarget{Kind: body.Kind, Enabled: true, Lang: "en", Events: map[string]bool{"files": true, "problems": body.Kind != "jellyfin", "daily": false}, Chats: []string{}}
+	t := hookTarget{Kind: body.Kind, Enabled: true, Lang: "en", Events: map[string]bool{"files": true, "problems": body.Kind != "jellyfin", "daily": false, "gone": false}, Chats: []string{}}
 	var address hookAddress
 	if id != "" {
 		s.mu.Lock()

@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.45.0] — 2026-12-27
+### Added
+- **Deleted on Telegram.** When a post is deleted on Telegram and its file is here, the file gets a mark, and **Albums → Deleted on Telegram** shows all of them, latest first. This works for every chat, without rescue mode or saved messages.
+- Files whose post was found deleted before, by rescue mode or in saved messages, are in it from the start.
+- A notice when it happens, if you want one: **Settings → Telegram bot** and **Tell other apps** can report deleted posts. A wave of deletions makes one message. Off at first.
+### Changed
+- Service worker cache version `v345000`.
+
 ## [3.44.0] — 2026-12-27
 ### Added
 - **Tell other apps.** Under **Settings → Tell other apps**, send word of new files, problems and the daily summary to:

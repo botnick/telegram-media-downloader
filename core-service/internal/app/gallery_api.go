@@ -69,6 +69,7 @@ type galleryQuery struct {
 	groupID, search, typeName, sort           string
 	pinnedOnly, pinnedFirst, newest, perGroup bool
 	watching                                  bool
+	gone                                      bool     // posts deleted on Telegram
 	album                                     int64    // files of this album
 	tags                                      []string // files with all of these hashtags
 	none                                      bool     // asks for two things that exclude each other
@@ -104,6 +105,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	if q.album == 0 {
 		q.album, _ = strconv.ParseInt(r.URL.Query().Get("album"), 10, 64)
 	}
+	q.gone = q.gone || truthy(r.URL.Query().Get("gone"))
 	q.tags = append(q.tags, r.URL.Query().Get("tag"))
 	if err := a.narrowToAlbum(r.Context(), &q); err != nil {
 		return nil, 0, err
@@ -123,7 +125,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	defer tx.Rollback()
 
 	where, args := galleryNarrowing(q)
-	collected := q.album != 0 || q.none
+	collected := q.album != 0 || q.none || q.gone
 	for _, tag := range q.tags {
 		if tag = foldTag(tag); tag == "" {
 			continue
@@ -210,6 +212,9 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	}
 	if q.watching {
 		order = watchingOrder
+	}
+	if q.gone && q.sort == "" && q.search == "" {
+		order = "d.gone_at DESC, d.id DESC"
 	}
 	if q.pinnedFirst {
 		order = "d.pinned DESC, " + order
@@ -319,6 +324,9 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	if err := rows.Close(); err != nil {
 		return nil, 0, err
 	}
+	if err := describeGone(r.Context(), tx, out); err != nil {
+		return nil, 0, err
+	}
 	if session.Role == "admin" {
 		if err := describeWatched(r.Context(), tx, out); err != nil {
 			return nil, 0, err
@@ -350,6 +358,9 @@ func galleryNarrowing(q galleryQuery) (string, []any) {
 	if q.album != 0 {
 		where += " AND d.id IN (SELECT download_id FROM tgdl_album_files WHERE album_id = ?)"
 		args = append(args, q.album)
+	}
+	if q.gone {
+		where += " AND d.gone_at IS NOT NULL"
 	}
 	if q.none {
 		where += " AND 0 = 1"

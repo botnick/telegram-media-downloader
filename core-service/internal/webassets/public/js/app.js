@@ -1574,6 +1574,7 @@ function registerRoutes() {
     // Albums and hashtags (js/albums.js); one of them opens in the gallery.
     router.route('/trash', () => renderPage('trash'));
     router.route('/albums', () => renderPage('albums'));
+    router.route('/deleted', () => _openCollection({ kind: 'gone', id: 1, name: i18nT('gone.title', 'Deleted on Telegram') }));
     router.route('/album/:id', ({ params }) => _openCollection({ kind: 'album', id: Number(params.id) || 0 }));
     router.route('/tag/:tag', ({ params }) => _openCollection({ kind: 'tag', id: params.tag, name: `#${params.tag}` }));
     // Search over every saved message (js/message-search.js).
@@ -2179,6 +2180,8 @@ async function _openCollection(c) {
     if (state.collection === c && state.currentPage === 'viewer') _paintCollectionHead();
 }
 
+const COLLECTION_ICON = { album: 'ri-folder-image-line', tag: 'ri-hashtag', gone: 'ri-chat-delete-line' };
+
 function _paintCollectionHead() {
     const c = state.collection;
     if (!c) return;
@@ -2186,7 +2189,7 @@ function _paintCollectionHead() {
     else _setPageText('title', 'albums.title', 'Albums');
     updateHeaderAvatar(null, null);
     const el = document.getElementById('header-avatar');
-    if (el) el.innerHTML = `<i class="${c.kind === 'tag' ? 'ri-hashtag' : 'ri-folder-image-line'}"></i>`;
+    if (el) el.innerHTML = `<i class="${COLLECTION_ICON[c.kind]}"></i>`;
     syncGalleryToolbar();
     updateSelectionBar();
 }
@@ -2472,7 +2475,7 @@ let _allMediaOpts = null; // showAllMedia() options carried across the hash chan
 function showAllMedia(opts) {
     // In a chat (#/viewer/<id>): switch the URL to #/viewer first; its
     // route comes back here with the same options.
-    if (state.currentPage === 'viewer' && /^#\/(viewer|album|tag)\/./.test(location.hash)) {
+    if (state.currentPage === 'viewer' && /^#\/((viewer|album|tag)\/.|deleted$)/.test(location.hash)) {
         _allMediaOpts = opts || null;
         navigateTo('viewer');
         return;
@@ -3383,10 +3386,12 @@ function renderGalleryEmptyState() {
         );
         actions.push(clearFiltersAction);
     } else if (collection) {
-        icon = collection.kind === 'tag' ? 'ri-hashtag' : 'ri-folder-image-line';
+        icon = COLLECTION_ICON[collection.kind];
         title = i18nT('albums.empty_album', 'Nothing in here yet');
         body =
-            collection.kind === 'tag' || collection.search
+            collection.kind === 'gone'
+                ? i18nT('gone.empty', 'When a post is deleted on Telegram and its file is here, it shows up in this place.')
+                : collection.kind === 'tag' || collection.search
                 ? i18nT('albums.empty_search', 'No file matches at the moment.')
                 : i18nT('albums.empty_album_hint', 'Select files in the library and press Album.');
         actions.push({
@@ -3511,6 +3516,10 @@ function renderRescueBadge(file) {
     if (file && file.rescuedAt) {
         const label = i18nT('viewer.badge.rescued', 'Rescued');
         return `<div class="badge-rescued" title="${escapeHtml(label)}">🛟 ${escapeHtml(label)}</div>`;
+    }
+    if (file?.goneAt && state.collection?.kind !== 'gone') {
+        const label = i18nTf('gone.badge', { date: new Date(file.goneAt).toLocaleString() }, `Deleted on Telegram: ${new Date(file.goneAt).toLocaleString()}`);
+        return `<div class="badge-rescued" title="${escapeHtml(label)}"><i class="ri-chat-delete-line" aria-hidden="true"></i><span class="sr-only">${escapeHtml(label)}</span></div>`;
     }
     if (file && file.pendingUntil) {
         const dueMs = Number(file.pendingUntil);

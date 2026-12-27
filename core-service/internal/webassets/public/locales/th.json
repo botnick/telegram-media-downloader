@@ -3669,5 +3669,10 @@
     "hooks.enabled": "เปิดใช้งาน",
     "hooks.reached": "Jellyfin ตอบกลับแล้ว ใช้งานได้",
     "hooks.sent": "ส่งแล้ว ลองดูว่าเข้าหรือยัง",
-    "hooks.remove_body": "จะไม่ส่งไปที่นั่นอีก และลบที่อยู่ออกจากเซิร์ฟเวอร์นี้"
+    "hooks.remove_body": "จะไม่ส่งไปที่นั่นอีก และลบที่อยู่ออกจากเซิร์ฟเวอร์นี้",
+    "gone.title": "ถูกลบบน Telegram",
+    "gone.badge": "ถูกลบบน Telegram: {date}",
+    "gone.empty": "ถ้าโพสต์ถูกลบบน Telegram แต่ไฟล์ยังอยู่ที่นี่ จะมาแสดงตรงนี้",
+    "alerts.event.gone": "โพสต์ที่ถูกลบบน Telegram แต่ไฟล์ยังอยู่ที่นี่",
+    "hooks.event.gone": "โพสต์ที่ถูกลบบน Telegram"
 }

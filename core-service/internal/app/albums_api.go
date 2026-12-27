@@ -85,7 +85,12 @@ func (a *App) handleAlbums(w http.ResponseWriter, r *http.Request) {
 			item["cover"] = files[0]["id"]
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"albums": out})
+	gone, err := a.goneAlbum(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "database albums query failed")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"albums": out, "gone": gone})
 }
 
 func (a *App) handleAlbum(w http.ResponseWriter, r *http.Request) {

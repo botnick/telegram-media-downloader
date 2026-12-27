@@ -48,7 +48,7 @@ const (
 
 var (
 	hookKinds  = []string{"discord", "ntfy", "jellyfin", "json"}
-	hookEvents = []string{"files", "problems", "daily"}
+	hookEvents = []string{"files", "problems", "daily", "gone"}
 )
 
 type hookMessage struct {
@@ -146,8 +146,8 @@ func (s *hookService) poke() {
 }
 
 func hookEventOf(alert string) string {
-	if alert == "daily" {
-		return "daily"
+	if alert == "daily" || alert == "gone" {
+		return alert
 	}
 	return "problems"
 }
@@ -497,7 +497,12 @@ func (e *hookAnswer) Error() string {
 	return fmt.Sprintf("answered %d: %s", e.status, e.text)
 }
 
-// hookRequest builds what a target takes. news is set for new files.
+// calm events are no problem: no red bar, no high priority, no "over".
+func calm(event string) bool {
+	return slices.Contains([]string{"files", "daily", "gone", "test"}, event)
+}
+
+// request builds what a target takes. news is set for new files.
 func (s *hookService) request(ctx context.Context, t hookTarget, a hookAddress, event, text string, over bool, news *hookNews) (*http.Request, error) {
 	u, err := url.Parse(a.URL)
 	if err != nil {
@@ -514,7 +519,7 @@ func (s *hookService) request(ctx context.Context, t hookTarget, a hookAddress, 
 	switch t.Kind {
 	case "discord":
 		color := 0x2aabee
-		if event != "files" && event != "daily" && event != "test" {
+		if !calm(event) {
 			color = 0xe5533d
 			if over {
 				color = 0x4fae4e
@@ -555,7 +560,7 @@ func (s *hookService) request(ctx context.Context, t hookTarget, a hookAddress, 
 		dir, topic := path.Split(strings.TrimRight(u.Path, "/"))
 		u.Path, u.RawPath = dir, ""
 		message := map[string]any{"topic": topic, "title": "Telegram Media Downloader", "message": text}
-		if event != "files" && event != "daily" && event != "test" && !over {
+		if !calm(event) && !over {
 			message["priority"] = 4
 		}
 		body, _ := json.Marshal(message)
@@ -578,7 +583,7 @@ func (s *hookService) request(ctx context.Context, t hookTarget, a hookAddress, 
 	message := map[string]any{"event": event, "text": text, "sentAt": s.now().UTC().Format(time.RFC3339), "version": version.AppVersion}
 	if news != nil {
 		message["count"], message["size"], message["files"] = news.count, news.size, news.files
-	} else if event != "daily" && event != "test" {
+	} else if !calm(event) {
 		message["over"] = over
 	}
 	body, err := json.Marshal(message)

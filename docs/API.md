@@ -129,7 +129,8 @@ the kind `json`, by `POST` with the event also in the header `X-Tgdl-Event`:
 `path` is inside the downloads folder. More than 100 files come in several
 requests. Other events have only `text` and, for problems, `over` (false when
 it starts, true when it ends): `disk_low`, `disk_paused`, `disk_ok`, `account`,
-`account_ok`, `monitor`, `monitor_ok`, `backup`, `daily`, `test`. Answer with
+`account_ok`, `monitor`, `monitor_ok`, `backup`, `daily`, `gone` (posts deleted
+on Telegram), `test`. Answer with
 any `2xx`; anything else is tried again, after `Retry-After` if you send it.
 
 With a signing key, `X-Tgdl-Signature` is `sha256=` and the HMAC-SHA256 of the
@@ -138,7 +139,7 @@ body in hexadecimal.
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | `GET` | `/api/webhooks` | Admin | `{webhooks: [{id, name, kind, host, hasKey, enabled, events, chats, pictures, lastSentAt, lastError, waiting}]}`; never the address or key. |
-| `POST` | `/api/webhooks` | Admin | `{kind, url, token, name, events: {files, problems, daily}, chats, pictures, lang, timezone}`; `kind` is `discord`, `ntfy`, `jellyfin` or `json`. |
+| `POST` | `/api/webhooks` | Admin | `{kind, url, token, name, events: {files, problems, daily, gone}, chats, pictures, lang, timezone}`; `kind` is `discord`, `ntfy`, `jellyfin` or `json`. |
 | `PUT` | `/api/webhooks/{id}` | Admin | The same fields; what is missing stays, also `url` and `token`. `enabled` switches it on or off. |
 | `DELETE` | `/api/webhooks/{id}` | Admin | Remove it with its address. |
 | `POST` | `/api/webhooks/test` | Admin | The same fields, or `{id}` of a saved one. Sends a test now → `422` with the reason when it fails. |
@@ -365,6 +366,7 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `GET` | `/api/downloads/undated` | Guest | `{left, reading}`: files whose post date was not read yet, and whether an account is connected to read them. |
 | `GET` | `/api/downloads/{id}` | Guest | Downloads of one chat (`{id}` is the chat ID). |
 | `GET` | `/api/albums` | Guest | Albums by name with `count`, `cover` (a download ID) and, for a saved search, `search`. |
+| `GET` | `/api/downloads/all?gone=1` | Guest | Files whose post was deleted on Telegram, latest first; `goneAt` says when. `gone` of `/api/albums` has their `count` and `cover`. |
 | `GET` | `/api/albums/{id}` | Guest | Name and search of one album. Its files: `album={id}` on `/api/downloads/all` and `/api/downloads/search`. |
 | `GET` | `/api/albums/hashtags` | Guest | Hashtags in captions, most used first (`limit`). Their files: `tag=` on the same lists. |
 | `POST` | `/api/albums` | Admin | Create: `{name, ids}`, or `{name, search: {q, type, groupId, tag}}` for a saved search. |
@@ -799,7 +801,7 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `GET` | `/api/maintenance/config/raw` | Admin | Raw stored configuration, with secrets redacted. |
 | `GET` | `/api/csp` | Admin | The Content-Security-Policy currently in effect. |
 | `GET` | `/api/alerts` | Admin | Telegram alerts: connected bot and chat, settings, last delivery and error. Never the token. `save` is whether messages to the bot are downloaded, `canSave` whether they can be (private chat), `saveError` why they cannot be read. |
-| `PUT` | `/api/alerts` | Admin | Any of `enabled`, `events` (`disk`, `account`, `monitor`, `backup`, `daily`), `diskGB`, `dailyTime` (`HH:MM`), `timezone` (IANA name), `lang` (`en`, `th`, `id`, `zh-CN`). |
+| `PUT` | `/api/alerts` | Admin | Any of `enabled`, `events` (`disk`, `account`, `monitor`, `backup`, `daily`, `gone`), `diskGB`, `dailyTime` (`HH:MM`), `timezone` (IANA name), `lang` (`en`, `th`, `id`, `zh-CN`). |
 | `POST` | `/api/alerts/bot` | Admin | `{token}`. Checks the bot and returns its one-time `link` (15 minutes). |
 | `POST` | `/api/alerts/link` | Admin | Looks once for the chat that opened the link: `{linked:false}` until it did. Optional `lang` and `timezone`. |
 | `POST` | `/api/alerts/test` | Admin | Sends a test message now. |

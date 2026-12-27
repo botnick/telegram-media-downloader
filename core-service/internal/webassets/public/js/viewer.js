@@ -916,6 +916,7 @@ export function openMediaViewer(index) {
     document.getElementById('modal-meta').textContent = [
         file.sizeFormatted,
         posted ? i18nTf('viewer.posted', { date: posted }, `Posted ${posted}`) : formatDate(file.modified),
+        file.goneAt ? i18nTf('gone.badge', { date: formatDate(file.goneAt) }, `Deleted on Telegram: ${formatDate(file.goneAt)}`) : '',
     ]
         .filter(Boolean)
         .join(' • ');
