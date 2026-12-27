@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.42.0] — 2026-12-27
+### Added
+- **A button in Telegram Web.** Point at a post on web.telegram.org or t.me and press the round button: your own server downloads it, with the rest of its album. A green tick shows what you already have. Links to posts have it in the right-click menu too.
+  - Chrome, Edge and Brave: an extension that your dashboard hands out. Firefox, Safari and others: the same button as a userscript.
+  - It asks for access to Telegram's pages and to your server only, and reads nothing but the numbers of the post.
+- **Share from Android.** With the dashboard installed as an app (HTTPS), it is in the share menu. `/save?url=…` does the same for bookmarks and other programs.
+- **Connections** under **Settings → Browser and apps**: a key for each program, which may only save posts, only look, or do everything except settings and passwords. Take one back at any time; the dashboard password is never handed out.
+- `/api/save`, `/api/save/have`, `/api/tokens` and `Authorization: Bearer`.
+### Fixed
+- Dropping a link on the dashboard said "Queued" even when the link could not be downloaded.
+### Changed
+- Dropping a link of an album takes the whole album.
+- Service worker cache version `v342000`.
+
 ## [3.41.0] — 2026-12-27
 ### Added
 - **Two-step sign-in.** After the password, the dashboard asks for a code from an authenticator app (Google Authenticator, Aegis, 2FAS, Passwords on an iPhone and others). Set it up under **Settings → Dashboard security**: scan a QR code, enter one code, done.

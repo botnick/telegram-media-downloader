@@ -24,7 +24,13 @@ func (a *App) gateway(next http.Handler) http.Handler {
 		} else if !strings.HasPrefix(r.URL.Path, "/share/") {
 			w.Header().Set("Vary", "Accept-Encoding")
 		}
-		if mutatingMethod(r.Method) {
+		// A token is sent on purpose by the program that holds it, never by a
+		// browser on its own, so where the request comes from says nothing.
+		token := bearerToken(r)
+		if isPublicPath(r.URL.Path) || isAuthRoute(r.URL.Path) || r.URL.Path == "/api/logout" {
+			token = ""
+		}
+		if mutatingMethod(r.Method) && token == "" {
 			if message := originError(r); message != "" {
 				writeJSONError(w, 403, message)
 				return
@@ -89,6 +95,12 @@ func (a *App) gateway(next http.Handler) http.Handler {
 				return
 			}
 		}
+		if token != "" {
+			if r = a.tokenRequest(w, r, token); r != nil {
+				next.ServeHTTP(w, r)
+			}
+			return
+		}
 		sess, err := a.sessionFromRequest(r)
 		if err != nil {
 			if strings.HasPrefix(r.URL.Path, "/api/") || upgrade || strings.HasPrefix(r.URL.Path, "/v1/") {
@@ -141,7 +153,7 @@ func isPublicPath(p string) bool {
 	case "/health", "/api/login", "/api/auth_check", "/api/version", "/api/version/check":
 		return true
 	}
-	for _, pre := range []string{"/login", "/setup-needed", "/js/", "/css/", "/locales/", "/icons/", "/favicon", "/manifest.webmanifest", "/sw.js", "/metrics", "/share/"} {
+	for _, pre := range []string{"/login", "/setup-needed", "/save", "/js/", "/css/", "/locales/", "/icons/", "/favicon", "/manifest.webmanifest", "/sw.js", "/metrics", "/share/"} {
 		if strings.HasPrefix(p, pre) {
 			return true
 		}

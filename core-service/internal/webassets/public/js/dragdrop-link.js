@@ -49,10 +49,8 @@ function _extractUrl(dt) {
 
 async function _submit(url) {
     try {
-        // Mirror the existing paste-link picker's POST shape — single
-        // canonical endpoint, server handles parsing + queueing.
-        await api.post('/api/download/url', { url });
-        showToast(i18nT('dragdrop.queued', 'Queued for download'), 'success');
+        const r = await api.post('/api/save', { url });
+        showToast(r.queued.length ? i18nT('dragdrop.queued', 'Queued for download') : i18nT('save.have', 'Already in your library'), 'success');
     } catch (e) {
         showToast(e?.message || i18nT('dragdrop.failed', 'Could not queue'), 'error');
     }

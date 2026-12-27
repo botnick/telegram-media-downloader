@@ -15,6 +15,20 @@ The routes are internal to the dashboard rather than a versioned public contract
 
 ## Authentication and access
 
+### API tokens
+
+For scripts, make a token under **Settings → Browser and apps** and send it
+with every request. No cookie, no password, and no `Origin` rules:
+
+```sh
+curl -H "Authorization: Bearer tgdl_..." -H "Content-Type: application/json" \
+     -d '{"url":"https://t.me/channel/123"}' http://localhost:3000/api/save
+```
+
+A token that is unknown or was removed gets `401` with code `BAD_TOKEN`, one
+that may not do something `403` with `TOKEN_SCOPE`. No token can sign in,
+change passwords or settings, add Telegram accounts or make other tokens.
+
 ### Session cookie
 
 - `POST /api/login` with `{"password": "..."}` sets the **`tg_dl_session`** cookie (`HttpOnly`, `SameSite=Strict`, path `/`; `Secure` only when `TGDL_SECURE_COOKIES=1`). Send that cookie on every later request.
@@ -69,6 +83,25 @@ curl -b jar http://localhost:3000/api/stats
 | `GET` | `/api/version` | Public | `{version, commit, builtAt}`. Supports `If-None-Match`. |
 | `GET` | `/api/version/check` | Public | `{current, latest, updateAvailable, …}` from the newest stable GitHub release, cached 10 minutes (`?force=1` skips the cache). When GitHub can't be reached it returns the last cached answer, or `latest: null` with `error: "unreachable"`. |
 | `GET` | `/api/system/health` | Admin | Detailed runtime and system health for the Maintenance page. |
+
+## Save
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| `POST` | `/api/save` | Admin, token `save` | `{url}` (any text with a link to a post) or `{chat, messageIds}`; `chat` is an ID such as `-1001234567890` or `@name`. Takes the whole album unless `single` is `true` or the link has `?single`. Answers `{chat, name, queued, present}`. Errors have a `code`: `NO_LINK`, `GONE`, `NO_MEDIA`, `UNREADABLE`, `NO_ACCOUNT`, `CHAT_COMPLETED`, `FLOOD_WAIT`, `SLOW`. |
+| `POST` | `/api/save/have` | Admin, token `save` | `{chat, messageIds}` → `{here, waiting}`. Asks the library only, never Telegram. |
+| `GET` | `/api/save` | Admin, token `save` | `{ok, version}`, to test a connection. |
+| `GET` | `/api/extension.zip` | Admin | The browser extension; `?for=firefox` for Firefox. |
+| `GET` | `/save.user.js` | Public | The same button as a userscript. Holds no key. |
+| `GET` | `/save?url=` | Public page | One button that saves the link; asks to sign in first when needed. |
+
+## Tokens
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| `GET` | `/api/tokens` | Admin | `{tokens: [{id, name, scope, created, lastUsed}]}`. |
+| `POST` | `/api/tokens` | Admin | `{name, scope}` with scope `save`, `read` or `full` → `{token, entry}`. The token is shown only here. |
+| `DELETE` | `/api/tokens/{id}` | Admin | Locks the token out at once. |
 
 ## Auth
 

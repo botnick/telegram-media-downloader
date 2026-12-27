@@ -122,6 +122,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - File names of your own from date, caption, chat and more, also for the files
   you already have
 - Send a post, a link or a file to your own bot and it is in your library
+- A button on every post in Telegram Web (extension or userscript), and the
+  share menu of Android
 - `t.me/` message links, Telegram Stories and self-destructing (TTL) media
 - Auto-forward new files to Saved Messages, channels, chats and forum topics,
   several destinations per chat, through a durable queue that survives
@@ -176,6 +178,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - scrypt password hashes, `HttpOnly` + `SameSite=Strict` cookies revoked on
   the server, login limited to 10 attempts per 15 minutes
 - Two-step sign-in with an authenticator app, and recovery codes
+- A key of its own for each program, limited to what it needs
 - Read-only guest password; Telegram sessions encrypted at rest
 - CSP and security headers; `TRUST_PROXY` for reverse proxies
 
@@ -218,6 +221,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Look-alikes</b> — the same picture in other sizes; keep the best one</td>
     <td align="center"><b>File names</b> — your own form, for new and existing files</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/browser-and-apps.webp" alt="Settings for the browser button, phones and connections"></td>
+    <td><img src="docs/screenshots/two-step.webp" alt="Setting up two-step sign-in with a QR code"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Browser and apps</b> — a button in Telegram Web, sharing from a phone, keys for programs</td>
+    <td align="center"><b>Two-step sign-in</b> — a code from your phone after the password</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/conversation.webp" alt="Saved conversation: messages with their photos and replies, read offline"></td>

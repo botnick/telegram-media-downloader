@@ -147,6 +147,9 @@ export async function loadSettings() {
             import('./file-names.js')
                 .then((m) => m.init(config.download))
                 .catch((e) => console.warn('[settings] file names', e));
+            import('./connections.js')
+                .then((m) => m.init())
+                .catch((e) => console.warn('[settings] browser and apps', e));
             import('./two-step.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] two-step sign-in', e));

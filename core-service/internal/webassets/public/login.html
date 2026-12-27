@@ -383,7 +383,9 @@
                 });
                 const data = await res.json();
                 if (data.success) {
-                    window.location.href = '/';
+                    // Only our own save page asks to be returned to.
+                    const next = new URLSearchParams(location.search).get('next') || '';
+                    window.location.href = /^\/save\?/.test(next) ? next : '/';
                     return;
                 }
                 if (data.code === 'TWO_STEP_REQUIRED') {

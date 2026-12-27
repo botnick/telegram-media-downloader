@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<!-- Saves one post: the share menu of a phone and the bookmark end here
+     (/save?url=… or ?text=…). One press, because any page can open an address. -->
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="dark light">
+    <meta name="robots" content="noindex,nofollow">
+    <title>Save — Telegram Downloader</title>
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+    <script>
+        (() => {
+            const t = localStorage.getItem('tgdl-theme') || 'auto';
+            const dark = t === 'dark' || (t === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
+            document.documentElement.classList.add(dark ? 'theme-dark' : 'theme-light');
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root { --blue: #2aabee; --bg: #17212b; --panel: #242f3d; --line: #303d4f; --text: #f5f5f5; --soft: #8b9baa; --red: #ff6b67; --green: #5cc25b; }
+        .theme-light { --blue: #0e78c2; --bg: #fff; --panel: #f0f4f7; --line: #d1d5db; --text: #1f2937; --soft: #4b5563; --red: #b91c1c; --green: #0f7b3f; }
+        * { box-sizing: border-box; margin: 0; }
+        body { display: grid; place-items: center; min-height: 100dvh; padding: 20px; background: var(--bg); color: var(--text); font: 15px/1.6 'IBM Plex Sans', 'IBM Plex Sans Thai', system-ui, sans-serif; }
+        main { display: grid; gap: 18px; width: min(100%, 400px); padding: 28px 24px; border-radius: 18px; background: var(--panel); }
+        h1 { font-size: 19px; font-weight: 600; }
+        form { display: grid; gap: 14px; }
+        input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: inherit; font: inherit; font-size: 16px; }
+        button, a.go { display: grid; place-items: center; height: 48px; border: 0; border-radius: 12px; background: var(--blue); color: #fff; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+        button:disabled { opacity: .6; cursor: default; }
+        a.back { justify-self: center; color: var(--soft); font-size: 14px; }
+        #message:empty, [hidden] { display: none !important; }
+        .bad { color: var(--red); } .good { color: var(--green); }
+        :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1 data-i18n="save.title">Save a post</h1>
+        <form id="form">
+            <label for="link" data-i18n="save.link">Link to the post</label>
+            <input id="link" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://t.me/…/123" required>
+            <button id="go" data-i18n="save.go">Save to my library</button>
+        </form>
+        <p id="message" role="status"></p>
+        <a class="back" href="/" data-i18n="save.back">Open the dashboard</a>
+    </main>
+    <script type="module">
+        import { initI18n, t, tf } from '/js/i18n.js';
+
+        const $ = (id) => document.getElementById(id);
+        const given = new URLSearchParams(location.search);
+        // Android puts the link into text more often than into url.
+        const all = ['url', 'text', 'title'].map((k) => given.get(k) || '').join(' ');
+        const link = all.match(/(?:https?:\/\/)?(?:t\.me|telegram\.(?:me|dog))\/[^\s<>"']+/i)?.[0] || '';
+        $('link').value = link;
+        await initI18n();
+        document.title = `${t('save.title', 'Save a post')} — Telegram Downloader`;
+
+        const say = (text, kind) => {
+            $('message').textContent = text;
+            $('message').className = kind;
+        };
+        if (all.trim() && !link) say(t('save.err.NO_LINK', 'There is no link to a Telegram post in what was shared.'), 'bad');
+        (link ? $('go') : $('link')).focus();
+
+        const problems = {
+            NO_LINK: () => t('save.err.NO_LINK', 'There is no link to a Telegram post in what was shared.'),
+            UNREADABLE: () => t('save.err.UNREADABLE', 'None of your accounts can see this chat.'),
+            GONE: () => t('save.err.GONE', 'This post does not exist any more.'),
+            NO_MEDIA: () => t('save.err.NO_MEDIA', 'There is no file in this post.'),
+            NO_ACCOUNT: () => t('save.err.NO_ACCOUNT', 'Add a Telegram account first.'),
+            CHAT_COMPLETED: () => t('save.err.CHAT_COMPLETED', 'This chat is marked as completed.'),
+            FLOOD_WAIT: () => t('save.err.FLOOD_WAIT', 'Telegram asks to wait. Try again later.'),
+            SLOW: () => t('save.err.SLOW', 'Telegram did not answer in time. Try again.'),
+        };
+        $('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            $('go').disabled = true;
+            say(t('save.saving', 'Saving…'), '');
+            try {
+                const res = await fetch('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: $('link').value }) });
+                if (res.status === 401) {
+                    location.href = `/login.html?next=${encodeURIComponent(`/save?url=${encodeURIComponent($('link').value)}`)}`;
+                    return;
+                }
+                const data = await res.json();
+                if (res.ok) say(data.queued.length ? tf('save.queued', { n: data.queued.length, name: data.name }, `Downloading: ${data.queued.length} from ${data.name}`) : t('save.have', 'Already in your library'), 'good');
+                else say(problems[data.code]?.() || data.error || t('save.failed', 'It did not work.'), 'bad');
+            } catch {
+                say(t('login.err.offline', 'Connection error'), 'bad');
+            }
+            $('go').disabled = false;
+        });
+    </script>
+</body>
+</html>

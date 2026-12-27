@@ -11458,6 +11458,44 @@ html.theme-light .st-input:checked + .st-switch {
     display: none;
 }
 
+/* Browser and apps (js/connections.js) */
+.st-link {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    text-decoration: none;
+}
+.ap-steps {
+    display: grid;
+    gap: 18px;
+    counter-reset: step;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--tg-text);
+}
+.ap-steps li {
+    position: relative;
+    display: grid;
+    gap: 10px;
+    padding-left: 38px;
+    counter-increment: step;
+    overflow-wrap: anywhere;
+}
+.ap-steps li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 25px;
+    height: 25px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--tg-blue) 18%, transparent);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tg-blue);
+}
+
 /* Two-step sign-in (js/two-step.js) */
 .ts-on {
     display: inline-flex;

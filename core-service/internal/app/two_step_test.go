@@ -72,11 +72,20 @@ func (c *twoStepClient) switchOn() (string, []any) {
 	c.want(409, "NOT_STARTED", "POST", "/api/auth/two-step/confirm", map[string]any{"code": "123456"})
 	secret := c.want(200, "", "POST", "/api/auth/two-step/start", map[string]any{"password": twoStepPassword})["secret"].(string)
 	c.want(400, "BAD_CODE", "POST", "/api/auth/two-step/confirm", map[string]any{"code": "12"})
-	code, err := auth.Code(secret, time.Now().Add(-30*time.Second))
-	if err != nil {
-		c.t.Fatal(err)
+	for try := 0; ; try++ {
+		code, err := auth.Code(secret, time.Now().Add(-30*time.Second))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		// The code can run out between here and the check.
+		status, out := c.do("POST", "/api/auth/two-step/confirm", map[string]any{"code": code})
+		if status == 200 {
+			return secret, out["recoveryCodes"].([]any)
+		}
+		if out["code"] != "BAD_CODE" || try == 2 {
+			c.t.Fatalf("confirm = %d %v", status, out)
+		}
 	}
-	return secret, c.want(200, "", "POST", "/api/auth/two-step/confirm", map[string]any{"code": code})["recoveryCodes"].([]any)
 }
 
 func TestTwoStepSignIn(t *testing.T) {

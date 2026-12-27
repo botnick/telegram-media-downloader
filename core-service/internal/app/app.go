@@ -127,6 +127,7 @@ type App struct {
 	loginGlobalRL        *rateLimiter
 	codeRL               *rateLimiter
 	twoStepRL            *rateLimiter
+	tokens               tokenStore
 	twoStepPending       *pendingTwoStep // guarded by configMu
 	handler              http.Handler
 	configMu             sync.Mutex
@@ -355,6 +356,8 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerMonitorMaintenance(mux, a)
 	registerHistoryRoutes(mux, a)
 	registerURLRoutes(mux, a)
+	registerSaveRoutes(mux, a)
+	registerTokenRoutes(mux, a)
 	registerStoryRoutes(mux, a)
 	mux.Handle("POST /api/proxy/test", a.requireAdmin(http.HandlerFunc(a.handleProxyProbe)))
 	registerQueueRoutes(mux, a)

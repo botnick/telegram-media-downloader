@@ -200,6 +200,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   also run [on a faster computer](CONFIGURATION.md#speech-engine-on-another-computer)
   that several dashboards share. Any other server or cloud service with the
   OpenAI transcription API works too.
+- **[Button in Telegram Web](CONFIGURATION.md#browser-and-apps)**: save a post to your server from the
+  browser (extension or userscript), and from the share menu of Android.
 - **[Text in pictures](CONFIGURATION.md#text-in-pictures)**: find photos and
   videos by the words in them, Thai included: signs, screenshots, memes and
   captions. Built in, 12 to 33 MB, no graphics card, no picture leaves the
@@ -290,6 +292,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
 - scrypt password hashing; `HttpOnly`, `SameSite=Strict` session cookies
   that are revoked on the server; login is limited to 10 attempts per
   15 minutes per client.
+- [Connections](CONFIGURATION.md#browser-and-apps): a key for each program, limited to saving, looking
+  or everything but settings; removable one by one.
 - [Two-step sign-in](CONFIGURATION.md#two-step-sign-in): a code from an authenticator app after the
   password, with ten recovery codes.
 - Optional read-only **guest** password; changes are admin-only.

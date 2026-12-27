@@ -42,6 +42,9 @@ func newStaticHandler(files fs.FS) http.Handler {
 		if name == "" || name == "." {
 			name = "index.html"
 		}
+		if name == "save" {
+			name = "save.html"
+		}
 		setStaticCacheHeaders(w, name, r.URL.Query().Get("v") != "")
 		if strings.Contains(r.URL.Path, "..") && (strings.HasPrefix(r.URL.Path, "/js/") || strings.HasPrefix(r.URL.Path, "/css/") || strings.HasPrefix(r.URL.Path, "/locales/") || strings.HasPrefix(r.URL.Path, "/icons/")) {
 			if strings.HasPrefix(r.URL.Path, "/js/") {
@@ -62,7 +65,7 @@ func newStaticHandler(files fs.FS) http.Handler {
 			}
 			body := staticBody{data: data, modTime: time.Now().UTC()}
 			switch name {
-			case "index.html", "login.html", "setup-needed.html", "add-account.html":
+			case "index.html", "login.html", "save.html", "setup-needed.html", "add-account.html":
 				body.rewritten = true
 				body.contentType = "text/html; charset=utf-8"
 				body.data = htmlAsset.ReplaceAll(data, []byte(`${1}="${2}?v=`+version.AppVersion+`"`))

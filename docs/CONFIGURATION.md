@@ -296,6 +296,48 @@ on iPhone) for **Mark as seen**. The sidebar header has **New only** and
 browser. It never changes what is read in Telegram. After an upgrade,
 everything already in the library counts as seen.
 
+### Browser and apps
+
+**Settings → Browser and apps** gets posts into the library without opening
+the dashboard.
+
+![Browser button, phones and connections](screenshots/browser-and-apps.webp)
+
+**The button in the browser.** Point at a post on `web.telegram.org` or
+`t.me` and press the round button in its corner. The server downloads the
+post, with the rest of its album, through its own Telegram account; that
+account must be able to see the chat. A green tick means it is there already.
+
+- *Chrome, Edge, Brave:* **Set up** gives you the extension and its
+  connection. It also adds *Save to my Telegram downloader* to the
+  right-click menu of Telegram links on any site. It is not in the web stores
+  yet, so it is loaded from a folder, and after an update of the server you
+  replace the files in that folder and press *Reload*.
+- *Firefox, Safari and others:* the same button as a userscript for
+  Tampermonkey, Violentmonkey or Userscripts, at `/save.user.js`.
+- Chats with one person and old small groups have no address Telegram shares
+  with other programs, so the button cannot save from them. Forward such a
+  post to [your bot](#telegram-alerts) instead.
+
+**Phones.** On Android, install the dashboard as an app (this needs HTTPS)
+and choose it in the share menu of Telegram. On an iPhone, send the post to
+your bot.
+
+**Bookmarks and other programs** can open `/save?url=<link to a post>`: a
+small page with one button.
+
+**Connections** are keys for programs. Each has a name and can do one of
+three things:
+
+| It may | Meaning |
+|---|---|
+| Save posts | Hand over links and ask which posts are here. Nothing else |
+| Look at the library | What a guest sees, and the files |
+| Everything but settings and passwords | The whole [API](API.md) without sign-in, settings, accounts being added, and connections |
+
+The key is shown once and only its hash is stored. **Remove** locks the
+program out at once. See [API tokens](API.md#api-tokens) for how to use one.
+
 ### Two-step sign-in
 
 **Settings → Dashboard security → Two-step sign-in → Set up** makes the

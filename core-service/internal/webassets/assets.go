@@ -9,3 +9,9 @@ import "embed"
 //
 //go:embed public
 var FS embed.FS
+
+// Extension is the browser extension; the dashboard packs it on request, so
+// it always fits the server it comes from.
+//
+//go:embed extension
+var Extension embed.FS

@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Save to Telegram Media Downloader",
+  "short_name": "Save to tgdl",
+  "version": "0.0.0",
+  "description": "Sends a Telegram post to your own Telegram Media Downloader server.",
+  "homepage_url": "https://github.com/botnick/telegram-media-downloader",
+  "minimum_chrome_version": "121",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
+  "permissions": ["storage", "contextMenus", "activeTab"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "background.js", "scripts": ["strings.js", "client.js", "background.js"] },
+  "content_scripts": [
+    {
+      "matches": ["https://web.telegram.org/*", "https://t.me/*"],
+      "js": ["strings.js", "posts.js", "button.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" },
+  "browser_specific_settings": {
+    "gecko": { "id": "tgdl@botnick.github.io", "strict_min_version": "128.0", "data_collection_permissions": { "required": ["websiteContent"] } }
+  }
+}

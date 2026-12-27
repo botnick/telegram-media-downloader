@@ -11,6 +11,11 @@
     "lang": "en",
     "dir": "ltr",
     "categories": ["productivity", "utilities"],
+    "share_target": {
+        "action": "/save",
+        "method": "GET",
+        "params": { "title": "title", "text": "text", "url": "url" }
+    },
     "icons": [
         {
             "src": "/icons/icon-192.png",
