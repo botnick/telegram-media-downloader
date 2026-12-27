@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -143,6 +144,11 @@ func TestSaveTakesAPostWithItsAlbum(t *testing.T) {
 	if out := save(200, `{"chat":"`+group+`","messageIds":[20],"single":true}`); len(out["queued"].([]any)) != 0 || len(out["present"].([]any)) != 1 {
 		t.Fatal(out)
 	}
+	// The date tells apart messages that only share a number.
+	save(200, `{"chat":"`+group+`","messageIds":[20],"date":1020}`)
+	if out := save(404, `{"chat":"`+group+`","messageIds":[20],"date":1021}`); out["code"] != "OTHER_ACCOUNT" {
+		t.Fatal(out)
+	}
 	if out := save(400, `{"url":"no link here"}`); out["code"] != "NO_LINK" {
 		t.Fatal(out)
 	}
@@ -200,5 +206,25 @@ func TestExtensionFitsItsBrowser(t *testing.T) {
 	a.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/save.user.js", nil))
 	if body := w.Body.String(); w.Code != 200 || !strings.HasPrefix(body, "// ==UserScript==") || !strings.Contains(body, "@version      "+version.AppVersion) || !strings.Contains(body, "tgdlPosts") {
 		t.Fatalf("userscript %d", w.Code)
+	}
+	w = httptest.NewRecorder()
+	a.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/save.plugin", nil))
+	body := w.Body.String()
+	for _, want := range []string{`__version__ = "` + version.AppVersion + `"`, `"save": "เก็บเข้าเซิร์ฟเวอร์ของฉัน"`, `"OTHER_ACCOUNT": "Akun`, `"zh": {`, "class SaveToServer(BasePlugin)"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("plugin lacks %s", want)
+		}
+	}
+	if w.Code != 200 || strings.Contains(body, "{texts}") || strings.Contains(body, `\'`) {
+		t.Fatalf("plugin %d", w.Code)
+	}
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		return
+	}
+	check := exec.Command(python, "-I", "-c", "import ast,sys; t=ast.parse(sys.stdin.read()); [ast.literal_eval(n.value) for n in t.body if isinstance(n,ast.Assign)]")
+	check.Stdin = strings.NewReader(body)
+	if out, err := check.CombinedOutput(); err != nil {
+		t.Fatalf("plugin is no Python: %s", out)
 	}
 }

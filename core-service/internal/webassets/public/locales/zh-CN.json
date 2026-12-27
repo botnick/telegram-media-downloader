@@ -3698,5 +3698,11 @@
     "player.sleep_end": "播完当前",
     "player.queue": "第 {n} 个，共 {total} 个",
     "player.nothing": "这里没有音频。",
-    "player.failed": "无法播放“{name}”。"
+    "player.failed": "无法播放“{name}”。",
+    "apps.plugin": "exteraGram 和 AyuGram",
+    "apps.plugin_help": "Android：每条消息的菜单中都有“保存到我的服务器”，私聊也可以。",
+    "apps.plugin_name": "Telegram 插件",
+    "apps.step.plugin": "下载插件。",
+    "apps.step.plugin_add": "把文件发送到“收藏夹”，在那里点按它并启用插件。",
+    "apps.step.plugin_open": "打开插件的设置。"
 }

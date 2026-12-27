@@ -3698,5 +3698,11 @@
     "player.sleep_end": "จบเพลงนี้",
     "player.queue": "{n} จาก {total}",
     "player.nothing": "ที่นี่ไม่มีไฟล์เสียง",
-    "player.failed": "เล่น “{name}” ไม่ได้"
+    "player.failed": "เล่น “{name}” ไม่ได้",
+    "apps.plugin": "exteraGram และ AyuGram",
+    "apps.plugin_help": "Android: มีปุ่ม “เก็บเข้าเซิร์ฟเวอร์ของฉัน” ในเมนูของทุกข้อความ รวมถึงแชตส่วนตัว",
+    "apps.plugin_name": "ปลั๊กอิน Telegram",
+    "apps.step.plugin": "ดาวน์โหลดปลั๊กอิน",
+    "apps.step.plugin_add": "ส่งไฟล์ไปที่ข้อความที่บันทึกไว้ แตะไฟล์ในนั้น แล้วเปิดใช้ปลั๊กอิน",
+    "apps.step.plugin_open": "เปิดหน้าตั้งค่าของปลั๊กอิน"
 }

@@ -1,0 +1,147 @@
+# Adds "Save to my server" to the menu of a message in exteraGram, AyuGram and
+# other Android apps with the same plugins. The post, with the rest of its
+# album, is downloaded by your own Telegram Media Downloader server.
+import json
+import re
+
+import requests
+from base_plugin import BasePlugin, MenuItemData, MenuItemType
+from client_utils import EXTERNAL_NETWORK_QUEUE, run_on_queue
+from ui.bulletin import BulletinHelper
+from ui.settings import Divider, Header, Input, Text
+
+__id__ = "tgdl_save"
+__name__ = "Save to Telegram Media Downloader"
+__description__ = "Sends a post to your own Telegram Media Downloader server, which downloads it with its album. Needs a connection from Settings → Browser and apps in your dashboard."
+__author__ = "@botnick"
+__version__ = "{version}"
+__icon__ = "exteraPlugins/1"
+__min_version__ = "12.5.1"
+__category__ = ["media", "integrations"]
+
+TEXTS = {texts}
+
+
+def language():
+    try:
+        from org.telegram.messenger import LocaleController
+
+        return str(LocaleController.getInstance().getCurrentLocale().getLanguage())[:2].lower()
+    except Exception:
+        return "en"
+
+
+def text(key, **values):
+    words = TEXTS.get(language()) or TEXTS["en"]
+    out = words.get(key) or words["FAILED"]
+    for name, value in values.items():
+        out = out.replace("{" + name + "}", str(value))
+    return out
+
+
+def parse(line):
+    """'https://nas.example:3000/#tgdl_…', as the dashboard shows it."""
+    m = re.match(r"^(https?://[^\s#?]+?)/*#(tgdl_[\w-]{20,})$", (line or "").strip())
+    return (m.group(1), m.group(2)) if m else None
+
+
+def post_of(message):
+    """The post the way the server names it."""
+    owner = message.messageOwner
+    peer = owner.peer_id
+    if peer.channel_id:
+        chat = -1000000000000 - peer.channel_id
+    elif peer.chat_id:
+        chat = -peer.chat_id
+    else:
+        chat = message.getDialogId()
+    # Private chats count their messages per account: the date tells the
+    # server whether its account means the same one.
+    return {"chat": str(chat), "messageIds": [int(message.getId())], "date": int(owner.date)}
+
+
+def ask(connection, post=None):
+    """Gives (ok, the server's answer or {'code': …}); never raises."""
+    server, token = connection
+    try:
+        r = requests.request(
+            "POST" if post else "GET",
+            server + "/api/save",
+            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+            data=json.dumps(post) if post else None,
+            timeout=(10, 130),
+            allow_redirects=False,
+        )
+        data = r.json()
+        if not isinstance(data, dict):
+            raise ValueError("not our server")
+    except (requests.RequestException, ValueError):
+        return False, {"code": "OFFLINE"}
+    if 200 <= r.status_code < 300:
+        return True, data
+    return False, {"code": data.get("code") or "FAILED"}
+
+
+class SaveToServer(BasePlugin):
+    def on_plugin_load(self):
+        self.add_menu_item(
+            MenuItemData(
+                menu_type=MenuItemType.MESSAGE_CONTEXT_MENU,
+                text=text("save"),
+                icon="msg_download",
+                on_click=self.save,
+            )
+        )
+
+    def create_settings(self):
+        return [
+            Header(text=text("connect")),
+            Input(key="connection", text=text("paste"), default="", icon="msg_link", on_change=self.check),
+            Text(text=text("test"), icon="msg_reactions", accent=True, on_click=lambda _: self.check(self.get_setting("connection", ""))),
+            Divider(text=text("help")),
+        ]
+
+    def check(self, line):
+        connection = parse(line)
+        if not connection:
+            BulletinHelper.show_error(text("BAD_PASTE"))
+            return
+
+        def work():
+            ok, answer = ask(connection)
+            if ok:
+                BulletinHelper.show_success(text("connected", host=connection[0].split("//", 1)[1]))
+            else:
+                BulletinHelper.show_error(text(answer["code"]))
+
+        run_on_queue(work, EXTERNAL_NETWORK_QUEUE)
+
+    def save(self, context):
+        message = context.get("message")
+        if message is None:
+            return
+        connection = parse(self.get_setting("connection", ""))
+        if not connection:
+            BulletinHelper.show_error(text("PLUGIN_NOT_CONNECTED"))
+            return
+        try:
+            post = post_of(message)
+        except Exception:
+            self.logger.exception("message not understood")
+            BulletinHelper.show_error(text("FAILED"))
+            return
+        if post["messageIds"][0] <= 0:  # still being sent, or a secret chat
+            BulletinHelper.show_error(text("GONE"))
+            return
+        BulletinHelper.show_info(text("saving"))
+
+        def work():
+            ok, answer = ask(connection, post)
+            if not ok:
+                BulletinHelper.show_error(text(answer["code"]))
+            elif answer.get("queued"):
+                BulletinHelper.show_success(text("queued"))
+            else:
+                BulletinHelper.show_success(text("have"))
+
+        run_on_queue(work, EXTERNAL_NETWORK_QUEUE)

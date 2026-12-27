@@ -369,6 +369,14 @@ account must be able to see the chat. A green tick means it is there already.
   with other programs, so the button cannot save from them. Forward such a
   post to [your bot](#telegram-alerts) instead.
 
+**exteraGram and AyuGram (Android).** **Set up** gives you a plugin for these
+Telegram apps. It puts *Save to my server* in the menu of every message. It
+also works in private chats, small groups and chats that do not allow
+forwarding, as long as an account of your server is in them; for private
+chats and small groups that must be the account you use on the phone. The
+plugin is a single readable file at `/save.plugin`, and its connection can
+only save posts. The official Telegram apps have no plugins.
+
 **Phones.** On Android, install the dashboard as an app (this needs HTTPS)
 and choose it in the share menu of Telegram. On an iPhone, send the post to
 your bot.

@@ -3698,5 +3698,11 @@
     "player.sleep_end": "Setelah yang ini",
     "player.queue": "{n} dari {total}",
     "player.nothing": "Tidak ada audio di sini.",
-    "player.failed": "Tidak bisa memutar “{name}”."
+    "player.failed": "Tidak bisa memutar “{name}”.",
+    "apps.plugin": "exteraGram dan AyuGram",
+    "apps.plugin_help": "Android: “Simpan ke server saya” di menu setiap pesan, juga di chat pribadi.",
+    "apps.plugin_name": "Plugin Telegram",
+    "apps.step.plugin": "Unduh pluginnya.",
+    "apps.step.plugin_add": "Kirim berkas ke Pesan Tersimpan, ketuk di sana, lalu aktifkan pluginnya.",
+    "apps.step.plugin_open": "Buka pengaturan plugin."
 }

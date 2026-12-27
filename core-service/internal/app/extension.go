@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/version"
@@ -19,7 +20,7 @@ func extensionZip(browser string) ([]byte, error) {
 	var out bytes.Buffer
 	z := zip.NewWriter(&out)
 	err := fs.WalkDir(webassets.Extension, "extension", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || path.Ext(name) == ".plugin" {
 			return err
 		}
 		data, err := fs.ReadFile(webassets.Extension, name)
@@ -151,3 +152,54 @@ func (a *App) handleUserscript(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write([]byte(out.String()))
 }
+
+// handlePlugin serves the plugin for exteraGram and AyuGram on Android with
+// the words of the browser button.
+func (a *App) handlePlugin(w http.ResponseWriter, _ *http.Request) {
+	plugin, err := pluginSource()
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Could not build the plugin")
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", `attachment; filename="tgdl_save.plugin"`)
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write([]byte(plugin))
+}
+
+func pluginSource() (string, error) {
+	source, err := fs.ReadFile(webassets.Extension, "extension/tgdl.plugin")
+	if err != nil {
+		return "", err
+	}
+	strs, err := fs.ReadFile(webassets.Extension, "extension/strings.js")
+	if err != nil {
+		return "", err
+	}
+	texts := map[string]map[string]string{}
+	language := ""
+	for line := range strings.SplitSeq(string(strs), "\n") {
+		if m := stringsLanguage.FindStringSubmatch(line); m != nil {
+			language = m[1]
+			texts[language] = map[string]string{}
+			continue
+		}
+		if language == "" {
+			continue
+		}
+		for _, m := range stringsEntry.FindAllStringSubmatch(line, -1) {
+			texts[language][m[1]] = strings.ReplaceAll(m[2], `\'`, "'")
+		}
+	}
+	// JSON with only strings in it is Python too.
+	raw, err := json.MarshalIndent(texts, "", "    ")
+	if err != nil {
+		return "", err
+	}
+	return strings.NewReplacer("{version}", version.AppVersion, "{texts}", string(raw)).Replace(string(source)), nil
+}
+
+var (
+	stringsLanguage = regexp.MustCompile(`^ {8}(\w\w): \{$`)
+	stringsEntry    = regexp.MustCompile(`(\w+): '((?:[^'\\]|\\')*)'`)
+)

@@ -183,6 +183,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - Full-screen viewer and video player; MP4 files are rewritten for instant
   streaming (faststart). Hover previews on the video scrub bar (seekbar
   sprites, built with ffmpeg in the server).
+- **[Plugin for exteraGram and AyuGram](CONFIGURATION.md#browser-and-apps)**:
+  *Save to my server* in the menu of every message on Android.
 - **Music player**: songs and voice messages play on while you browse, with a
   queue, shuffle, repeat, speed, a sleep timer, lyrics from the file and the
   buttons on the lock screen and headphones.

@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.49.0] — 2026-12-28
+### Added
+- **Plugin for exteraGram and AyuGram on Android.** *Save to my server* in the menu of every message downloads the post, with its album, on your server. It works in private chats and in chats that do not allow forwarding too, if an account of your server is in them. Set it up under **Settings → Browser and apps**.
+- `/api/save` takes the `date` of a message, so that a number which means something else in another account is never saved by mistake.
+### Changed
+- Service worker cache version `v349000`.
+
 ## [3.48.0] — 2026-12-28
 ### Added
 - **A music player.** Audio goes on playing when you close the viewer, open photos or change pages, in a bar at the bottom of the page. Press the bar for the full player:

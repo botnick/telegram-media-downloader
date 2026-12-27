@@ -88,11 +88,12 @@ curl -b jar http://localhost:3000/api/stats
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `POST` | `/api/save` | Admin, token `save` | `{url}` (any text with a link to a post) or `{chat, messageIds}`; `chat` is an ID such as `-1001234567890` or `@name`. Takes the whole album unless `single` is `true` or the link has `?single`. Answers `{chat, name, queued, present}`. Errors have a `code`: `NO_LINK`, `GONE`, `NO_MEDIA`, `UNREADABLE`, `NO_ACCOUNT`, `CHAT_COMPLETED`, `FLOOD_WAIT`, `SLOW`. |
+| `POST` | `/api/save` | Admin, token `save` | `{url}` (any text with a link to a post) or `{chat, messageIds}`; `chat` is an ID such as `-1001234567890` or `@name`. With `date` (unix seconds) the first message must be from then, otherwise `OTHER_ACCOUNT`. Takes the whole album unless `single` is `true` or the link has `?single`. Answers `{chat, name, queued, present}`. Errors have a `code`: `NO_LINK`, `GONE`, `OTHER_ACCOUNT`, `NO_MEDIA`, `UNREADABLE`, `NO_ACCOUNT`, `CHAT_COMPLETED`, `FLOOD_WAIT`, `SLOW`. |
 | `POST` | `/api/save/have` | Admin, token `save` | `{chat, messageIds}` → `{here, waiting}`. Asks the library only, never Telegram. |
 | `GET` | `/api/save` | Admin, token `save` | `{ok, version}`, to test a connection. |
 | `GET` | `/api/extension.zip` | Admin | The browser extension; `?for=firefox` for Firefox. |
 | `GET` | `/save.user.js` | Public | The same button as a userscript. Holds no key. |
+| `GET` | `/save.plugin` | Public | The plugin for exteraGram and AyuGram on Android. Holds no key. |
 | `GET` | `/save?url=` | Public page | One button that saves the link; asks to sign in first when needed. |
 
 ## Trash

@@ -3698,5 +3698,11 @@
     "player.sleep_end": "After this one",
     "player.queue": "{n} of {total}",
     "player.nothing": "There is no audio here.",
-    "player.failed": "Cannot play “{name}”."
+    "player.failed": "Cannot play “{name}”.",
+    "apps.plugin": "exteraGram and AyuGram",
+    "apps.plugin_help": "Android: “Save to my server” in the menu of every message, private chats too.",
+    "apps.plugin_name": "Telegram plugin",
+    "apps.step.plugin": "Download the plugin.",
+    "apps.step.plugin_add": "Send the file to your Saved Messages, tap it there and switch the plugin on.",
+    "apps.step.plugin_open": "Open the settings of the plugin."
 }

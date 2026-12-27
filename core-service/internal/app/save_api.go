@@ -23,6 +23,7 @@ func registerSaveRoutes(mux *http.ServeMux, a *App) {
 	})))
 	mux.Handle("GET /api/extension.zip", a.requireAdmin(http.HandlerFunc(a.handleExtension)))
 	mux.HandleFunc("GET /save.user.js", a.handleUserscript)
+	mux.HandleFunc("GET /save.plugin", a.handlePlugin)
 	mux.Handle("POST /api/save", a.requireAdmin(http.HandlerFunc(a.handleSave)))
 	mux.Handle("POST /api/save/have", a.requireAdmin(http.HandlerFunc(a.handleSaveHave)))
 }
@@ -73,6 +74,7 @@ func (a *App) handleSave(w http.ResponseWriter, r *http.Request) {
 		Chat       string `json:"chat"`
 		MessageIDs []int  `json:"messageIds"`
 		Single     bool   `json:"single"`
+		Date       int64  `json:"date"` // of the first message, in unix seconds
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Invalid JSON body")
@@ -93,11 +95,24 @@ func (a *App) handleSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	picked, err := a.queuePicked(r.Context(), chat, func(session *engine.MessageSession, dialog telegram.Dialog) ([]*telegram.RefreshedMessage, error) {
-		return readPosts(session, dialog, ids, single)
+		posts, err := readPosts(session, dialog, ids, single)
+		if err != nil || body.Date == 0 {
+			return posts, err
+		}
+		// Accounts number the messages of private chats and small groups
+		// each in their own way.
+		for _, m := range posts {
+			if slices.Contains(ids, m.Message.ID) && int64(m.Message.Date) == body.Date {
+				return posts, nil
+			}
+		}
+		return nil, errNotSentFromHere
 	})
 	switch {
 	case errors.Is(err, errShuttingDown):
 		writeJSONError(w, http.StatusServiceUnavailable, err.Error())
+	case errors.Is(err, errNotSentFromHere), body.Date != 0 && errors.Is(err, errViewGone):
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "No connected account has this message", "code": "OTHER_ACCOUNT"})
 	case errors.Is(err, errViewGone):
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "This post does not exist (any more)", "code": "GONE"})
 	case err != nil:

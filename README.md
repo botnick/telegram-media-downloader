@@ -125,8 +125,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
   timer, lock-screen buttons
 - Send a post, a link or a file to your own bot and it is in your library;
   write a word to it and it sends you the files that match
-- A button on every post in Telegram Web (extension or userscript), and the
-  share menu of Android
+- A button on every post in Telegram Web (extension or userscript), a plugin for
+  exteraGram and AyuGram, and the share menu of Android
 - `t.me/` message links, Telegram Stories and self-destructing (TTL) media
 - Auto-forward new files to Saved Messages, channels, chats and forum topics,
   several destinations per chat, through a durable queue that survives

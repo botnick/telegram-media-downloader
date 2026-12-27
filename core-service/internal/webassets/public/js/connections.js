@@ -39,6 +39,7 @@ function render() {
         <div class="st-list">
             ${actionRow(i18nT('apps.chrome', 'Chrome, Edge, Brave'), escapeHtml(i18nT('apps.chrome_help', 'A button on every post in Telegram Web, and one in the right-click menu.')), button('data-ap-chrome', i18nT('twostep.set_up', 'Set up')))}
             ${actionRow(i18nT('apps.others', 'Firefox, Safari and others'), escapeHtml(i18nT('apps.others_help', 'The same button through Tampermonkey, Violentmonkey or Userscripts.')), button('data-ap-script', i18nT('twostep.set_up', 'Set up')))}
+            ${actionRow(i18nT('apps.plugin', 'exteraGram and AyuGram'), escapeHtml(i18nT('apps.plugin_help', 'Android: “Save to my server” in the menu of every message, private chats too.')), button('data-ap-plugin', i18nT('twostep.set_up', 'Set up')))}
             ${actionRow(i18nT('apps.phone', 'Phone'), escapeHtml(i18nT('apps.phone_help', 'Android: install this page as an app (needs HTTPS), then pick it in the share menu. iPhone: send the post to your bot, see Telegram bot.')), '')}
         </div>
         <section class="st-group">
@@ -150,6 +151,13 @@ const setUpScript = () =>
         words(i18nT('apps.step.press', 'Press the round button on a post in Telegram Web. It asks for the connection once.')),
     ]);
 
+const setUpPlugin = () =>
+    openInstall(i18nT('apps.plugin', 'exteraGram and AyuGram'), i18nT('apps.plugin_name', 'Telegram plugin'), [
+        `${words(i18nT('apps.step.plugin', 'Download the plugin.'))}${link('href="/save.plugin" download="tgdl_save.plugin"', i18nT('twostep.download', 'Download'))}`,
+        words(i18nT('apps.step.plugin_add', 'Send the file to your Saved Messages, tap it there and switch the plugin on.')),
+        words(i18nT('apps.step.plugin_open', 'Open the settings of the plugin.')),
+    ]);
+
 async function remove(id) {
     const token = tokens.find((k) => k.id === id);
     const ok = await confirmSheet({
@@ -177,6 +185,7 @@ export async function init() {
             if (!d) return;
             if ('apChrome' in d) setUpChrome();
             else if ('apScript' in d) setUpScript();
+            else if ('apPlugin' in d) setUpPlugin();
             else if ('apNew' in d) openNew();
             else if ('apReload' in d) refresh();
             else if (d.apRemove) remove(d.apRemove);
