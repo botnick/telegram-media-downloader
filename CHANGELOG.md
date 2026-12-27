@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.35.0] — 2026-12-27
+### Added
+- **Pick from Telegram.** Open a chat and choose **On Telegram** in the switch at the top (on a phone: **⋮ → Pick from Telegram**), or **Pick from Telegram** on the chat's page. You see the chat's photos and videos as they are on Telegram, before anything is downloaded. Tick what you want and press **Download** once.
+  - **What you already have is marked**, also when the same file came from another chat. **Hide what I have** leaves only the rest; tap a marked one to open your copy. Files that were downloaded and are gone from the disk can be fetched again.
+  - Photos, videos, files, music, voice messages and GIFs, with a search in captions and file names and a jump to a date. Tick single files, a whole day, a range (Shift) or everything shown.
+  - The magnifier shows a larger picture with the caption and details; the arrow keys go on to the next.
+  - The chat need not be monitored or added first. Nothing is stored until you download, and nothing runs while the page is closed.
+- `/api/telegram/{id}/media`, `/picture/{message}`, `/download` and `/have` endpoints.
+### Changed
+- Service worker cache version `v335000`.
+
 ## [3.34.0] — 2026-12-27
 ### Added
 - **Photos and videos that look alike.** **Settings → Tools → Library health → Duplicates** has a second list, **Look alike**: the same photo or video saved again smaller, in worse quality or with a channel's name on it. Until now only copies that were the same to the byte were found.

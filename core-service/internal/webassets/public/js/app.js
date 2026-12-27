@@ -187,7 +187,7 @@ function _headerChatId(page = state.currentPage, params = state.currentRoutePara
     if (page === 'viewer') {
         return !params.allMedia && state.currentGroupId != null ? String(state.currentGroupId) : null;
     }
-    if (page === 'messages') return params.groupId != null ? String(params.groupId) : null;
+    if (page === 'messages' || page === 'telegram') return params.groupId != null ? String(params.groupId) : null;
     return null;
 }
 
@@ -215,21 +215,24 @@ function _syncChatHeaderActions(page, params) {
     const chatId = _headerChatId(page, params);
     const inChat = chatId != null;
     document.body.classList.toggle('in-chat', inChat);
-    const view = (page || state.currentPage) === 'messages' ? 'conversation' : 'media';
-    const sw = document.getElementById('chat-view-switch');
-    if (sw) {
-        // Conversation is offered only for a chat whose messages are saved
-        // (DashPrefs.chatHasConversation); while it is open it stays, so
-        // there is always a way back to Media.
-        const both = inChat && (view === 'conversation' || DashPrefs.chatHasConversation(chatId));
-        sw.classList.toggle('is-off', !both);
-        sw.querySelectorAll('[data-chat-view]').forEach((b) => {
-            b.setAttribute('aria-pressed', b.dataset.chatView === view ? 'true' : 'false');
-        });
-    }
+    const view = { messages: 'conversation', telegram: 'telegram' }[page || state.currentPage] || 'media';
+    // Conversation is offered only for a chat whose messages are saved
+    // (DashPrefs.chatHasConversation), On Telegram for the chats of this
+    // install; the open view stays, so there is always a way back.
+    const offered = {
+        media: inChat,
+        conversation: inChat && (view === 'conversation' || DashPrefs.chatHasConversation(chatId)),
+        telegram: inChat && (view === 'telegram' || (!state.viewerPeerScope && DashPrefs.chatOnTelegram(chatId))),
+    };
+    const choice = offered.conversation || offered.telegram;
+    document.getElementById('chat-view-switch')?.classList.toggle('is-off', !choice);
+    document.querySelectorAll('#chat-view-switch [data-chat-view]').forEach((b) => {
+        b.classList.toggle('is-off', !offered[b.dataset.chatView]);
+        b.setAttribute('aria-pressed', b.dataset.chatView === view ? 'true' : 'false');
+    });
     document.querySelectorAll('#header-overflow-menu [data-overflow^="chat-view-"]').forEach((row) => {
-        const both = sw ? !sw.classList.contains('is-off') : false;
-        row.classList.toggle('is-off', !both || row.dataset.overflow === `chat-view-${view}`);
+        const v = row.dataset.overflow.slice('chat-view-'.length);
+        row.classList.toggle('is-off', !choice || !offered[v] || v === view);
     });
     // Inside a chat the header's avatar + name open its details (admins).
     const head = document.getElementById('header-avatar')?.parentElement;
@@ -291,14 +294,16 @@ function _setupChatDetailsEntry() {
             .querySelector('#header-overflow-menu [data-overflow="chat-details"]')
             ?.addEventListener('click', open);
     }
-    // Media / Conversation switch (#126, #144): the same chat in its two
-    // views. Phones: two ⋮ menu rows (the one for the other view shows).
+    // Media / Conversation / On Telegram switch (#126, #144): the same chat
+    // in its views. Phones: ⋮ menu rows for the views that are not open.
     const goView = (view) => {
         const id = _headerChatId();
         if (id == null) return;
         const enc = encodeURIComponent(id);
         if (view === 'conversation') {
             if (state.currentPage !== 'messages') router.navigate(`#/messages/${enc}`);
+        } else if (view === 'telegram') {
+            if (state.currentPage !== 'telegram') router.navigate(`#/telegram/${enc}`);
         } else if (state.currentPage !== 'viewer') {
             state.viewerPeerScope = null;
             openGroup(id, getGroupName(id));
@@ -307,6 +312,7 @@ function _setupChatDetailsEntry() {
     const views = [
         ['media', 'ri-gallery-line', 'chat.view.media', 'Media', 'Open media view'],
         ['conversation', 'ri-chat-history-line', 'chat.view.conversation', 'Conversation', 'Open conversation view'],
+        ['telegram', 'ri-telegram-line', 'chat.view.telegram', 'On Telegram', 'Pick from Telegram'],
     ];
     if (bf && !document.getElementById('chat-view-switch')) {
         const swLabel = i18nT('chat.view.switch', 'Show this chat as');
@@ -1171,6 +1177,12 @@ function renderPage(page, params = {}) {
         el.className = 'hidden';
         document.getElementById('content-area')?.appendChild(el);
     }
+    if (page === 'telegram' && !document.getElementById('page-telegram')) {
+        const el = document.createElement('div');
+        el.id = 'page-telegram';
+        el.className = 'hidden';
+        document.getElementById('content-area')?.appendChild(el);
+    }
     if (page === 'search' && !document.getElementById('page-search')) {
         const el = document.createElement('div');
         el.id = 'page-search';
@@ -1292,6 +1304,25 @@ function renderPage(page, params = {}) {
         import('./conversation.js')
             .then((m) => m.showConversation({ groupId: params.groupId, name }))
             .catch((e) => console.error('conversation', e));
+    } else if (page === 'telegram') {
+        const id = String(params.groupId);
+        const show = (name) => {
+            _setPageRaw('title', name);
+            updateHeaderAvatar(id, name);
+        };
+        show(getGroupName(id));
+        _setPageText('subtitle', 'tgview.subtitle', 'Pick what to download from Telegram');
+        import('./telegram-view.js')
+            .then((m) =>
+                m.showTelegramView({
+                    groupId: id,
+                    onName: (name) => {
+                        const here = state.currentPage === 'telegram' && String(state.currentRouteParams?.groupId) === id;
+                        if (here && getGroupName(id, { fallback: '' }).startsWith('Unknown chat')) show(name);
+                    },
+                }),
+            )
+            .catch((e) => console.error('telegram view', e));
     } else if (page === 'chat') {
         const name = getGroupName(params.groupId);
         _setPageRaw('title', name);
@@ -1517,6 +1548,10 @@ function registerRoutes() {
     // A chat's archived conversation (#126, js/conversation.js).
     router.route('/messages/:groupId', ({ params }) => {
         renderPage('messages', { groupId: params.groupId, navKey: 'viewer' });
+    });
+    // A chat as it is on Telegram, to pick from (js/telegram-view.js).
+    router.route('/telegram/:groupId', ({ params }) => {
+        renderPage('telegram', { groupId: params.groupId, navKey: 'viewer' });
     });
     router.route('/import/:groupId', ({ params }) => {
         renderPage('import', { groupId: params.groupId, navKey: 'groups' });

@@ -3,6 +3,7 @@ package telegram
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	"github.com/gotd/td/tg"
 )
@@ -42,7 +43,27 @@ func readMessage(ctx context.Context, api messageAPI, dialog Dialog, id int) (*R
 	if !samePeer(message.PeerID, peer) {
 		return nil, errors.New("Telegram message lookup returned another peer")
 	}
-	fresh := &RefreshedMessage{Message: message, Entities: &tg.Updates{Users: users, Chats: chats}}
+	fresh := refreshedMessages([]*tg.Message{message}, dialog, peer, result, users, chats)
+	return fresh[0], nil
+}
+
+// refreshedMessages wraps messages read from one chat in one answer, with
+// the chat's current name.
+func refreshedMessages(list []*tg.Message, dialog Dialog, peer tg.PeerClass, result tg.MessagesMessagesClass, users []tg.UserClass, chats []tg.ChatClass) []*RefreshedMessage {
+	dialog = namedDialog(dialog, peer, users, chats)
+	pts := 0
+	if channel, ok := result.(*tg.MessagesChannelMessages); ok {
+		pts = channel.Pts
+	}
+	entities := &tg.Updates{Users: users, Chats: chats}
+	out := make([]*RefreshedMessage, len(list))
+	for i, message := range list {
+		out[i] = &RefreshedMessage{Message: message, Entities: entities, Dialog: &dialog, PTS: pts}
+	}
+	return out
+}
+
+func namedDialog(dialog Dialog, peer tg.PeerClass, users []tg.UserClass, chats []tg.ChatClass) Dialog {
 	if dialogs := mapDialogPage([]tg.DialogClass{&tg.Dialog{Peer: peer}}, chats, users); len(dialogs) == 1 {
 		if dialogs[0].Name != dialogs[0].ID {
 			dialog.Name = dialogs[0].Name
@@ -51,15 +72,10 @@ func readMessage(ctx context.Context, api messageAPI, dialog Dialog, id int) (*R
 			dialog.Username = dialogs[0].Username
 		}
 	}
-	fresh.Dialog = &dialog
-	if channel, ok := result.(*tg.MessagesChannelMessages); ok {
-		fresh.PTS = channel.Pts
-	}
-	return fresh, nil
+	return dialog
 }
 
-// requestMessages asks for messages of a chat by ID.
-func requestMessages(ctx context.Context, api messageAPI, dialog Dialog, ids []int) (tg.PeerClass, tg.MessagesMessagesClass, error) {
+func dialogPeer(dialog Dialog) (tg.PeerClass, error) {
 	var peer tg.PeerClass
 	switch p := dialog.peer.(type) {
 	case *tg.InputPeerChannel:
@@ -68,18 +84,32 @@ func requestMessages(ctx context.Context, api messageAPI, dialog Dialog, ids []i
 		peer = &tg.PeerChat{ChatID: p.ChatID}
 	case *tg.InputPeerUser:
 		peer = &tg.PeerUser{UserID: p.UserID}
+	case *tg.InputPeerSelf: // Saved Messages
+		id, err := strconv.ParseInt(dialog.ID, 10, 64)
+		if err != nil {
+			return nil, errors.New("message dialog does not match its peer")
+		}
+		peer = &tg.PeerUser{UserID: id}
 	default:
-		return nil, nil, errors.New("message dialog has no account-specific peer")
+		return nil, errors.New("message dialog has no account-specific peer")
 	}
 	if markedHistoryPeer(peer) != dialog.ID {
-		return nil, nil, errors.New("message dialog does not match its peer")
+		return nil, errors.New("message dialog does not match its peer")
+	}
+	return peer, nil
+}
+
+// requestMessages asks for messages of a chat by ID.
+func requestMessages(ctx context.Context, api messageAPI, dialog Dialog, ids []int) (tg.PeerClass, tg.MessagesMessagesClass, error) {
+	peer, err := dialogPeer(dialog)
+	if err != nil {
+		return nil, nil, err
 	}
 	list := make([]tg.InputMessageClass, len(ids))
 	for i, id := range ids {
 		list[i] = &tg.InputMessageID{ID: id}
 	}
 	var result tg.MessagesMessagesClass
-	var err error
 	if channel, ok := dialog.peer.(*tg.InputPeerChannel); ok {
 		result, err = api.ChannelsGetMessages(ctx, &tg.ChannelsGetMessagesRequest{Channel: &tg.InputChannel{ChannelID: channel.ChannelID, AccessHash: channel.AccessHash}, ID: list})
 	} else {
@@ -94,6 +124,19 @@ func requestMessages(ctx context.Context, api messageAPI, dialog Dialog, ids []i
 // ReadMessages returns the messages of a chat with these IDs (at most 100)
 // that still exist.
 func (a *Account) ReadMessages(ctx context.Context, dialog Dialog, ids []int) ([]*tg.Message, error) {
+	fresh, err := a.ReadMessageBatch(ctx, dialog, ids)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]*tg.Message, len(fresh))
+	for i, f := range fresh {
+		list[i] = f.Message
+	}
+	return list, nil
+}
+
+// ReadMessageBatch is ReadMessages with what a download needs besides.
+func (a *Account) ReadMessageBatch(ctx context.Context, dialog Dialog, ids []int) ([]*RefreshedMessage, error) {
 	list, err := readMessages(ctx, a.API(), dialog, ids)
 	err = retryLostConnection(ctx, err, func() (e error) {
 		list, e = readMessages(ctx, a.API(), dialog, ids)
@@ -102,20 +145,20 @@ func (a *Account) ReadMessages(ctx context.Context, dialog Dialog, ids []int) ([
 	return list, err
 }
 
-func readMessages(ctx context.Context, api messageAPI, dialog Dialog, ids []int) ([]*tg.Message, error) {
+func readMessages(ctx context.Context, api messageAPI, dialog Dialog, ids []int) ([]*RefreshedMessage, error) {
 	peer, result, err := requestMessages(ctx, api, dialog, ids)
 	if err != nil {
 		return nil, err
 	}
-	messages, _, _, err := historyMessages(result)
+	messages, users, chats, err := historyMessages(result)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*tg.Message, 0, len(messages))
+	list := make([]*tg.Message, 0, len(messages))
 	for _, raw := range messages {
 		if m, ok := raw.(*tg.Message); ok && samePeer(m.PeerID, peer) {
-			out = append(out, m)
+			list = append(list, m)
 		}
 	}
-	return out, nil
+	return refreshedMessages(list, dialog, peer, result, users, chats), nil
 }

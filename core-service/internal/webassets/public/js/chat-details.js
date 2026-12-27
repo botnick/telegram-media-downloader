@@ -1067,6 +1067,9 @@ function render() {
                 <button type="button" id="group-backfill-btn" class="tg-btn cd-action" ${blocked ? 'disabled' : ''} title="${escapeHtml(backfillBlockedTitle())}">
                     <i class="ri-history-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('chat.backfill', 'Backfill…'))}</span>
                 </button>
+                <button type="button" class="tg-btn-secondary cd-action" data-cd-telegram ${blocked ? 'disabled' : ''}>
+                    <i class="ri-telegram-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('chat.view.telegram_open', 'Pick from Telegram'))}</span>
+                </button>
                 ${(d?.type || g?.type) === 'channel' ? commentsButtonHtml() : ''}
             </div>
         </section>
@@ -2076,6 +2079,7 @@ function onClick(e) {
     if (t.closest('[data-cd-messages]')) return void navigate(`#/messages/${encodeURIComponent(cur.id)}`);
     if (t.closest('[data-cd-import]')) return void navigate(`#/import/${encodeURIComponent(cur.id)}`);
     if (t.closest('#group-backfill-btn')) return void openBackfill();
+    if (t.closest('[data-cd-telegram]')) return void navigate(`#/telegram/${encodeURIComponent(cur.id)}`);
     const commentsBtn = t.closest('[data-cd-comments]');
     if (commentsBtn) return void openComments(commentsBtn);
     if (t.closest('[data-cd-save]')) {

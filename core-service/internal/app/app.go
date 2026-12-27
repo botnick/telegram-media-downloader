@@ -147,6 +147,7 @@ type App struct {
 	maintenanceClosed    bool
 	dedupLastScan        map[string]any
 	similar              similarScan
+	view                 telegramView
 	dedupScanStatus      map[string]any
 	dedupScanCancel      context.CancelFunc
 	dedupDeleteStatus    map[string]any
@@ -356,6 +357,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerAIRoutes(mux, a)
 	registerDedupRoutes(mux, a)
 	registerSimilarRoutes(mux, a)
+	registerTelegramViewRoutes(mux, a)
 	registerFaststartRoutes(mux, a)
 	registerThumbRoutes(mux, a)
 	registerSeekbarRoutes(mux, a)

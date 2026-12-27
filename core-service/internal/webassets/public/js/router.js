@@ -45,6 +45,7 @@ const ADMIN_ROUTE_PREFIXES = [
     '/account/add',
     '/maintenance',
     '/messages',
+    '/telegram',
     '/search',
     '/import',
 ];

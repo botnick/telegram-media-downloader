@@ -52,6 +52,10 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   unlimited) and an optional date window (messages sent between two days).
   Jobs are saved in the database, survive restarts and can be
   cancelled. Backfill also works while the live monitor is off.
+- **Pick from Telegram**: look through a chat's photos, videos and files as
+  they are on Telegram, tick what you want and download it in one go. What the
+  library already has is marked, also when it came from another chat. Search,
+  jump to a date, or hide what you have. The chat need not be added first.
 - **Telegram links**: paste `t.me/...` message links (channel, group, forum
   topic and private links) to download single messages.
 - **Stories**: list and download a user's Stories by username.

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strconv"
 	"sync"
@@ -257,6 +258,54 @@ func (s *MessageSession) ReadMany(dialog telegram.Dialog, ids []int) ([]*tg.Mess
 	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
 	defer cancel()
 	return source.ReadMessages(ctx, dialog, ids)
+}
+
+type messageBatchSource interface {
+	ReadMessageBatch(context.Context, telegram.Dialog, []int) ([]*telegram.RefreshedMessage, error)
+}
+
+// ReadBatch is ReadMany with what QueueTx and Filter need besides.
+func (s *MessageSession) ReadBatch(dialog telegram.Dialog, ids []int) ([]*telegram.RefreshedMessage, error) {
+	if err := s.ctx.Err(); err != nil {
+		return nil, err
+	}
+	source, ok := s.source.(messageBatchSource)
+	if !ok {
+		return nil, errors.New("account cannot read messages")
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+	return source.ReadMessageBatch(ctx, dialog, ids)
+}
+
+type mediaPageSource interface {
+	MediaPage(context.Context, telegram.Dialog, telegram.MediaRequest) (telegram.MediaPage, error)
+}
+
+// MediaPage lists a chat's media on Telegram, newest first.
+func (s *MessageSession) MediaPage(dialog telegram.Dialog, request telegram.MediaRequest) (telegram.MediaPage, error) {
+	if err := s.ctx.Err(); err != nil {
+		return telegram.MediaPage{}, err
+	}
+	source, ok := s.source.(mediaPageSource)
+	if !ok {
+		return telegram.MediaPage{}, errors.New("account cannot look through a chat's media")
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	defer cancel()
+	return source.MediaPage(ctx, dialog, request)
+}
+
+// Fetch downloads a small picture straight to w, outside the queue.
+func (s *MessageSession) Fetch(ctx context.Context, media telegram.Attachment, w io.Writer) error {
+	source, ok := s.source.(telegram.MediaDownloader)
+	if !ok {
+		return errors.New("account cannot download media")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	defer context.AfterFunc(s.ctx, cancel)()
+	return source.DownloadMedia(ctx, media, w)
 }
 
 func (s *MessageSession) Filter(ctx context.Context, message *tg.Message, entities *tg.Updates) (Target, bool, error) {

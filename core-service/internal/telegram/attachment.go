@@ -108,6 +108,23 @@ func (a Attachment) FilterKey() string {
 	}
 }
 
+// messageMedia is the photo or document a message carries, in its link
+// preview included.
+func messageMedia(message *tg.Message) (photo *tg.Photo, doc *tg.Document) {
+	switch media := message.Media.(type) {
+	case *tg.MessageMediaDocument:
+		doc, _ = media.Document.(*tg.Document)
+	case *tg.MessageMediaPhoto:
+		photo, _ = media.Photo.(*tg.Photo)
+	case *tg.MessageMediaWebPage:
+		if page, ok := media.Webpage.(*tg.WebPage); ok {
+			doc, _ = page.Document.(*tg.Document)
+			photo, _ = page.Photo.(*tg.Photo)
+		}
+	}
+	return photo, doc
+}
+
 func MessageAttachment(message *tg.Message) (Attachment, error) {
 	if message == nil || message.ID <= 0 {
 		return Attachment{}, ErrNoMedia
@@ -123,19 +140,7 @@ func MessageAttachment(message *tg.Message) (Attachment, error) {
 	default:
 		return Attachment{}, ErrNoMedia
 	}
-	var doc *tg.Document
-	var photo *tg.Photo
-	switch media := message.Media.(type) {
-	case *tg.MessageMediaDocument:
-		doc, _ = media.Document.(*tg.Document)
-	case *tg.MessageMediaPhoto:
-		photo, _ = media.Photo.(*tg.Photo)
-	case *tg.MessageMediaWebPage:
-		if page, ok := media.Webpage.(*tg.WebPage); ok {
-			doc, _ = page.Document.(*tg.Document)
-			photo, _ = page.Photo.(*tg.Photo)
-		}
-	}
+	photo, doc := messageMedia(message)
 	if doc != nil {
 		a.Identity = MediaIdentity{Kind: "document", ID: strconv.FormatInt(doc.ID, 10), Size: doc.Size}
 		a.DC = doc.DCID

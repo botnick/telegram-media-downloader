@@ -210,6 +210,13 @@ export function chatHasConversation(groupId) {
     return !!g && g.archiveMessages === true;
 }
 
+/** True when an admin can look through the chat on Telegram from here. */
+export function chatOnTelegram(groupId) {
+    if (!_isAdmin() || !/^-?\d+$/.test(String(groupId))) return false;
+    const same = (state.groups || []).filter((g) => String(g.id) === String(groupId));
+    return !same.length || same.some((g) => !g.peerId);
+}
+
 /**
  * Where a click on a chat (sidebar row) goes: 'conversation' only for an
  * admin, for a chat whose messages are saved, when its own setting or the

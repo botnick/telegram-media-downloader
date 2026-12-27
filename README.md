@@ -115,6 +115,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Monitor that restarts itself after errors, with a per-minute watchdog
 - History backfill (pull older, catch up, rescan, from the first message, optional date window) that
   resumes after a restart
+- Pick from Telegram: look through a chat before downloading, tick what you
+  want, with everything you already have marked
 - `t.me/` message links, Telegram Stories and self-destructing (TTL) media
 - Auto-forward new files to Saved Messages, channels, chats and forum topics,
   several destinations per chat, through a durable queue that survives

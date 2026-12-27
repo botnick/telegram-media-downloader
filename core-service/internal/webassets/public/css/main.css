@@ -6668,6 +6668,7 @@ body:not(.in-chat) [data-chat-only] {
     }
 }
 .chat-view-switch.is-off,
+.chat-view-switch .is-off,
 #header-overflow-menu .is-off {
     display: none !important;
 }
@@ -10461,11 +10462,11 @@ button.cv-file:hover {
     }
 }
 @media (max-width: 767.98px) {
-    /* The quick-actions button would cover the messages. */
-    body:has(#page-messages:not(.hidden)) .fab {
+    /* The quick-actions button would cover the messages and the bar. */
+    body:has(:is(#page-messages, #page-telegram):not(.hidden)) .fab {
         display: none;
     }
-    body:not([data-role="guest"]) #content-area:has(> #page-messages:not(.hidden)) {
+    body:not([data-role="guest"]) #content-area:has(> :is(#page-messages, #page-telegram):not(.hidden)) {
         padding-bottom: 0;
     }
 }
@@ -11766,4 +11767,451 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
 :is(.sim-pic, .sim-act, .sim-keep, .sim-strip button):focus-visible {
     outline: 2px solid var(--tg-blue);
     outline-offset: 2px;
+}
+
+/* A chat's media on Telegram, to pick from (js/telegram-view.js). */
+.tv-page {
+    display: block;
+    --cv-col: 100%;
+}
+#content-area:has(> #page-telegram:not(.hidden)) {
+    padding-bottom: 0;
+}
+.tv-toolbar {
+    padding-inline: 12px;
+}
+.tv-filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+.tv-kinds {
+    display: flex;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.tv-kinds::-webkit-scrollbar {
+    display: none;
+}
+.tv-kinds button,
+.tv-hide {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--tg-panel);
+    color: var(--tg-textSecondary);
+    font-size: 14px;
+    white-space: nowrap;
+}
+.tv-kinds button:hover,
+.tv-hide:hover {
+    background: var(--tg-hover);
+}
+.tv-kinds button[aria-checked="true"] {
+    background: color-mix(in srgb, var(--tg-blue) 20%, var(--tg-panel));
+    color: var(--tg-text);
+}
+.tv-hide {
+    background: none;
+}
+.tv-hide i {
+    font-size: 18px;
+}
+.tv-hide[aria-pressed="true"] {
+    color: var(--tg-text);
+}
+.tv-status {
+    min-height: 20px;
+    margin: 8px 2px 0;
+    font-size: 13px;
+    color: var(--tg-textSecondary);
+    font-variant-numeric: tabular-nums;
+}
+.tv-day {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 400px;
+}
+.tv-day-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--tg-text);
+}
+.tv-day-tick {
+    min-height: 40px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--tg-blue);
+}
+.tv-day-tick:hover {
+    background: var(--tg-hover);
+}
+.tv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 4px;
+}
+.tv-tile {
+    position: relative;
+    aspect-ratio: 1;
+}
+.tv-tile .tv-pick {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--tg-panel);
+    color: var(--tg-textSecondary);
+    font-size: 30px;
+}
+.tv-pick .tv-blur,
+.tv-pick .tv-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.tv-pick .tv-blur {
+    filter: blur(8px);
+    transform: scale(1.1);
+}
+.tv-tile.is-have :is(.tv-img, .tv-blur) {
+    filter: brightness(0.5);
+}
+.tv-tick {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.35);
+    color: transparent;
+    font-size: 17px;
+}
+.tv-pick[aria-checked="true"] .tv-tick {
+    border-color: var(--tg-blue);
+    background: var(--tg-blue);
+    color: #fff;
+}
+.tv-tile .tv-pick[aria-checked="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 4px solid var(--tg-blue);
+    border-radius: inherit;
+}
+.tv-tile .tv-pick[aria-checked="true"] .tv-img {
+    filter: brightness(0.75);
+}
+.tv-time {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 7px 2px 4px;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.62);
+    color: #fff;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.tv-tile .tv-have {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #23814a;
+    color: #fff;
+    font-size: 16px;
+}
+.tv-tile .tv-have[data-have="queued"] {
+    background: rgb(0 0 0 / 0.62);
+}
+.tv-tile .tv-have[data-have="missing"] {
+    right: 38px;
+    background: #a35410;
+}
+.tv-look {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    color: #fff;
+    font-size: 17px;
+}
+.tv-look i {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.55);
+}
+.tv-look:hover i {
+    background: rgb(0 0 0 / 0.8);
+}
+.tv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.tv-row .tv-pick {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 64px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--tg-panel);
+    text-align: start;
+}
+.tv-row .tv-pick:hover {
+    background: var(--tg-hover);
+}
+.tv-row .tv-pick[aria-checked="true"] {
+    background: color-mix(in srgb, var(--tg-blue) 16%, var(--tg-panel));
+}
+.tv-icon {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--tg-blue) 16%, transparent);
+    color: var(--tg-blue);
+    font-size: 22px;
+}
+.tv-lines {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+}
+.tv-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--tg-text);
+    font-size: 14px;
+}
+.tv-sub,
+.tv-row .tv-have {
+    font-size: 12.5px;
+    color: var(--tg-textSecondary);
+}
+.tv-row .tv-have {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.tv-row .tv-tick {
+    position: static;
+    flex: none;
+    border-color: var(--tg-textSecondary);
+    background: none;
+}
+.tv-row .tv-pick[aria-checked="true"] .tv-tick {
+    border-color: var(--tg-blue);
+    background: var(--tg-blue);
+}
+.tv-end {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 28px 12px;
+    font-size: 14px;
+    text-align: center;
+    color: var(--tg-textSecondary);
+}
+.tv-loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.tv-loading i {
+    animation: spin 1s linear infinite;
+}
+.tv-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-inline: calc(-1 * var(--cv-pad));
+    padding: 10px 14px;
+    background: var(--cv-bar);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+    border-top: 1px solid color-mix(in srgb, var(--tg-border) 55%, transparent);
+}
+.tv-bar.hidden {
+    display: none;
+}
+.tv-count {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 14px;
+    color: var(--tg-text);
+    font-variant-numeric: tabular-nums;
+}
+.tv-bar .cv-btn {
+    flex: none;
+    min-height: 44px;
+    padding: 0 12px;
+    background: none;
+}
+.tv-go,
+.tv-choose {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 999px;
+    background: #1c7db3;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+}
+.tv-go:disabled,
+.tv-choose:disabled {
+    background: var(--tg-panel);
+    color: var(--tg-textSecondary);
+    cursor: default;
+}
+.tv-large {
+    --cv-chip: transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.tv-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: clamp(200px, calc(100dvh - 380px), 640px);
+    overflow: hidden;
+    border-radius: 10px;
+    background: #0b1015;
+    color: #7d8b97;
+    font-size: 48px;
+}
+.tv-stage img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.tv-stage .tv-blur {
+    filter: blur(14px);
+}
+.tv-info {
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--tg-textSecondary);
+    overflow-wrap: anywhere;
+}
+.tv-info b {
+    color: var(--tg-text);
+}
+.tv-info a {
+    color: var(--tg-blue);
+}
+.tv-info p {
+    max-height: 6.2em;
+    margin-top: 6px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    font-size: 14px;
+    color: var(--tg-text);
+}
+.tv-large-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.tv-large-row .cv-icon-btn {
+    width: 48px;
+    height: 48px;
+    font-size: 28px;
+}
+.tv-choose {
+    flex: 1 1 auto;
+}
+.tv-choose[aria-pressed="false"] {
+    background: var(--tg-hover);
+    color: var(--tg-text);
+}
+:is(.tv-page, .tv-large) button:focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+}
+@media (max-width: 639.98px) {
+    .tv-filters {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+    }
+    .tv-hide {
+        align-self: flex-start;
+        padding-inline: 4px;
+    }
+    .tv-grid {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 3px;
+    }
+    .tv-bar {
+        flex-wrap: wrap;
+        gap: 2px 8px;
+        padding: 8px 10px;
+    }
+    /* The count and Download on one row, the rest below. */
+    .tv-count {
+        flex: 1 1 50%;
+        padding-left: 4px;
+    }
+    .tv-bar .cv-btn {
+        order: 1;
+        padding: 0 4px;
+    }
 }
