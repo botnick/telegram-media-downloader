@@ -154,23 +154,8 @@ func (a *App) handlePasskeyStart(w http.ResponseWriter, r *http.Request) {
 	}
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
-	if !a.adminPassword(w, r, body) {
+	if !a.adminBothSteps(w, r, body) {
 		return
-	}
-	step, err := a.config.TwoStep(r.Context())
-	if err != nil {
-		writeJSONError(w, 500, "Internal error")
-		return
-	}
-	if step != nil {
-		code, _ := body["code"].(string)
-		if code == "" {
-			writeJSON(w, 403, map[string]any{"error": "Enter the code from your authenticator app", "code": "TWO_STEP_REQUIRED"})
-			return
-		}
-		if !a.useCode(&codeAnswer{w}, r, step, code) {
-			return
-		}
 	}
 	record, err := a.config.Passkeys(r.Context())
 	if err != nil {
@@ -309,14 +294,7 @@ func (a *App) handlePasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
-	config, err := a.config.Load(r.Context())
-	if err != nil {
-		writeJSONError(w, 500, "Internal error")
-		return
-	}
-	web, _ := config["web"].(map[string]any)
-	if !auth.IsConfigured(config) || !webBoolValue(web, "enabled", true) {
-		writeJSON(w, 503, map[string]any{"error": "Web dashboard not initialised. Run `tgdl-server setup --password-stdin`.", "setupRequired": true})
+	if !a.readyForSignIn(w, r) {
 		return
 	}
 	record, err := a.config.Passkeys(r.Context())

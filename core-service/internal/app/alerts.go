@@ -74,6 +74,8 @@ type alertState struct {
 	SaveError string                `json:"saveError"`
 	Digests   map[string]chatDigest `json:"digests,omitempty"` // chats summed up once a day (digest.go)
 	Address   string                `json:"address"`           // of the dashboard, for buttons that open it
+	App       bool                  `json:"app"`               // it opens inside Telegram (telegram_app.go)
+	AppSet    string                `json:"appSet,omitempty"`  // the bot's button as Telegram has it
 }
 
 func (s *alertState) linked() bool { return s.Token != "" && s.ChatID != 0 }
@@ -200,6 +202,9 @@ func (s *alertService) run(ctx context.Context) {
 		case <-ticker.C:
 			s.check(ctx)
 		case <-s.wake:
+		}
+		if err := s.syncApp(ctx); err != nil && ctx.Err() == nil {
+			s.logf("the bot's button was not set: %v", err)
 		}
 		s.deliver(ctx)
 	}

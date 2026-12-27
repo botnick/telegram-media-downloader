@@ -265,6 +265,7 @@ func (s *alertService) sendFile(ctx context.Context, client botapi.Client, chat 
 	name := toString(file["name"])
 	s.mu.Lock()
 	address := s.state.Address
+	inside, page := s.state.appOn(), s.state.appPage(id)
 	s.mu.Unlock()
 	post := botapi.Post{ReplyTo: to}
 	var links []botapi.Button
@@ -272,7 +273,11 @@ func (s *alertService) sendFile(ctx context.Context, client botapi.Client, chat 
 		links = append(links, botapi.Button{Text: alertText(lang, "ask_post"), URL: link})
 	}
 	if address != "" {
-		links = append(links, botapi.Button{Text: alertText(lang, "ask_dashboard"), URL: address + "/#/file/" + strconv.FormatInt(id, 10)})
+		open := botapi.Button{Text: alertText(lang, "ask_dashboard"), URL: address + "/#/file/" + strconv.FormatInt(id, 10)}
+		if inside {
+			open.URL, open.App = "", &botapi.WebApp{URL: page}
+		}
+		links = append(links, open)
 	}
 	if links != nil {
 		post.Buttons = [][]botapi.Button{links}

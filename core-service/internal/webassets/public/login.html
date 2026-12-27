@@ -319,12 +319,13 @@
         // the English once loaded.
         let t = (key, english) => english;
         const $ = (id) => document.getElementById(id);
-        import('/js/i18n.js').then(async (m) => {
+        const words = import('/js/i18n.js').then(async (m) => {
             await m.initI18n();
             t = m.t;
             document.title = `${t('login.submit', 'Sign in')} — Telegram Downloader`;
             if (step === 'code') showCode(recovery);
             else if (invited) invitedLead();
+            else if (telegram) telegram.lead();
         }).catch(() => {});
 
         // A link made in Settings → People has the code to sign in with behind
@@ -377,8 +378,50 @@
             return data.error || t('login.wrong', 'Invalid password');
         }
 
-        // Only our own save page asks to be returned to.
+        // Opened inside Telegram (js/telegram-app.js): who did it stands behind
+        // the #, signed by Telegram, and takes the place of the password.
+        let telegram = null;
+        if (/[#&]tgWebAppData=/.test(location.hash)) {
+            const form = $('loginForm');
+            form.classList.add('hidden');
+            const lead = () => ($('loginLead').textContent = t('login.telegram', 'Signing in with Telegram…'));
+            telegram = { lead };
+            lead();
+            (async () => {
+                let message = '';
+                try {
+                    const app = await import('/js/telegram-app.js');
+                    const data = app.launchData();
+                    history.replaceState(null, '', location.pathname + location.search);
+                    app.start();
+                    if ((await fetch('/api/auth_check').then((r) => r.json())).role === 'admin') return enter();
+                    const res = await fetch('/api/login/telegram', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }) });
+                    if (res.ok) return enter();
+                    const answer = await res.json();
+                    await words;
+                    message =
+                        {
+                            APP_OFF: t('login.err.app_off', 'Opening in Telegram is switched off. Sign in with the password.'),
+                            APP_LATE: t('login.err.app_late', 'This took too long. Close the page and open it again.'),
+                            APP_STRANGER: t('login.err.app_stranger', 'This Telegram account does not open this dashboard.'),
+                        }[answer.code] || (res.status === 429 ? t('login.err.many', 'Too many login attempts. Try again in 15 minutes.') : answer.error);
+                } catch {
+                    await words;
+                    message = t('login.err.offline', 'Connection error');
+                }
+                telegram = null;
+                form.classList.remove('hidden');
+                $('loginLead').textContent = t('login.lead', 'Enter your dashboard password to continue.');
+                $('error').textContent = message;
+                $('error').classList.remove('hidden');
+            })();
+        }
+
+        // Only our own save page and the bot's buttons ask to be led on.
         function enter() {
+            const file = /^\d+$/.exec(new URLSearchParams(location.search).get('file') || '');
+            if (file) return location.replace(`/#/file/${file[0]}`);
+            if (new URLSearchParams(location.search).has('app')) return location.replace('/');
             const next = new URLSearchParams(location.search).get('next') || '';
             window.location.href = /^\/save\?/.test(next) ? next : '/';
         }

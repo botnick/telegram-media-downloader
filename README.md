@@ -193,6 +193,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
   the server, login limited to 10 attempts per 15 minutes
 - Two-step sign-in with an authenticator app, and recovery codes
 - Passkeys: sign in with a fingerprint, face, PIN or security key
+- Open the dashboard inside Telegram, signed in with your Telegram account
 - A key of its own for each program, limited to what it needs
 - Let someone see the files of chosen chats only, with a link of their own, until a day you choose
 - Read-only guest password; Telegram sessions encrypted at rest
@@ -260,6 +261,12 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Ask your bot</b> — write a word, press a number, get the file</td>
     <td align="center"><b>Telegram bot</b> — finds, saves and warns, in your private chat</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/telegram-app.webp" alt="The Library button in the chat with the bot, and the library opened by it"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Inside Telegram</b> — a button of your bot opens the dashboard, no password to type</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/music-player.webp" alt="Player with cover, lyrics that follow the song and the queue"></td>

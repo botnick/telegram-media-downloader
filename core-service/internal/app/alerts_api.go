@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -31,6 +32,7 @@ func (s *alertService) viewLocked() map[string]any {
 		"enabled": s.state.Enabled, "events": maps.Clone(s.state.Events), "diskGB": s.state.DiskGB,
 		"dailyTime": s.state.DailyTime, "timezone": s.state.Timezone, "lang": s.state.Lang,
 		"save": s.state.Save, "saveError": s.state.SaveError, "canSave": s.state.ChatID > 0, "address": s.state.Address,
+		"app": s.state.appOn(), "canApp": s.state.canApp(),
 		"lastSentAt": s.state.LastSentAt, "lastError": s.state.LastError, "waiting": len(s.state.Outbox),
 		"digests": slices.AppendSeq([]string{}, maps.Keys(s.state.Digests)),
 	}
@@ -132,6 +134,11 @@ func (s *alertService) handleSave(w http.ResponseWriter, r *http.Request) {
 	wasBackup := s.state.wants("backup")
 	before := s.state
 	patch.apply(&s.state)
+	if s.state.Address != before.Address {
+		// The page at the address signs the owner in, so another one is
+		// switched on with the password again.
+		s.state.App = false
+	}
 	if s.state.DiskGB != before.DiskGB {
 		delete(s.state.Active, "disk_low") // judged again by the new limit
 	}
@@ -154,15 +161,26 @@ func (s *alertService) handleSave(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "alert settings could not be saved")
 		return
 	}
+	s.poke() // the bot's button follows the address and the language
 	writeJSON(w, http.StatusOK, s.viewLocked())
 }
 
 func (s *alertService) handleRemove(w http.ResponseWriter, r *http.Request) {
+	if err := s.dropApp(r.Context()); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "alert settings could not be saved")
+		return
+	}
+	// Without its token the button could not be taken away any more.
+	attempt, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	if err := s.syncApp(attempt); err != nil {
+		s.logf("the bot's button was not removed: %v", err)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pending = nil
 	s.state.Token, s.state.BotUsername, s.state.ChatID, s.state.ChatName = "", "", 0, ""
-	s.state.Digests = nil
+	s.state.App, s.state.AppSet, s.state.Digests = false, "", nil
 	s.state.Active, s.state.BackupSeen, s.state.Outbox = map[string]int64{}, map[string]int64{}, nil
 	s.state.LastError, s.state.LastSentAt = "", 0
 	s.setSaveLocked(false)
@@ -300,6 +318,7 @@ func (s *alertService) handleLink(w http.ResponseWriter, r *http.Request) {
 		s.state.Digests = nil // chosen for somebody else
 	}
 	s.state.Token, s.state.BotUsername, s.state.ChatID, s.state.ChatName = sealed, link.username, chat.ID, chat.DisplayName()
+	s.state.App, s.state.AppSet = false, "" // another bot, perhaps another person
 	s.state.Enabled = true
 	s.setSaveLocked(chat.ID > 0)
 	// A new receiver hears about everything that is wrong right now.

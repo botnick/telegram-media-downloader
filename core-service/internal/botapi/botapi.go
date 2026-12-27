@@ -104,6 +104,8 @@ type Button struct {
 	Text string `json:"text"`
 	URL  string `json:"url,omitempty"`
 	Data string `json:"callback_data,omitempty"` // at most 64 bytes
+
+	App *WebApp `json:"web_app,omitempty"` // only in a chat with one person
 }
 
 // Entity marks a part of a text, counted in UTF-16 units like Telegram does.

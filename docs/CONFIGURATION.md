@@ -763,6 +763,37 @@ and the button with the number sends the file itself.
 - Only you get answers, in the private chat that was connected. What the bot
   sends passes through Telegram's servers.
 
+#### The dashboard inside Telegram
+
+**Open the dashboard in Telegram** puts a **Library** button beside the message
+field of the chat with the bot. It opens the dashboard as a page of the Telegram
+app, and your Telegram account signs you in.
+
+![The Library button in the chat with the bot, and the library opened by it](screenshots/telegram-app.webp)
+
+- **What it needs:** the bot connected to your own chat, not to a group, and a
+  **Dashboard address** that starts with `https://` and has a valid
+  certificate. The page is loaded by your phone or computer, which has to
+  reach that address.
+- **Who gets in:** only the Telegram account the bot is connected to. Telegram
+  signs who opened the page with the token of the bot, and the server checks
+  it. It stands for both steps of [two-step sign-in](#two-step-sign-in), so
+  switching it on asks for the dashboard password, and for a code if that is
+  on.
+- Changing the **Dashboard address** switches this off; switch it on again for
+  the new one.
+- Whoever can use your Telegram account, or has the token of your bot, can open
+  the dashboard. If the token got out, get a new one from @BotFather
+  (`/revoke`) and connect the bot again.
+- **Open in dashboard** under a file the bot sends opens that file in Telegram,
+  too.
+- Telegram saves no files from such a page. **Download** opens your browser,
+  which saves the file. Exports and ZIP files need the dashboard in a browser.
+- It works in Telegram for Android, iOS, Windows, macOS and Linux, not in
+  Telegram Web.
+- Disconnecting the bot or resetting the password with a token from the
+  server's log switches it off.
+
 #### Saving through the bot
 
 With **Chat with the bot** on, forward a post to the bot or send it

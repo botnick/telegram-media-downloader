@@ -4097,5 +4097,16 @@
     "passkey.err.stopped": "It was cancelled, or took too long.",
     "passkey.err.many": "There are 20 passkeys already. Remove one first.",
     "login.passkey": "Sign in with a passkey",
-    "login.err.passkey": "This passkey does not open this dashboard any more."
+    "login.err.passkey": "This passkey does not open this dashboard any more.",
+    "login.telegram": "Signing in with Telegram…",
+    "login.err.app_off": "Opening in Telegram is switched off. Sign in with the password.",
+    "login.err.app_late": "This took too long. Close the page and open it again.",
+    "login.err.app_stranger": "This Telegram account does not open this dashboard.",
+    "tgapp.title": "Open the dashboard in Telegram",
+    "tgapp.help": "A button in the chat with the bot. Your Telegram account signs you in, without the password.",
+    "tgapp.need": "Needs a dashboard address that starts with https://",
+    "tgapp.lead": "Whoever can use your Telegram account, or has the token of the bot, can then open the dashboard. Works in Telegram for phones and computers, not in Telegram Web.",
+    "tgapp.on": "Switch on",
+    "tgapp.done": "Done. The button is in the chat with the bot.",
+    "tgapp.browser": "Telegram cannot save this. Open the dashboard in a browser for it."
 }

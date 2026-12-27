@@ -13,6 +13,7 @@ import * as Viewer from './viewer.js';
 import { initEngine, handleEngineWsMessage } from './engine.js';
 import { ws } from './ws.js';
 import { initTheme, getTheme, setTheme } from './theme.js';
+import { start as startInTelegram } from './telegram-app.js';
 import { initStatusBar } from './statusbar.js';
 import * as Notifications from './notifications.js';
 import { initCoreBanner } from './core-banner.js';
@@ -507,6 +508,7 @@ async function init() {
         }
     }
 
+    startInTelegram({ noDownload: () => showToast(i18nT('tgapp.browser', 'Telegram cannot save this. Open the dashboard in a browser for it.'), 'info', 5000) });
     setupEventListeners();
     setupLazyLoading();
     setupInfiniteScroll();

@@ -4097,5 +4097,16 @@
     "passkey.err.stopped": "Dibatalkan, atau terlalu lama.",
     "passkey.err.many": "Sudah ada 20 kunci sandi. Hapus satu dulu.",
     "login.passkey": "Masuk dengan kunci sandi",
-    "login.err.passkey": "Kunci sandi ini tidak lagi membuka dasbor ini."
+    "login.err.passkey": "Kunci sandi ini tidak lagi membuka dasbor ini.",
+    "login.telegram": "Masuk dengan Telegram…",
+    "login.err.app_off": "Membuka di Telegram dimatikan. Masuk dengan kata sandi.",
+    "login.err.app_late": "Terlalu lama. Tutup halaman ini lalu buka lagi.",
+    "login.err.app_stranger": "Akun Telegram ini tidak bisa membuka dasbor ini.",
+    "tgapp.title": "Buka dasbor di Telegram",
+    "tgapp.help": "Tombol di obrolan dengan bot. Anda masuk dengan akun Telegram, tanpa kata sandi.",
+    "tgapp.need": "Perlu alamat dasbor yang diawali https://",
+    "tgapp.lead": "Siapa pun yang bisa memakai akun Telegram Anda, atau memegang token bot, dapat membuka dasbor. Berfungsi di aplikasi Telegram untuk ponsel dan komputer, tidak di Telegram Web.",
+    "tgapp.on": "Aktifkan",
+    "tgapp.done": "Selesai. Tombolnya ada di obrolan dengan bot.",
+    "tgapp.browser": "Telegram tidak bisa menyimpannya. Buka dasbor di peramban."
 }

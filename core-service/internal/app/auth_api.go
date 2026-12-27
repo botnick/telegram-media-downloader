@@ -407,6 +407,10 @@ func (a *App) handleResetConfirm(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, 500, "Internal error")
 		return
 	}
+	if err := a.alerts.dropApp(r.Context()); err != nil {
+		writeJSONError(w, 500, "Internal error")
+		return
+	}
 	web := ensureMap(config, "web")
 	web["passwordHash"] = hash.JSON()
 	web["enabled"] = true

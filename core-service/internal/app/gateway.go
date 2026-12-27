@@ -158,7 +158,7 @@ func isAuthRoute(path string) bool {
 
 func isPublicPath(p string) bool {
 	switch p {
-	case "/health", "/api/login", "/api/login/passkey", "/api/login/passkey/start", "/api/auth_check", "/api/version", "/api/version/check":
+	case "/health", "/api/login", "/api/login/passkey", "/api/login/passkey/start", "/api/login/telegram", "/api/auth_check", "/api/version", "/api/version/check":
 		return true
 	}
 	for _, pre := range []string{"/login", "/setup-needed", "/save", "/js/", "/css/", "/locales/", "/icons/", "/favicon", "/manifest.webmanifest", "/sw.js", "/metrics", "/share/"} {

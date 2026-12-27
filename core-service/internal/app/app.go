@@ -433,6 +433,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerPublicAPIRoutes(mux, a)
 	registerPeopleRoutes(mux, a)
 	registerPasskeyRoutes(mux, a)
+	registerTelegramAppRoutes(mux, a)
 	a.personRoutes = a.newPersonRoutes(static)
 
 	a.handler = a.transportPolicy(newCompressionPool(level).middleware(a.gateway(mux)))

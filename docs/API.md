@@ -57,6 +57,7 @@ A [person](CONFIGURATION.md#people) who sees chosen chats has a shorter list of 
 | Routes | Limit (per client IP) |
 |---|---|
 | `POST /api/login/passkey…` | 60 per 15 minutes |
+| `POST /api/login/telegram` | 60 per 15 minutes |
 | `POST /api/login`, `/api/auth/change-password`, `/api/auth/reset/request`, `/api/auth/reset/confirm` (they share one bucket) | 10 per 15 minutes |
 | `POST /api/auth/setup` | 20 per 15 minutes |
 | `GET /share/{id}` | 60 per minute by default (adjustable in the share settings) |
@@ -193,6 +194,7 @@ API tokens cannot use these.
 | `DELETE` | `/api/auth/passkeys/{id}` | Admin | Remove one. |
 | `POST` | `/api/login/passkey/start` | Public | The options for `navigator.credentials.get`. |
 | `POST` | `/api/login/passkey` | Public | `{credential}` within 5 minutes, once → the session cookie. `401` with the `code` `BAD_PASSKEY`. |
+| `POST` | `/api/login/telegram` | Public | `{data}`: `tgWebAppData` as Telegram gave it to the page, at most 10 minutes old → the session cookie. `403` `APP_OFF`; `401` `APP_STRANGER` (another account, or not signed for this bot) or `APP_LATE`. |
 | `POST` | `/api/auth/reset/request` | Public | Prints a single-use reset token, valid 10 minutes, to the **server log/stdout**. The answer holds only `twoStep`: whether two-step sign-in is on. |
 | `POST` | `/api/auth/reset/confirm` | Public | `{token, newPassword, twoStepOff?}` sets a new admin password. Two-step sign-in stays on unless `twoStepOff` is `true`. |
 | `POST` | `/api/maintenance/sessions/revoke-all` | Admin | Signs out every dashboard session. |
@@ -871,8 +873,9 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `POST` | `/api/config` | Admin | Save settings. Connected dashboards get `config_updated`. |
 | `GET` | `/api/maintenance/config/raw` | Admin | Raw stored configuration, with secrets redacted. |
 | `GET` | `/api/csp` | Admin | The Content-Security-Policy currently in effect. |
-| `GET` | `/api/alerts` | Admin | Telegram alerts: connected bot and chat, settings, last delivery and error. Never the token. `save` is whether messages to the bot are downloaded, `canSave` whether they can be (private chat), `saveError` why they cannot be read; the same switch lets the bot answer questions. `address` is the dashboard address for its buttons. `digests` are the IDs of the chats that are summed up every day, `digestChats` all that can be (`id`, `name`, `on`). |
-| `PUT` | `/api/alerts` | Admin | Any of `enabled`, `events` (`disk`, `account`, `monitor`, `backup`, `daily`, `gone`, `unsent`), `diskGB`, `dailyTime` (`HH:MM`), `timezone` (IANA name), `lang` (`en`, `th`, `id`, `zh-CN`), `save`, `address` (`http` or `https`, empty for none), `digests` (`{"<chat ID>": true}` to have a chat summed up every day, `false` to end it). |
+| `GET` | `/api/alerts` | Admin | Telegram alerts: connected bot and chat, settings, last delivery and error. Never the token. `save` is whether messages to the bot are downloaded, `canSave` whether they can be (private chat), `saveError` why they cannot be read; the same switch lets the bot answer questions. `address` is the dashboard address for its buttons; `app` is whether the dashboard opens inside Telegram, `canApp` whether it could. `digests` are the IDs of the chats that are summed up every day, `digestChats` all that can be (`id`, `name`, `on`). |
+| `PUT` | `/api/alerts` | Admin | Any of `enabled`, `events` (`disk`, `account`, `monitor`, `backup`, `daily`, `gone`, `unsent`), `diskGB`, `dailyTime` (`HH:MM`), `timezone` (IANA name), `lang` (`en`, `th`, `id`, `zh-CN`), `save`, `address` (`http` or `https`, empty for none; another one switches `app` off), `digests` (`{"<chat ID>": true}` to have a chat summed up every day, `false` to end it). |
+| `PUT` | `/api/alerts/app` | Admin | `{on, password, code}`: whether the dashboard opens inside Telegram (`password`, and `code` with two-step sign-in, only to switch it on). `409` `NO_APP_HERE` without a private chat and an `https` address; `422` when Telegram refuses the button. |
 | `POST` | `/api/alerts/bot` | Admin | `{token}`. Checks the bot and returns its one-time `link` (15 minutes). |
 | `POST` | `/api/alerts/link` | Admin | Looks once for the chat that opened the link: `{linked:false}` until it did. Optional `lang`, `timezone` and `address`. |
 | `POST` | `/api/alerts/test` | Admin | Sends a test message now. |

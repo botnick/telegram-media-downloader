@@ -107,6 +107,28 @@ func (a *App) adminPassword(w http.ResponseWriter, r *http.Request, body map[str
 	return true
 }
 
+// adminBothSteps also asks for the code while two-step sign-in is on: for what
+// later signs in without either.
+func (a *App) adminBothSteps(w http.ResponseWriter, r *http.Request, body map[string]any) bool {
+	if !a.adminPassword(w, r, body) {
+		return false
+	}
+	step, err := a.config.TwoStep(r.Context())
+	if err != nil {
+		writeJSONError(w, 500, "Internal error")
+		return false
+	}
+	if step == nil {
+		return true
+	}
+	code, _ := body["code"].(string)
+	if code == "" {
+		writeJSON(w, 403, map[string]any{"error": "Enter the code from your authenticator app", "code": "TWO_STEP_REQUIRED"})
+		return false
+	}
+	return a.useCode(&codeAnswer{w}, r, step, code)
+}
+
 func (a *App) handleTwoStepStart(w http.ResponseWriter, r *http.Request) {
 	body, ok := readAuthBody(w, r)
 	if !ok {

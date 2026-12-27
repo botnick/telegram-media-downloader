@@ -50,6 +50,12 @@ function errMsg(e) {
         BOT_IN_USE: i18nT('alerts.err.in_use', 'Another program is already using this bot. Make a new bot just for these alerts.'),
         BOT_BLOCKED: i18nT('alerts.err.blocked', 'The bot cannot write to you. Open its chat in Telegram and press Start again.'),
         LINK_EXPIRED: i18nT('alerts.err.expired', 'The link has expired. Start again with the token.'),
+        BAD_PASSWORD: i18nT('login.wrong', 'Invalid password'),
+        TWO_STEP_REQUIRED: i18nT('login.code_lead', 'Enter the 6-digit code from your authenticator app.'),
+        BAD_CODE: i18nT('twostep.err.code', 'Wrong code. Is the clock of your phone right?'),
+        CODE_USED: i18nT('twostep.err.used', 'This code was already used. Wait for the next one.'),
+        TOO_MANY_CODES: i18nT('twostep.err.many', 'Too many wrong codes. Try again in 15 minutes.'),
+        NO_APP_HERE: i18nT('tgapp.need', 'Needs a dashboard address that starts with https://'),
         TELEGRAM_UNREACHABLE: i18nT('alerts.err.offline', 'Telegram cannot be reached from the server right now.'),
     }[e?.data?.code];
     return text || e?.data?.error || e?.message || i18nT('alerts.err.failed', 'Something went wrong.');
@@ -96,7 +102,8 @@ function render() {
             ${actionRow(connected, escapeHtml(last), button('data-al-test', i18nT('alerts.test', 'Send a test')) + button('data-al-remove', i18nT('alerts.disconnect', 'Disconnect')))}
             ${switchRow('data-al-save', status.save, i18nT('alerts.chat', 'Chat with the bot'), { help: saveHelp, disabled: !status.canSave })}
             ${saveError}
-            ${status.save ? fieldRow('al-address', i18nT('alerts.address', 'Dashboard address'), `<input id="al-address" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="https://" class="tg-input st-field" value="${escapeHtml(status.address || '')}">`, { help: i18nT('alerts.address_help', 'For the bot’s “Open in dashboard” button') }) : ''}
+            ${status.canSave ? fieldRow('al-address', i18nT('alerts.address', 'Dashboard address'), `<input id="al-address" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="300" placeholder="https://" class="tg-input st-field" value="${escapeHtml(status.address || '')}">`, { help: i18nT('alerts.address_help', 'For the bot’s “Open in dashboard” button') }) : ''}
+            ${status.canSave ? switchRow('data-al-app', status.app, i18nT('tgapp.title', 'Open the dashboard in Telegram'), { help: status.canApp ? i18nT('tgapp.help', 'A button in the chat with the bot. Your Telegram account signs you in, without the password.') : i18nT('tgapp.need', 'Needs a dashboard address that starts with https://'), disabled: !status.canApp }) : ''}
             ${switchRow('data-al-enabled', status.enabled, i18nT('alerts.enabled', 'Send alerts'))}
         </div>
         <fieldset class="st-group" ${status.enabled ? '' : 'hidden'}>
@@ -164,11 +171,13 @@ function renderKeepingFocus() {
             ? `[data-al-event="${el.dataset.alEvent}"]`
             : 'alEnabled' in el.dataset
               ? '[data-al-enabled]'
-              : 'alSave' in el.dataset
-                ? '[data-al-save]'
-                : 'alTest' in el.dataset
-                  ? '[data-al-test]'
-                  : '';
+              : 'alApp' in el.dataset
+                ? '[data-al-app]'
+                : 'alSave' in el.dataset
+                  ? '[data-al-save]'
+                  : 'alTest' in el.dataset
+                    ? '[data-al-test]'
+                    : '';
     render();
     if (selector) card.querySelector(selector)?.focus({ preventScroll: true });
 }
@@ -190,6 +199,7 @@ function onChange(e) {
     const el = e.target;
     if ('alEnabled' in el.dataset) save({ enabled: el.checked });
     else if ('alSave' in el.dataset) save({ save: el.checked, ...(el.checked && !status.address && { address: ownAddress() }) });
+    else if ('alApp' in el.dataset) setApp(el);
     else if (el.dataset.alEvent) save({ events: { [el.dataset.alEvent]: el.checked } });
     else if (el.id === 'al-disk') {
         const value = Number(el.value);
@@ -203,6 +213,51 @@ function onChange(e) {
         if (el.checkValidity()) save({ address: el.value.trim() });
         else el.reportValidity();
     }
+}
+
+/** Later sign-ins need neither password nor code, so both are asked for now. */
+async function setApp(el) {
+    if (!el.checked) {
+        try {
+            status = { ...status, ...(await api.put('/api/alerts/app', { on: false })) };
+            showToast(i18nT('common.saved', 'Saved'), 'success', 1500);
+        } catch (e) {
+            showToast(errMsg(e), 'error');
+        }
+        return renderKeepingFocus();
+    }
+    const twoStep = await api.get('/api/auth/two-step').then((r) => r.enabled).catch(() => false);
+    const form = document.createElement('form');
+    form.className = 'aw-form';
+    form.noValidate = true;
+    const field = (id, label, attrs) => `<div><label class="cd-label" for="${id}">${escapeHtml(label)}</label><input id="${id}" class="tg-input cd-input w-full" required ${attrs}></div>`;
+    form.innerHTML = `<p class="aw-lead">${escapeHtml(i18nT('tgapp.lead', 'Whoever can use your Telegram account, or has the token of the bot, can then open the dashboard. Works in Telegram for phones and computers, not in Telegram Web.'))}</p>
+        ${field('al-password', i18nT('twostep.password', 'Dashboard password'), 'type="password" autocomplete="current-password"')}
+        ${twoStep ? field('al-code', i18nT('twostep.any_code', 'Code from the app, or a recovery code'), 'type="text" autocapitalize="characters" autocomplete="one-time-code" maxlength="16" spellcheck="false"') : ''}
+        <div class="aw-error hidden" role="alert" data-al-error></div>
+        <div class="aw-footer"><button type="button" class="aw-cancel" data-al-close>${escapeHtml(i18nT('common.cancel', 'Cancel'))}</button><button type="submit" class="tg-btn aw-primary">${escapeHtml(i18nT('tgapp.on', 'Switch on'))}</button></div>`;
+    const handle = openSheet({ title: i18nT('tgapp.title', 'Open the dashboard in Telegram'), content: form, size: 'sm', onClose: render });
+    setTimeout(() => form.querySelector('#al-password')?.focus(), 60);
+    form.addEventListener('click', (e) => e.target.closest('[data-al-close]') && handle.close());
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const go = form.querySelector('[type="submit"]');
+        const problem = form.querySelector('[data-al-error]');
+        if (go.disabled) return;
+        const empty = [...form.querySelectorAll('input')].find((i) => !i.value.trim());
+        if (empty) return empty.focus();
+        go.disabled = true;
+        problem.classList.add('hidden');
+        try {
+            status = { ...status, ...(await api.put('/api/alerts/app', { on: true, password: form.querySelector('#al-password').value, code: form.querySelector('#al-code')?.value })) };
+            showToast(i18nT('tgapp.done', 'Done. The button is in the chat with the bot.'), 'success', 5000);
+            handle.close();
+        } catch (err) {
+            problem.textContent = errMsg(err);
+            problem.classList.remove('hidden');
+        }
+        go.disabled = false;
+    });
 }
 
 async function test(button) {

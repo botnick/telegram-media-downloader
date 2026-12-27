@@ -4097,5 +4097,16 @@
     "passkey.err.stopped": "已取消或超时。",
     "passkey.err.many": "已有 20 个通行密钥，请先移除一个。",
     "login.passkey": "使用通行密钥登录",
-    "login.err.passkey": "此通行密钥已无法打开该面板。"
+    "login.err.passkey": "此通行密钥已无法打开该面板。",
+    "login.telegram": "正在用 Telegram 登录…",
+    "login.err.app_off": "在 Telegram 中打开的功能已关闭，请用密码登录。",
+    "login.err.app_late": "耗时过长，请关闭页面后重新打开。",
+    "login.err.app_stranger": "此 Telegram 账号无法打开该面板。",
+    "tgapp.title": "在 Telegram 中打开面板",
+    "tgapp.help": "在与机器人的聊天中显示按钮，用你的 Telegram 账号登录，无需密码。",
+    "tgapp.need": "需要以 https:// 开头的面板地址",
+    "tgapp.lead": "任何能使用你的 Telegram 账号或持有机器人令牌的人都可以打开面板。适用于手机和电脑版 Telegram，不适用于网页版。",
+    "tgapp.on": "开启",
+    "tgapp.done": "已开启，按钮在与机器人的聊天中。",
+    "tgapp.browser": "Telegram 无法保存此内容，请在浏览器中打开面板。"
 }

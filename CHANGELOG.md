@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.67.0] — 2026-12-28
+### Added
+- **The dashboard inside Telegram.** Switch on **Settings → Telegram bot → Open the dashboard in Telegram** and the chat with your bot gets a **Library** button that opens the dashboard as a page of the Telegram app, for phones and computers. Your Telegram account signs you in, without the password: only the account the bot is connected to, checked by the signature Telegram puts on it. The button under a file the bot sends opens that file the same way. Telegram's Back leads through the pages, and downloads and links open in the browser or in Telegram. It is off at first, asks for the password (and code) when switched on, and needs a dashboard address with HTTPS.
+### Changed
+- Resetting the admin password with a token from the server's log also switches this off.
+- The **Dashboard address** is shown even while **Chat with the bot** is off.
+- Service worker cache version `v367000`.
+
 ## [3.66.0] — 2026-12-28
 ### Added
 - **Sign in with a passkey.** The fingerprint, face or PIN of your phone or computer, or a security key, opens the dashboard without typing the password. Add one under **Settings → Dashboard security → Passkeys**; the sign-in page then has a button for it. It stands for both steps of two-step sign-in, so adding one asks for the password and, if that is on, a code. Browsers offer passkeys over HTTPS at an address with a name, and on `localhost`; the password keeps working everywhere.
