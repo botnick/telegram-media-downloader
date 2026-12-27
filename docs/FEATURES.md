@@ -206,7 +206,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - Live queue with progress, speed and ETA.
 - **[Share links](CONFIGURATION.md#sharing-an-album)**: signed, expiring and
   revocable links that open without a login, to one file or to a whole album
-  with a page of its own, *Download all* and an optional password.
+  with a page of its own, *Download all* and an optional password. Videos the
+  visitor's browser cannot show are played from a copy.
 - Installable **PWA**, dark and light theme, **English, Thai, Indonesian
   and Simplified Chinese**.
 - **[Ask your bot](CONFIGURATION.md#asking-the-bot)**: write a word to your own

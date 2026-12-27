@@ -60,6 +60,8 @@ func registerAlbumShareRoutes(mux *http.ServeMux, a *App) {
 	page("GET /share/album/{token}/files", a.handleSharedFiles)
 	page("GET /share/album/{token}/thumb/{file}", a.handleSharedThumb)
 	page("GET /share/album/{token}/file/{file}", a.handleSharedFile)
+	page("GET /share/album/{token}/playable/{file}", a.handleSharedPlayable)
+	page("GET /share/album/{token}/playable/{file}/file", a.handleSharedPlayableFile)
 	page("GET /share/album/{token}/zip", func(w http.ResponseWriter, r *http.Request, share *albumShare) {
 		select {
 		case zips <- struct{}{}:
@@ -297,6 +299,30 @@ func (a *App) handleSharedFile(w http.ResponseWriter, r *http.Request, share *al
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Cache-Control", "private, no-store")
 	_, _ = front.ServeContent(w, r, f, name)
+}
+
+// handleSharedPlayable is handlePlayable for a video of the album. What is
+// missing on the server is not the visitor's business.
+func (a *App) handleSharedPlayable(w http.ResponseWriter, r *http.Request, share *albumShare) {
+	file := a.sharedFile(w, r, share)
+	if file == nil {
+		return
+	}
+	if toString(file["type"]) != "videos" {
+		writeText(w, r, http.StatusNotFound, "File not found")
+		return
+	}
+	answer := a.askPlayable(file["id"].(int64), toString(file["fullPath"]), false)
+	if answer["state"] == playableNo && answer["reason"] != playableNoPicture {
+		answer["reason"] = playableFailed
+	}
+	writeJSON(w, http.StatusOK, answer)
+}
+
+func (a *App) handleSharedPlayableFile(w http.ResponseWriter, r *http.Request, share *albumShare) {
+	if file := a.sharedFile(w, r, share); file != nil {
+		a.servePlayable(w, r, file["id"].(int64))
+	}
 }
 
 func sharedName(file map[string]any) string {

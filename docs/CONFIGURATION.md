@@ -345,7 +345,9 @@ how far it is; you can close the viewer and come back.
 - Pictures larger than 1920 pixels are made smaller in the copy.
 - It needs `ffmpeg` and `ffprobe`, which the Docker image has. The hardware
   decoder of the seekbar previews is used here too.
-- Pages opened by a share link and files on other servers of a cluster play the
+- [Shared albums](#sharing-an-album) do the same for their visitors. Videos
+  opened by someone signed in are copied before those of visitors.
+- Links to a single file and files on other servers of a cluster play the
   original only.
 
 ### Play before you download
@@ -429,6 +431,11 @@ of the album, for people without an account.
   included. It cannot be read again later; make a new link if it is lost.
 - **Download all** gives one ZIP file. It is written while it is sent, so a
   large album needs no memory or disk space on the server.
+- A video the visitor's browser cannot show is played from
+  [a copy](#videos-a-browser-cannot-show) that your server makes when somebody
+  opens it. Downloads are always the original.
+
+  ![A visitor's browser waiting for the copy of an old video](screenshots/shared-album-copy.webp)
 - Visitors see the name of the album and of its files. Chat names, captions
   and links to the posts are never sent to them.
 - Your dashboard must be reachable for them, for example through

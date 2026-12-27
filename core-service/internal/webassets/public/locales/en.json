@@ -3995,5 +3995,6 @@
     "digest.no_model": "Needs a model: Settings → AI",
     "digest.choose": "Choose chats",
     "digest.sheet": "Once a day at the summary time, one message for each chat, with links to what was said. A quiet chat sends none.",
-    "digest.none": "No chat keeps its messages yet. Switch on “Save all messages” in the settings of a chat first."
+    "digest.none": "No chat keeps its messages yet. Switch on “Save all messages” in the settings of a chat first.",
+    "shared.copy_help": "This browser cannot show the original, so a copy that it can is being made. You can come back later."
 }

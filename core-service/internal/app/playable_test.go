@@ -139,18 +139,18 @@ func TestPlayableQueue(t *testing.T) {
 	var p playableCopies
 	starts := 0
 	start := func() { starts++ }
-	if _, ahead := p.ask(1, start); ahead != 0 {
+	if _, ahead := p.ask(1, true, start); ahead != 0 {
 		t.Fatalf("%d before the first", ahead)
 	}
 	if id := p.next(); id != 1 {
 		t.Fatalf("first: %d", id)
 	}
 	p.progress(1, 40)
-	p.ask(2, start)
-	if _, ahead := p.ask(3, start); ahead != 2 || starts != 1 {
+	p.ask(2, true, start)
+	if _, ahead := p.ask(3, true, start); ahead != 2 || starts != 1 {
 		t.Fatalf("%d before the third, started %d times", ahead, starts)
 	}
-	if job, ahead := p.ask(1, start); job.percent != 40 || ahead != 0 {
+	if job, ahead := p.ask(1, true, start); job.percent != 40 || ahead != 0 {
 		t.Fatalf("%+v %d", job, ahead)
 	}
 	// Nobody looks at the second any more.
@@ -163,11 +163,26 @@ func TestPlayableQueue(t *testing.T) {
 	if p.next() != 0 || p.busy {
 		t.Fatal("still busy")
 	}
-	if job, _ := p.ask(1, start); job.reason != playableFailed || starts != 1 {
+	if job, _ := p.ask(1, true, start); job.reason != playableFailed || starts != 1 {
 		t.Fatalf("tried again at once: %+v", job)
 	}
 	p.jobs[1].ended = time.Now().Add(-time.Hour)
-	if job, _ := p.ask(1, start); job.reason != "" || starts != 2 {
+	if job, _ := p.ask(1, true, start); job.reason != "" || starts != 2 {
 		t.Fatalf("not tried again: %+v", job)
+	}
+}
+
+func TestPlayableQueueSignedInFirst(t *testing.T) {
+	var p playableCopies
+	start := func() {}
+	p.ask(1, false, start)
+	p.next()
+	p.ask(2, false, start)
+	p.ask(3, false, start)
+	p.ask(4, true, start)
+	p.ask(3, true, start)
+	p.ask(2, false, start)
+	if want := []int64{4, 3, 2}; !slices.Equal(p.waiting, want) {
+		t.Fatalf("order %v, want %v", p.waiting, want)
 	}
 }

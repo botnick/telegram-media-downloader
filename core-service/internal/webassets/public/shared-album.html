@@ -71,6 +71,10 @@
         .sound { display: grid; justify-items: center; gap: 22px; width: min(420px, 86vw); text-align: center; overflow-wrap: anywhere; }
         .sound i { font-size: 72px; color: rgb(255 255 255 / .45); }
         .sound audio { width: 100%; }
+        .sound p, .sound span { color: rgb(255 255 255 / .72); }
+        .sound span { min-height: 1.6em; font-variant-numeric: tabular-nums; }
+        .bar { width: 100%; height: 4px; overflow: hidden; border-radius: 4px; background: rgb(255 255 255 / .18); }
+        .bar div { width: 0; height: 100%; border-radius: 4px; background: var(--blue); transition: width .4s; }
         #view nav { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 4px; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 28px max(16px, env(safe-area-inset-left)); background: linear-gradient(rgb(0 0 0 / .6), transparent); pointer-events: none; }
         #view nav > * { pointer-events: auto; }
         #title { flex: 1; min-width: 0; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }

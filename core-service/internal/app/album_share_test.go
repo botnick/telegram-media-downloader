@@ -12,11 +12,13 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/botnick/telegram-media-downloader/core-service/internal/seekbar"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/webassets"
 )
 
@@ -146,6 +148,52 @@ func TestSharedAlbumShowsOnlyItsFiles(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 	for _, path := range []string{"/files", "/file/1", "/thumb/1", "/zip"} {
+		if got := s.json(403, "GET", link+path, "")["code"]; got != "revoked" {
+			t.Fatal(path, got)
+		}
+	}
+}
+
+func TestSharedAlbumPlayableCopy(t *testing.T) {
+	ffmpeg := seekbar.FFmpegPath()
+	if ffmpeg == "" || seekbar.FFprobePath() == "" {
+		t.Skip("no ffmpeg here")
+	}
+	s := newSharedAlbumTest(t)
+	s.file(5, "elsewhere.mp4", "video")
+	old := filepath.Join(s.a.dataDir, "downloads", "chat", "two.mp4")
+	if out, err := exec.Command(ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10:duration=1", "-c:v", "mpeg4", old).CombinedOutput(); err != nil {
+		t.Skipf("this ffmpeg cannot make the video: %s", out)
+	}
+	id, link := s.share(s.album(`{"name":"Trip","ids":[1,2]}`), "")
+	for _, path := range []string{"/playable/1", "/playable/5", "/playable/5/file", "/playable/2/file"} {
+		if w := s.do("GET", link+path, ""); w.Code != 404 {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+	var said map[string]any
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if said = s.json(200, "GET", link+"/playable/2", ""); said["state"] != playableWorking {
+			break
+		}
+	}
+	if said["state"] != playableReady || said["url"] != nil {
+		t.Fatalf("the copy: %v", said)
+	}
+	if w := s.do("GET", link+"/playable/2/file", ""); w.Code != 200 || w.Header().Get("Content-Type") != "video/mp4" || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+		t.Fatalf("the copy's file: %d %v", w.Code, w.Header())
+	}
+	// A copy of a video outside the album stays there.
+	if err := os.WriteFile(s.a.playablePath(5), []byte("copy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if w := s.do("GET", link+"/playable/5/file", ""); w.Code != 404 {
+		t.Fatal(w.Code)
+	}
+	if w := s.do("DELETE", "/api/share/links/"+id, "", s.admin); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	for _, path := range []string{"/playable/2", "/playable/2/file"} {
 		if got := s.json(403, "GET", link+path, "")["code"]; got != "revoked" {
 			t.Fatal(path, got)
 		}

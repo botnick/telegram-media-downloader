@@ -15,6 +15,7 @@ let at = -1;
 let page = 0;
 let more = true;
 let busy = false;
+let turn = 0; // changes with what the viewer shows
 
 function size(n) {
     if (!(n > 0)) return '';
@@ -180,6 +181,7 @@ function open(f) {
 
 function show(index) {
     at = index;
+    turn += 1;
     const f = shown[at];
     const stage = $('#stage');
     $('#title').textContent = f.name;
@@ -204,23 +206,80 @@ function show(index) {
         };
         full.src = url(f);
         stage.replaceChildren(small, full);
-    } else {
-        const player = make(f.type === 'videos' ? 'video' : 'audio');
+    } else if (f.type === 'videos') watch(f);
+    else {
+        const player = make('audio');
         player.controls = true;
         player.autoplay = true;
-        player.playsInline = true;
-        if (f.type === 'videos') player.poster = thumb(f);
         player.onerror = () => stage.replaceChildren(cannotPlay());
+        player.onended = () => at + 1 < shown.length && show(at + 1);
         player.src = url(f);
-        if (f.type === 'videos') stage.replaceChildren(player);
-        else {
-            player.onended = () => at + 1 < shown.length && show(at + 1);
-            const sound = make('div', 'sound');
-            sound.append(make('i', icon.audio), make('b', '', f.name), player);
-            stage.replaceChildren(sound);
-        }
+        const sound = make('div', 'sound');
+        sound.append(make('i', icon.audio), make('b', '', f.name), player);
+        stage.replaceChildren(sound);
     }
     steps();
+}
+
+function watch(f) {
+    const player = make('video');
+    player.controls = true;
+    player.autoplay = true;
+    player.playsInline = true;
+    player.poster = thumb(f);
+    const copy = f.copy;
+    player.onerror = () => {
+        f.copy = '';
+        // The server makes room for newer copies, so one may be gone by now.
+        if (!f.gaveUp) makeCopy(f);
+        else $('#stage').replaceChildren(cannotPlay());
+        if (copy) f.gaveUp = true;
+    };
+    // Sound without a picture: the browser does not know the picture's format.
+    player.onloadedmetadata = () => !player.videoWidth && !copy && !f.soundOnly && makeCopy(f);
+    player.src = copy || url(f);
+    $('#stage').replaceChildren(player);
+}
+
+/** The server makes a copy this browser can show; wait for it and play it. */
+async function makeCopy(f) {
+    const mine = ++turn;
+    const box = make('div', 'sound');
+    const state = make('span');
+    const bar = make('div', 'bar');
+    bar.append(make('div'));
+    box.append(make('b', '', t('viewer.copy.title', 'Making this video playable')), bar, state,
+        make('p', '', t('shared.copy_help', 'This browser cannot show the original, so a copy that it can is being made. You can come back later.')));
+    let failures = 0;
+    for (;;) {
+        let r = null;
+        try {
+            const res = await fetch(`${base}/playable/${f.id}`);
+            if (res.ok) r = await res.json();
+            else if (res.status !== 429) failures += 2;
+        } catch {
+            failures += 1;
+        }
+        if (turn !== mine) return;
+        if (r?.state === 'ready') {
+            f.copy = `${base}/playable/${f.id}/file`;
+            return watch(f);
+        }
+        if (r?.state === 'no' && r.reason === 'no_picture') {
+            if (f.soundOnly) return $('#stage').replaceChildren(cannotPlay());
+            f.soundOnly = true;
+            return watch(f);
+        }
+        if (r?.state === 'no' || failures > 5) return $('#stage').replaceChildren(cannotPlay());
+        if (r) {
+            failures = 0;
+            state.textContent = r.ahead ? tf('viewer.copy.waiting', { n: r.ahead }, `Waiting for ${r.ahead} other`) : `${r.percent}%`;
+            bar.firstChild.style.width = `${r.ahead ? 0 : r.percent}%`;
+            if (!box.isConnected) $('#stage').replaceChildren(box);
+        }
+        await new Promise((done) => setTimeout(done, 1500));
+        if (turn !== mine) return;
+    }
 }
 
 function cannotPlay() {
@@ -242,6 +301,7 @@ function steps() {
 const step = (by) => shown[at + by] && show(at + by);
 
 view.addEventListener('close', () => {
+    turn += 1;
     $('#stage').replaceChildren();
     document.body.classList.remove('is-viewing');
     at = -1;

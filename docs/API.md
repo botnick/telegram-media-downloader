@@ -1038,6 +1038,7 @@ Built in the server with ffmpeg. See [AI](AI.md#seekbar-previews).
 | `GET` | `/share/album/{token}` | Public | The page of a shared album. |
 | `GET` | `/share/album/{token}/files?page=` | Public | `{name, total, bytes, more, files: [{id, name, type, size, duration}]}`, 60 at a time; `bytes` on the first page. |
 | `GET` | `/share/album/{token}/thumb/{id}`, `/file/{id}` | Public | Thumbnail and file. Add `?download=1` to force a download. |
+| `GET` | `/share/album/{token}/playable/{id}`, `/playable/{id}/file` | Public | A copy of a video of the album for browsers that cannot show it, as at `/api/playable/{id}`. `ready` comes without `url`, and the only reasons are `no_picture` and `failed`. |
 | `GET` | `/share/album/{token}/zip` | Public | All files as one ZIP. Files that cannot be read are named in `missing.txt`. |
 | `POST` | `/share/album/{token}/unlock` | Public | `{password}` → a cookie for this link only. `401` for a wrong password. |
 

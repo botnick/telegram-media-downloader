@@ -55,6 +55,7 @@ const (
 
 type playableJob struct {
 	id      int64
+	first   bool // someone signed in asked
 	percent float64
 	asked   time.Time
 	reason  string // why it ended without a copy
@@ -96,27 +97,34 @@ func (a *App) handlePlayable(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	answer := a.askPlayable(id, stored.String, true)
+	if answer["state"] == playableReady {
+		answer["url"] = fmt.Sprintf("/api/playable/%d/file", id)
+	}
+	writeJSON(w, http.StatusOK, answer)
+}
+
+// askPlayable starts a copy if there is none and says how far it is. Someone
+// signed in does not wait for the visitors of shared albums.
+func (a *App) askPlayable(id int64, stored string, signedIn bool) map[string]any {
 	if regularFile(a.playablePath(id)) {
-		writeJSON(w, http.StatusOK, map[string]any{"state": playableReady, "url": fmt.Sprintf("/api/playable/%d/file", id)})
-		return
+		return map[string]any{"state": playableReady}
 	}
 	reason := ""
 	switch {
-	case a.resolveMedia(stored.String) == "":
+	case a.resolveMedia(stored) == "":
 		reason = playableAway
 	case seekbar.FFmpegPath() == "" || seekbar.FFprobePath() == "":
 		reason = playableNoFFmpeg
 	}
 	if reason != "" {
-		writeJSON(w, http.StatusOK, map[string]any{"state": playableNo, "reason": reason})
-		return
+		return map[string]any{"state": playableNo, "reason": reason}
 	}
-	job, ahead := a.playable.ask(id, a.startPlayable)
+	job, ahead := a.playable.ask(id, signedIn, a.startPlayable)
 	if job.reason != "" {
-		writeJSON(w, http.StatusOK, map[string]any{"state": playableNo, "reason": job.reason})
-		return
+		return map[string]any{"state": playableNo, "reason": job.reason}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"state": playableWorking, "percent": int(job.percent), "ahead": ahead})
+	return map[string]any{"state": playableWorking, "percent": int(job.percent), "ahead": ahead}
 }
 
 func (a *App) handlePlayableFile(w http.ResponseWriter, r *http.Request) {
@@ -125,6 +133,11 @@ func (a *App) handlePlayableFile(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Invalid id")
 		return
 	}
+	w.Header().Set("Cache-Control", "private, no-cache")
+	a.servePlayable(w, r, id)
+}
+
+func (a *App) servePlayable(w http.ResponseWriter, r *http.Request, id int64) {
 	path := a.playablePath(id)
 	f, err := os.Open(path)
 	if err != nil {
@@ -143,12 +156,12 @@ func (a *App) handlePlayableFile(w http.ResponseWriter, r *http.Request) {
 		_ = os.Chtimes(path, time.Time{}, time.Now())
 	}
 	w.Header().Set("Content-Type", "video/mp4")
-	w.Header().Set("Cache-Control", "private, no-cache")
 	http.ServeContent(w, r, "", info.ModTime(), f)
 }
 
-// ask finds or adds the job of a video and says how many are before it.
-func (p *playableCopies) ask(id int64, start func()) (playableJob, int) {
+// ask finds or adds the job of a video and says how many are before it. Those
+// asked for by someone signed in come before the others.
+func (p *playableCopies) ask(id int64, first bool, start func()) (playableJob, int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now()
@@ -171,6 +184,17 @@ func (p *playableCopies) ask(id int64, start func()) (playableJob, int) {
 		p.waiting = append(p.waiting, id)
 	}
 	job.asked = now
+	if first && !job.first {
+		job.first = true
+		if i := slices.Index(p.waiting, id); i >= 0 {
+			p.waiting = slices.Delete(p.waiting, i, i+1)
+			at := slices.IndexFunc(p.waiting, func(other int64) bool { return !p.jobs[other].first })
+			if at < 0 {
+				at = len(p.waiting)
+			}
+			p.waiting = slices.Insert(p.waiting, at, id)
+		}
+	}
 	if !p.busy && len(p.waiting) > 0 {
 		p.busy = true
 		start()

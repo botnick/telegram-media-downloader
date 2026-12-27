@@ -3995,5 +3995,6 @@
     "digest.no_model": "Perlu model: Pengaturan → AI",
     "digest.choose": "Pilih obrolan",
     "digest.sheet": "Sekali sehari pada waktu ringkasan, satu pesan per obrolan, dengan tautan ke pesan aslinya. Obrolan yang sepi tidak dikirim.",
-    "digest.none": "Belum ada obrolan yang menyimpan pesan. Aktifkan “Simpan semua pesan” di pengaturan obrolan dahulu."
+    "digest.none": "Belum ada obrolan yang menyimpan pesan. Aktifkan “Simpan semua pesan” di pengaturan obrolan dahulu.",
+    "shared.copy_help": "Browser ini tidak dapat menampilkan video asli, jadi sedang dibuat salinan yang bisa diputar. Anda bisa kembali nanti."
 }
