@@ -37,6 +37,7 @@ func registerShareRoutes(mux *http.ServeMux, a *App) {
 		limiter.configure(int(number(share["rateLimitMax"], 60)), time.Duration(number(share["rateLimitWindowMs"], 60000))*time.Millisecond)
 		limiter.middleware(http.HandlerFunc(a.handleShareServe)).ServeHTTP(w, r)
 	})
+	registerAlbumShareRoutes(mux, a)
 	mux.Handle("GET /share/{id}", handler)
 	mux.Handle("GET /share/{id}/{name}", handler)
 }
@@ -111,13 +112,18 @@ func (a *App) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	id := int64(number(body["downloadId"], 0))
-	if id <= 0 {
-		writeJSONError(w, 400, "downloadId required")
+	id, album := int64(number(body["downloadId"], 0)), int64(number(body["albumId"], 0))
+	if id <= 0 && album <= 0 {
+		writeJSONError(w, 400, "downloadId or albumId required")
 		return
 	}
 	var found int64
-	if err := a.db.Reader.QueryRowContext(r.Context(), `SELECT id FROM downloads WHERE id=?`, id).Scan(&found); errors.Is(err, sql.ErrNoRows) {
+	if album > 0 {
+		if _, _, err := a.album(r.Context(), album); err != nil {
+			albumError(w, err)
+			return
+		}
+	} else if err := a.db.Reader.QueryRowContext(r.Context(), `SELECT id FROM downloads WHERE id=?`, id).Scan(&found); errors.Is(err, sql.ErrNoRows) {
 		writeJSONError(w, 404, "Download not found")
 		return
 	} else if err != nil {
@@ -149,7 +155,19 @@ func (a *App) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 	if label != "" {
 		storedLabel = label
 	}
-	result, err := a.db.Writer.ExecContext(r.Context(), `INSERT INTO share_links(download_id,created_at,expires_at,label) VALUES(?,?,?,?)`, id, time.Now().UnixMilli(), expires, storedLabel)
+	kind := "file"
+	var result sql.Result
+	if album > 0 {
+		kind = "album"
+		password, ok := sharePassword(w, body)
+		if !ok {
+			return
+		}
+		live, _ := body["live"].(bool)
+		result, err = a.db.Writer.ExecContext(r.Context(), `INSERT INTO tgdl_album_shares(album_id,created_at,expires_at,label,password,live,last_id) VALUES(?,?,?,?,?,?,(SELECT COALESCE(MAX(id),0) FROM downloads))`, album, time.Now().UnixMilli(), expires, storedLabel, password, live)
+	} else {
+		result, err = a.db.Writer.ExecContext(r.Context(), `INSERT INTO share_links(download_id,created_at,expires_at,label) VALUES(?,?,?,?)`, id, time.Now().UnixMilli(), expires, storedLabel)
+	}
 	if err != nil {
 		writeJSONError(w, 500, "Share creation failed")
 		return
@@ -159,7 +177,7 @@ func (a *App) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, 500, "Share creation failed")
 		return
 	}
-	links, err := a.queryShareLinks(r, key, "s.id=?", []any{linkID}, 1, 0)
+	links, err := a.queryShareLinks(r, key, "s.kind=? AND s.id=?", []any{kind, linkID}, 1, 0)
 	if err != nil || len(links) != 1 {
 		writeJSONError(w, 500, "Share read failed")
 		return
@@ -167,13 +185,19 @@ func (a *App) handleShareCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"success": true, "link": links[0]})
 }
 
+// allShareLinks is the links to files and to albums as one list.
+const allShareLinks = ` FROM (SELECT 'file' AS kind,s.id,s.download_id,NULL AS album_id,s.created_at,s.expires_at,s.revoked_at,s.label,s.access_count,s.last_accessed_at,
+		d.file_name,d.file_type,d.file_size,CAST(d.group_id AS TEXT) AS group_id,d.group_name,0 AS locked,0 AS live FROM share_links s JOIN downloads d ON d.id=s.download_id
+	UNION ALL SELECT 'album',s.id,NULL,s.album_id,s.created_at,s.expires_at,s.revoked_at,s.label,s.access_count,s.last_accessed_at,
+		a.name,'album',NULL,NULL,NULL,s.password IS NOT NULL,s.live FROM tgdl_album_shares s JOIN tgdl_albums a ON a.id=s.album_id) s WHERE `
+
 func (a *App) queryShareLinks(r *http.Request, key []byte, where string, args []any, limit, offset int) ([]map[string]any, error) {
-	rows, err := a.db.Reader.QueryContext(r.Context(), `SELECT s.id,s.download_id,s.created_at,s.expires_at,s.revoked_at,s.label,s.access_count,s.last_accessed_at,d.file_name,d.file_type,d.file_size,CAST(d.group_id AS TEXT),d.group_name FROM share_links s JOIN downloads d ON d.id=s.download_id WHERE `+where+` ORDER BY s.created_at DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+	rows, err := a.db.Reader.QueryContext(r.Context(), `SELECT s.id,s.download_id,s.created_at,s.expires_at,s.revoked_at,s.label,s.access_count,s.last_accessed_at,s.file_name,s.file_type,s.file_size,s.group_id,s.group_name,s.album_id,s.locked,s.live`+allShareLinks+where+` ORDER BY s.created_at DESC, s.id DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	keys := []string{"id", "downloadId", "createdAt", "expiresAt", "revokedAt", "label", "accessCount", "lastAccessedAt", "fileName", "fileType", "fileSize", "groupId", "groupName"}
+	keys := []string{"id", "downloadId", "createdAt", "expiresAt", "revokedAt", "label", "accessCount", "lastAccessedAt", "fileName", "fileType", "fileSize", "groupId", "groupName", "albumId", "password", "live"}
 	out := make([]map[string]any, 0)
 	for rows.Next() {
 		values := make([]any, len(keys))
@@ -191,7 +215,17 @@ func (a *App) queryShareLinks(r *http.Request, key []byte, where string, args []
 		id := values[0].(int64)
 		expires := values[3].(int64)
 		proto := requestScheme(r)
-		row["url"] = fmt.Sprintf("%s://%s/share/%d?s=%s", proto, r.Host, id, shareSignature(key, id, expires))
+		if row["albumId"] == nil {
+			delete(row, "albumId")
+			delete(row, "password")
+			delete(row, "live")
+			row["url"] = fmt.Sprintf("%s://%s/share/%d?s=%s", proto, r.Host, id, shareSignature(key, id, expires))
+		} else {
+			// Both kinds count from 1: the letter tells them apart.
+			row["id"], row["password"], row["live"] = fmt.Sprintf("a%d", id), values[14] == int64(1), values[15] == int64(1)
+			delete(row, "downloadId")
+			row["url"] = fmt.Sprintf("%s://%s/share/album/%s", proto, r.Host, albumShareToken(key, id, expires))
+		}
 		out = append(out, row)
 	}
 	return out, rows.Err()
@@ -218,17 +252,21 @@ func (a *App) handleShareList(w http.ResponseWriter, r *http.Request) {
 		where = append(where, "s.download_id=?")
 		args = append(args, int64(number(q.Get("downloadId"), 0)))
 	}
+	if q.Get("albumId") != "" {
+		where = append(where, "s.album_id=?")
+		args = append(args, int64(number(q.Get("albumId"), 0)))
+	}
 	if q.Get("includeRevoked") == "0" {
 		where = append(where, "s.revoked_at IS NULL")
 	}
 	if search := strings.TrimSpace(q.Get("q")); search != "" {
-		where = append(where, "(s.label LIKE ? OR d.file_name LIKE ? OR d.group_name LIKE ?)")
+		where = append(where, "(s.label LIKE ? OR s.file_name LIKE ? OR s.group_name LIKE ?)")
 		pattern := "%" + search + "%"
 		args = append(args, pattern, pattern, pattern)
 	}
 	clause := strings.Join(where, " AND ")
 	var total int64
-	if err := a.db.Reader.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM share_links s JOIN downloads d ON d.id=s.download_id WHERE `+clause, args...).Scan(&total); err != nil {
+	if err := a.db.Reader.QueryRowContext(r.Context(), `SELECT COUNT(*)`+allShareLinks+clause, args...).Scan(&total); err != nil {
 		writeJSONError(w, 500, "Share read failed")
 		return
 	}
@@ -246,12 +284,17 @@ func (a *App) handleShareList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleShareRevoke(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	table := "share_links"
+	text, album := strings.CutPrefix(r.PathValue("id"), "a")
+	if album {
+		table = "tgdl_album_shares"
+	}
+	id, err := strconv.ParseInt(text, 10, 64)
 	if err != nil || id <= 0 {
 		writeJSONError(w, 400, "Invalid id")
 		return
 	}
-	result, err := a.db.Writer.ExecContext(r.Context(), `UPDATE share_links SET revoked_at=? WHERE id=? AND revoked_at IS NULL`, time.Now().UnixMilli(), id)
+	result, err := a.db.Writer.ExecContext(r.Context(), `UPDATE `+table+` SET revoked_at=? WHERE id=? AND revoked_at IS NULL`, time.Now().UnixMilli(), id)
 	if err != nil {
 		writeJSONError(w, 500, "Share revoke failed")
 		return

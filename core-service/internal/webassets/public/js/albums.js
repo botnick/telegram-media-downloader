@@ -136,6 +136,7 @@ async function _onClick(e) {
     if (!album) return;
     openActionMenu(
         [
+            { icon: 'ri-share-line', label: i18nT('gallery.context.share', 'Share link'), run: () => shareAlbum(album) },
             { icon: 'ri-edit-line', label: i18nT('albums.rename', 'Rename'), run: async () => (await renameAlbum(album)) && _load() },
             { icon: 'ri-delete-bin-line', label: i18nT('albums.delete', 'Delete album'), run: async () => (await deleteAlbum(album)) && _load() },
         ],
@@ -195,6 +196,11 @@ export async function renameAlbum(album) {
         _fail(e);
         return null;
     }
+}
+
+export async function shareAlbum(album) {
+    const { openShareSheet } = await import('./share.js');
+    await openShareSheet({ albumId: album.id, name: album.name, search: !!album.search });
 }
 
 export async function deleteAlbum(album) {

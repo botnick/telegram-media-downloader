@@ -89,7 +89,7 @@ function _items(tile, file) {
             label: i18nT('gallery.context.share', 'Share link'),
             run: async () => {
                 const m = await import('./share.js');
-                await m.openShareSheet({ downloadId: file.id, fileName: file.name });
+                await m.openShareSheet({ downloadId: file.id, name: file.name });
             },
         });
     }

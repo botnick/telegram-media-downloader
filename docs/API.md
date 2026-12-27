@@ -56,7 +56,9 @@ Guest sessions are **read-only and allowlisted**. Before any route runs, a guest
 |---|---|
 | `POST /api/login`, `/api/auth/change-password`, `/api/auth/reset/request`, `/api/auth/reset/confirm` (they share one bucket) | 10 per 15 minutes |
 | `POST /api/auth/setup` | 20 per 15 minutes |
-| `GET /share/…` | 60 per minute by default (adjustable in the share settings) |
+| `GET /share/{id}` | 60 per minute by default (adjustable in the share settings) |
+| `GET /share/album/…` | 1800 per minute (each picture is a request) |
+| `POST /share/album/{token}/unlock` | 10 wrong passwords per 15 minutes; 200 for all clients together |
 
 Limited responses carry `RateLimit` and `RateLimit-Policy` headers. Over the limit, the server answers `429` with `Retry-After`. The client IP is only taken from `X-Forwarded-For`/`Forwarded` when `TRUST_PROXY` says the proxy is trusted. See [Deploy](DEPLOY.md) for reverse-proxy setup.
 
@@ -994,13 +996,18 @@ Built in the server with ffmpeg. See [AI](AI.md#seekbar-previews).
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `POST` | `/api/share/links` | Admin | `{downloadId, ttlSeconds?, label?}` → `{success, link}`. Without `ttlSeconds` the link lasts 7 days. Values are clamped to the configured range (default 60 s to 90 days), and `0` means the link never expires. |
-| `GET` | `/api/share/links` | Admin | `{links, total, limit, offset, hasMore}`. Each link includes its `url`, `expiresAt`, `revokedAt`, `accessCount` and file details. |
+| `POST` | `/api/share/links` | Admin | `{downloadId, ttlSeconds?, label?}` → `{success, link}`. For an album: `{albumId, ttlSeconds?, label?, password?, live?}`; `live` also shows files that come later (default `false`). Without `ttlSeconds` the link lasts 7 days. Values are clamped to the configured range (default 60 s to 90 days), and `0` means the link never expires. |
+| `GET` | `/api/share/links` | Admin | `{links, total, limit, offset, hasMore}`. Each link includes its `url`, `expiresAt`, `revokedAt`, `accessCount` and file details. Links to albums have `albumId`, `password` (whether there is one), `live`, and an `id` such as `a12`. Query: `downloadId`, `albumId`, `q`, `includeRevoked=0`. |
 | `DELETE` | `/api/share/links/{id}` | Admin | Revoke a link → `{success, revoked}`. |
 | `GET` | `/share/{id}?s=<sig>` | Public | Serves the file inline. Add `&download=1` to force a download. |
 | `GET` | `/share/{id}/{name}?s=<sig>` | Public | Same, with a file name in the path. |
+| `GET` | `/share/album/{token}` | Public | The page of a shared album. |
+| `GET` | `/share/album/{token}/files?page=` | Public | `{name, total, bytes, more, files: [{id, name, type, size, duration}]}`, 60 at a time; `bytes` on the first page. |
+| `GET` | `/share/album/{token}/thumb/{id}`, `/file/{id}` | Public | Thumbnail and file. Add `?download=1` to force a download. |
+| `GET` | `/share/album/{token}/zip` | Public | All files as one ZIP. Files that cannot be read are named in `missing.txt`. |
+| `POST` | `/share/album/{token}/unlock` | Public | `{password}` → a cookie for this link only. `401` for a wrong password. |
 
-Link format: `https://<host>/share/<linkId>?s=<signature>`, where the signature is an HMAC-SHA256 of the link ID and expiry made with a server-side secret. Links made by 2.x (`?sig=…&exp=…`) keep working. Revoked, expired or tampered links get `401 {"error":"Share link is not valid","code":…}`. A file missing on disk gets `404`. The public routes are rate-limited (see [Rate limits](#rate-limits)).
+Link format: `https://<host>/share/<linkId>?s=<signature>`, where the signature is an HMAC-SHA256 of the link ID and expiry made with a server-side secret. Links made by 2.x (`?sig=…&exp=…`) keep working. Revoked, expired or tampered links get `401 {"error":"Share link is not valid","code":…}`. A file missing on disk gets `404`. Links to albums carry their signature in `{token}` and answer `403` with the code `revoked`, `expired`, `not_found`, `bad_sig` or `password` (one is needed). The public routes are rate-limited (see [Rate limits](#rate-limits)).
 
 ## Update
 

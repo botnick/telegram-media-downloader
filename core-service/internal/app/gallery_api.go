@@ -73,6 +73,9 @@ type galleryQuery struct {
 	today                                     bool     // arrived in the last 24 hours
 	file                                      int64    // only this one
 	album                                     int64    // files of this album
+	addedBy                                   int64    // put into it by hand until then (ms)
+	upTo                                      int64    // found by its search among files up to this id
+	bytes                                     *int64   // set to the size of all that matches
 	tags                                      []string // files with all of these hashtags
 	none                                      bool     // asks for two things that exclude each other
 	limit, offset                             int
@@ -230,6 +233,11 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 			return nil, 0, err
 		}
 	}
+	if q.bytes != nil {
+		if err := tx.QueryRowContext(r.Context(), "SELECT COALESCE(SUM(d.file_size),0)"+from, localArgs...).Scan(q.bytes); err != nil {
+			return nil, 0, err
+		}
+	}
 	query := "SELECT " + localColumns + from + " ORDER BY " + order + " LIMIT ? OFFSET ?"
 	rows, err := tx.QueryContext(r.Context(), query, append(append(append([]any(nil), localArgs...), orderArgs...), q.limit, q.offset)...)
 	if err != nil {
@@ -361,8 +369,12 @@ func galleryNarrowing(q galleryQuery) (string, []any) {
 		where += watchingWhere()
 	}
 	if q.album != 0 {
-		where += " AND d.id IN (SELECT download_id FROM tgdl_album_files WHERE album_id = ?)"
-		args = append(args, q.album)
+		where += " AND d.id IN (SELECT download_id FROM tgdl_album_files WHERE album_id = ? AND (? = 0 OR added_at <= ?))"
+		args = append(args, q.album, q.addedBy, q.addedBy)
+	}
+	if q.upTo != 0 {
+		where += " AND d.id <= ?"
+		args = append(args, q.upTo)
 	}
 	if q.gone {
 		where += " AND d.gone_at IS NOT NULL"

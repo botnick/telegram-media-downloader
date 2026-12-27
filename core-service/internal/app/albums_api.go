@@ -355,8 +355,12 @@ func (a *App) narrowToAlbum(ctx context.Context, q *galleryQuery) error {
 		return nil
 	}
 	_, search, err := a.album(ctx, q.album)
-	if err != nil || search == nil {
+	if err != nil {
 		return err
+	}
+	if search == nil {
+		q.upTo = 0
+		return nil
 	}
 	q.album = 0
 	q.search = strings.TrimSpace(search.Q + " " + q.search)

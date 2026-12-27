@@ -526,6 +526,13 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			download_id INTEGER NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,
 			added_at INTEGER NOT NULL, PRIMARY KEY(album_id, download_id)) WITHOUT ROWID`,
 		`CREATE INDEX IF NOT EXISTS idx_album_files_download ON tgdl_album_files(download_id)`,
+		// Links that open a whole album. Without live, only what was in it
+		// when the link was made: by added_at, or up to last_id for a search.
+		`CREATE TABLE IF NOT EXISTS tgdl_album_shares (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, album_id INTEGER NOT NULL REFERENCES tgdl_albums(id) ON DELETE CASCADE,
+			created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked_at INTEGER, label TEXT, password TEXT,
+			live INTEGER NOT NULL, last_id INTEGER NOT NULL, access_count INTEGER NOT NULL DEFAULT 0, last_accessed_at INTEGER)`,
+		`CREATE INDEX IF NOT EXISTS idx_album_shares_album ON tgdl_album_shares(album_id)`,
 	} {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			return 0, fmt.Errorf("albums schema: %w", err)

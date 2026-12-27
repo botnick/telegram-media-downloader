@@ -324,6 +324,35 @@ you set, such as disk rotation, rescue mode, cluster sweeps and *Delete after
 forward*. For a file in an archive location only its entry moves to the trash;
 the copy on that drive is not touched.
 
+### Sharing an album
+
+Open an album and press **Share**, or choose *Share link* in its menu under
+**Albums**. The link opens a page with the photos, videos, music and documents
+of the album, for people without an account.
+
+![The page a link to an album opens](screenshots/shared-album.webp)
+
+- **Link expires in**: an hour to 90 days, or never. You can revoke a link at
+  any time; it stops working at once.
+- **New files too**: on, the page always shows the album as it is now. Off, it
+  keeps to what was in it when you made the link. It starts on for albums you
+  put together by hand, and off for a saved search, which could find files you
+  have not looked at yet.
+- **Password**: asked for before anything is shown, the name of the album
+  included. It cannot be read again later; make a new link if it is lost.
+- **Download all** gives one ZIP file. It is written while it is sent, so a
+  large album needs no memory or disk space on the server.
+- Visitors see the name of the album and of its files. Chat names, captions
+  and links to the posts are never sent to them.
+- Your dashboard must be reachable for them, for example through
+  [a reverse proxy](DEPLOY.md). The link starts with the address you have open
+  while you make it.
+
+![Making a link to an album](screenshots/share-album.webp)
+
+**Maintenance → Active share links** lists the links to files and albums in
+one place.
+
 ### Deleted on Telegram
 
 When a post is deleted on Telegram, its file here stays and gets a mark.

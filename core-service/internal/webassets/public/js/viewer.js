@@ -2972,7 +2972,7 @@ export function setupViewerEvents() {
         }
         try {
             const m = await import('./share.js');
-            await m.openShareSheet({ downloadId: file.id, fileName: file.name });
+            await m.openShareSheet({ downloadId: file.id, name: file.name });
         } catch (e) {
             console.error('share sheet load:', e);
             showToast(i18nT('share.error.load', 'Could not open Share — try again'), 'error');

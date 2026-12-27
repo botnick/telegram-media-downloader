@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.50.0] — 2026-12-28
+### Added
+- **Share an album with one link.** People without an account get a page with the photos, videos, music and documents of the album, and *Download all*. A link can expire, have a password and be revoked. You choose whether files that come later are shown too. Chat names and captions are never shown. Press **Share** in an album.
+### Changed
+- The sheet for sharing a file and the list of all share links are tidier, and show links to albums as well.
+- ZIP downloads are written while they are sent. A large selection no longer has to fit into the memory of the server.
+- Service worker cache version `v350000`.
+
 ## [3.49.0] — 2026-12-28
 ### Added
 - **Plugin for exteraGram and AyuGram on Android.** *Save to my server* in the menu of every message downloads the post, with its album, on your server. It works in private chats and in chats that do not allow forwarding too, if an account of your server is in them. Set it up under **Settings → Browser and apps**.

@@ -160,6 +160,7 @@ function _syncClear() {
     // Offered for a search, and for a hashtag as it is. Not for one inside a
     // hand-made album: a saved search cannot stand for that.
     const c = state.collection;
+    $('gallery-share')?.classList.toggle('hidden', !(state.role === 'admin' && c?.kind === 'album' && c.name));
     const savable = c?.kind === 'album' ? c.search && state.searchQuery : state.searchQuery || c?.kind === 'tag';
     $('gallery-search-save')?.classList.toggle('hidden', !(state.role === 'admin' && savable && !state.viewerPeerScope));
 }

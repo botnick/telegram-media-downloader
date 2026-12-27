@@ -46,7 +46,7 @@
 | No easy way to archive a whole channel | **History backfill** that survives restarts, plus a **realtime monitor** |
 | The same video forwarded everywhere | **Skips duplicates before downloading**, then confirms by SHA-256 |
 | Files scattered across devices | **Web dashboard and PWA** on any browser in your network |
-| Sharing a file with someone without an account | **Signed, expiring share links** you can revoke |
+| Sharing files with someone without an account | **Signed, expiring links** to a file or a whole album, which you can revoke |
 | Copying new media to another chat or topic | **Auto-forward** through a durable queue that survives restarts and respects FloodWaits |
 | Keeping a copy somewhere else | **Backups** to a local disk, S3, SFTP, FTP/FTPS, Google Drive or Dropbox, optionally encrypted |
 
@@ -153,7 +153,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
   Thai included, with captions over the video
 - Albums, hashtags and search by caption; continue watching on any device
 - Video player with MP4 faststart and seekbar hover previews; signed,
-  expiring share links
+  expiring links to a file or a whole album
 - Separate tab for deleted or inaccessible chats; leave dead chats in bulk
 - Edited messages keep their earlier text
 - Message archive (per chat): save the text of every message, read the chat
@@ -247,6 +247,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Continue watching</b> — go on where you stopped, on any device</td>
     <td align="center"><b>Albums and hashtags</b> — a file can be in many, nothing is copied</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/shared-album.webp" alt="The page a link to an album opens: photos, videos and a button to download all"></td>
+    <td><img src="docs/screenshots/share-album.webp" alt="Making a link to an album with an expiry, a password and a note"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Shared album</b> — what others see: no account, no app, no Telegram</td>
+    <td align="center"><b>Share an album</b> — one link, with an expiry and a password if you like</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/look-alikes.webp" alt="Photos that look alike, grouped, with the best one marked"></td>

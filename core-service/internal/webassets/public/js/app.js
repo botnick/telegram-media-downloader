@@ -81,7 +81,7 @@ import { setupDragDropLink } from './dragdrop-link.js';
 import { playAll, setupPlayer } from './player.js';
 import { setupMiniPlayer, shrinkToMini, dismiss as dismissMiniPlayer } from './mini-player.js';
 import { initTrash, trashOn, deleteNote, showTrashed } from './trash.js';
-import { openAlbumPicker, removeFromAlbum, createAlbum, albumHref } from './albums.js';
+import { openAlbumPicker, removeFromAlbum, createAlbum, shareAlbum, albumHref } from './albums.js';
 import { setupContinueRow, showContinueRow, watchedBarHtml } from './watch.js';
 import { wireChangelogTrigger } from './changelog-viewer.js';
 import * as WakeLock from './wake-lock.js';
@@ -844,6 +844,7 @@ async function init() {
         },
     });
     document.getElementById('gallery-play')?.addEventListener('click', () => playAll());
+    document.getElementById('gallery-share')?.addEventListener('click', () => state.collection?.kind === 'album' && shareAlbum(state.collection));
     wireChangelogTrigger();
     // Wake-lock visibility refresh — browser auto-releases on tab hide,
     // re-acquire when the tab comes back if jobs are still in flight.

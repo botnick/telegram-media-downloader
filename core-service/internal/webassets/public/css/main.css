@@ -5001,28 +5001,6 @@ html[data-contrast="more"] .media-item {
     display: flex;
     flex-direction: column;
 }
-.share-maint-hero {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 10px 12px;
-    margin-bottom: 12px;
-    background: color-mix(in srgb, var(--tg-blue, #2aabee) 8%, var(--tg-bg, #17212b));
-    border: 1px solid color-mix(in srgb, var(--tg-blue, #2aabee) 22%, var(--tg-border, #0d1117));
-    border-radius: 10px;
-}
-@supports not (background: color-mix(in srgb, red, blue)) {
-    .share-maint-hero {
-        background: rgba(42, 171, 238, 0.08);
-        border-color: rgba(42, 171, 238, 0.22);
-    }
-}
-.share-maint-hero-icon {
-    color: var(--tg-blue, #2aabee);
-    font-size: 18px;
-    flex-shrink: 0;
-    margin-top: 1px;
-}
 .share-maint-toolbar {
     position: sticky;
     top: -2px; /* hides the 1-px row of body bg above when scrolling */
@@ -11460,6 +11438,58 @@ html.theme-light .st-input:checked + .st-switch {
     display: none;
 }
 
+/* Share links (js/share.js) */
+.share-what b {
+    color: var(--tg-text);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.share-form .st-field {
+    flex: 0 0 min(240px, 56%);
+}
+.share-form .share-ttl {
+    flex-basis: 160px;
+}
+.share-make {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 14px;
+}
+.share-row .st-text {
+    min-width: 0;
+}
+.share-row .st-label,
+.share-from {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.share-acts {
+    display: flex;
+    flex-shrink: 0;
+    margin-right: -8px;
+}
+.share-act {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 44px;
+    border-radius: 10px;
+    font-size: 18px;
+    color: var(--tg-textSecondary);
+}
+.share-act:hover {
+    background: color-mix(in srgb, var(--tg-textSecondary) 14%, transparent);
+    color: var(--tg-text);
+}
+.share-act[data-revoke]:hover {
+    color: #ef6461;
+}
+
 /* Browser and apps (js/connections.js) */
 .st-link {
     display: inline-flex;
@@ -13476,6 +13506,7 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
     font-size: 12.5px;
     font-variant-numeric: tabular-nums;
 }
+#gallery-share i,
 #gallery-play i {
     color: var(--tg-blue);
 }

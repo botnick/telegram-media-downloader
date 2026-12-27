@@ -1,17 +1,12 @@
-// Share-link UI module.
-//
-// Two entry points:
-//   - openShareSheet({ downloadId, fileName }) — per-file Share button
-//     (viewer modal). Mints + lists + revokes for one file.
-//   - openAllSharesSheet() — Maintenance "Active share links" sheet.
-//     Audit + bulk-revoke across the whole library.
-//
-// Both rely on /api/share/links* (admin-only via the chokepoint) and
-// share the same row renderer so behavior stays consistent.
+// Share links: one file or a whole album for people without an account.
+//   - openShareSheet({ downloadId | albumId, name, search }): make, copy and
+//     revoke the links of one file or album.
+//   - openAllSharesSheet(): every link of the library (Maintenance).
 
 import { api } from './api.js';
 import { showToast } from './utils.js';
-import { openSheet, confirmSheet } from './sheet.js';
+import { openSheet, confirmSheet, promptSheet } from './sheet.js';
+import { switchRow, fieldRow } from './setting-rows.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
 
 const TTL_OPTIONS = [
@@ -33,14 +28,6 @@ function escapeHtml(s) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
-}
-
-function _fmtBytes(n) {
-    n = Number(n) || 0;
-    if (n < 1024) return n + ' B';
-    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-    if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
-    return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
 }
 
 function _relTime(epochMs) {
@@ -82,20 +69,20 @@ function _expiryHint(expSec, revokedAt) {
     if (remainSec < 3600)
         label = i18nTf(
             'share.expires_in_min',
-            { n: Math.floor(remainSec / 60) },
-            `Expires in ${Math.floor(remainSec / 60)} min`,
+            { n: Math.ceil(remainSec / 60) },
+            `Expires in ${Math.ceil(remainSec / 60)} min`,
         );
     else if (remainSec < 86400)
         label = i18nTf(
             'share.expires_in_hr',
-            { n: Math.floor(remainSec / 3600) },
-            `Expires in ${Math.floor(remainSec / 3600)} hr`,
+            { n: Math.round(remainSec / 3600) },
+            `Expires in ${Math.round(remainSec / 3600)} hr`,
         );
     else
         label = i18nTf(
             'share.expires_in_d',
-            { n: Math.floor(remainSec / 86400) },
-            `Expires in ${Math.floor(remainSec / 86400)} days`,
+            { n: Math.round(remainSec / 86400) },
+            `Expires in ${Math.round(remainSec / 86400)} days`,
         );
     return `<span title="${escapeHtml(when)}">${escapeHtml(label)}</span>`;
 }
@@ -122,105 +109,52 @@ async function _copyToClipboard(text) {
     }
 }
 
+const _usable = (link) => !link.revokedAt && (link.expiresAt === 0 || link.expiresAt * 1000 > Date.now());
+
 function _renderRow(link, { showFile = false } = {}) {
-    // expiresAt === 0 means "never expires" — only revocation can make
-    // such a row inactive. Without this short-circuit the row would render
-    // as expired immediately (since 0 < Date.now()).
-    const isExpired = link.expiresAt !== 0 && link.expiresAt * 1000 <= Date.now();
-    const inactive = !!link.revokedAt || isExpired;
-    // Visual status pill — three discrete states (active / expired /
-    // revoked). Each gets its own colour so the eye picks out which links
-    // still work without parsing the expiry timestamp.
-    const stateInfo = link.revokedAt
-        ? {
-              cls: 'bg-red-500/15 text-red-400 border-red-500/30',
-              iconCls: 'ri-close-circle-line',
-              labelKey: 'share.state.revoked',
-              labelFb: 'Revoked',
-          }
-        : isExpired
-          ? {
-                cls: 'bg-tg-textSecondary/15 text-tg-textSecondary border-tg-border',
-                iconCls: 'ri-time-line',
-                labelKey: 'share.state.expired',
-                labelFb: 'Expired',
-            }
-          : {
-                cls: 'bg-tg-green/15 text-tg-green border-tg-green/30',
-                iconCls: 'ri-shield-check-line',
-                labelKey: 'share.state.active',
-                labelFb: 'Active',
-            };
-    const statePill = `<span class="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full border ${stateInfo.cls}"><i class="${stateInfo.iconCls}"></i>${escapeHtml(i18nT(stateInfo.labelKey, stateInfo.labelFb))}</span>`;
-    const labelHtml = link.label
-        ? `<span class="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-tg-bg/60 text-tg-textSecondary"><i class="ri-price-tag-3-line"></i>${escapeHtml(link.label)}</span>`
-        : '';
-    const fileLine = showFile
-        ? `<div class="text-sm text-tg-text font-medium truncate" title="${escapeHtml(link.fileName || '')}">${escapeHtml(link.fileName || '(unnamed)')}</div>
-           <div class="text-[11px] text-tg-textSecondary truncate flex items-center gap-1"><i class="ri-folder-3-line"></i>${escapeHtml(link.groupName || link.groupId || '—')}</div>`
-        : '';
-    const accesses =
+    const usable = _usable(link);
+    const opens =
         link.accessCount > 0
-            ? i18nTf('share.access_count', { n: link.accessCount }, `${link.accessCount} opens`)
+            ? i18nTf('share.access_count', { n: link.accessCount }, `Opened ${link.accessCount}×`)
             : i18nT('share.never_opened', 'Never opened');
-    const lastOpened = link.lastAccessedAt
-        ? i18nTf(
-              'share.last_opened',
-              { when: _relTime(link.lastAccessedAt) },
-              `last ${_relTime(link.lastAccessedAt)}`,
-          )
+    const last = link.lastAccessedAt
+        ? i18nTf('share.last_opened', { when: _relTime(link.lastAccessedAt) }, `last ${_relTime(link.lastAccessedAt)}`)
         : '';
-    const expiryStr = inactive ? '' : _expiryHint(link.expiresAt, link.revokedAt);
-    const revokeBtn = inactive
-        ? `<button class="inline-flex items-center justify-center w-7 h-7 rounded-md border border-tg-border/50 text-tg-textSecondary opacity-40 cursor-not-allowed" disabled aria-label="${escapeHtml(i18nT('share.revoke', 'Revoke'))}">
-              <i class="ri-eraser-line"></i>
-           </button>`
-        : `<button data-revoke="${link.id}" class="inline-flex items-center justify-center w-7 h-7 rounded-md border border-tg-border text-tg-textSecondary hover:text-red-400 hover:border-red-400/60 hover:bg-red-500/5 transition-colors"
-                   title="${escapeHtml(i18nT('share.revoke', 'Revoke'))}" aria-label="${escapeHtml(i18nT('share.revoke', 'Revoke'))}">
-              <i class="ri-eraser-line"></i>
-           </button>`;
-    return `
-        <div class="bg-tg-panel/60 hover:bg-tg-panel rounded-lg p-3 border border-tg-border/40 ${inactive ? 'opacity-70' : ''} transition-colors" data-share-row="${link.id}">
-            <div class="flex items-start gap-3 mb-2">
-                <div class="min-w-0 flex-1">
-                    ${fileLine}
-                    <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
-                        ${statePill}
-                        ${labelHtml}
-                        ${expiryStr ? `<span class="text-[11px] text-tg-textSecondary inline-flex items-center gap-1"><i class="ri-time-line"></i>${expiryStr}</span>` : ''}
-                        <span class="text-[11px] text-tg-textSecondary inline-flex items-center gap-1" title="${escapeHtml(lastOpened)}"><i class="ri-eye-line"></i>${escapeHtml(accesses)}</span>
-                    </div>
-                </div>
-            </div>
-            <div class="flex items-center gap-1.5">
-                <input type="text" readonly class="tg-input text-[11px] flex-1 min-w-0 font-mono py-1 px-2" value="${escapeHtml(link.url)}" data-url="${link.id}" onfocus="this.select()" onclick="this.select()">
-                <button data-copy="${link.id}" class="inline-flex items-center justify-center w-7 h-7 rounded-md border border-tg-border text-tg-textSecondary hover:text-tg-blue hover:border-tg-blue/60 hover:bg-tg-blue/5 transition-colors flex-shrink-0"
-                        title="${escapeHtml(i18nT('share.copy', 'Copy link'))}" aria-label="${escapeHtml(i18nT('share.copy', 'Copy link'))}">
-                    <i class="ri-clipboard-line"></i>
-                </button>
-                <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center w-7 h-7 rounded-md border border-tg-border text-tg-textSecondary hover:text-tg-blue hover:border-tg-blue/60 hover:bg-tg-blue/5 transition-colors flex-shrink-0"
-                   title="${escapeHtml(i18nT('share.open', 'Open in new tab'))}" aria-label="${escapeHtml(i18nT('share.open', 'Open in new tab'))}">
-                    <i class="ri-external-link-line"></i>
-                </a>
-                ${revokeBtn}
-            </div>
-        </div>`;
+    const facts = [_expiryHint(link.expiresAt, link.revokedAt), `<span title="${escapeHtml(last)}">${escapeHtml(opens)}</span>`];
+    if (link.password) facts.push(escapeHtml(i18nT('share.with_password', 'Password')));
+    if (link.live) facts.push(escapeHtml(i18nT('share.with_new', 'With new files')));
+    const name = link.fileName || i18nT('share.unnamed', '(unnamed)');
+    const label = link.label || new Date(link.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    const from = showFile ? [link.albumId ? i18nT('albums.album', 'Album') : link.groupName || link.groupId, link.label].filter(Boolean).join(' · ') : '';
+    const act = (attrs, icon, text, tag = 'button') =>
+        `<${tag} ${tag === 'button' ? 'type="button"' : ''} ${attrs} class="share-act" title="${escapeHtml(text)}" aria-label="${escapeHtml(text)}"><i class="${icon}" aria-hidden="true"></i></${tag}>`;
+    return `<div class="st-row share-row${usable ? '' : ' is-off'}" data-share-row="${escapeHtml(link.id)}">
+        <div class="st-text">
+            <span class="st-label" title="${escapeHtml(showFile ? name : label)}">${showFile && link.albumId ? '<i class="ri-folder-image-line" aria-hidden="true"></i> ' : ''}${escapeHtml(showFile ? name : label)}</span>
+            ${from ? `<span class="st-help share-from">${escapeHtml(from)}</span>` : ''}
+            <span class="st-help">${facts.join(' · ')}</span>
+        </div>
+        ${
+            usable
+                ? `<div class="share-acts">
+            ${act(`data-copy="${escapeHtml(link.id)}" data-url="${escapeHtml(link.url)}"`, 'ri-file-copy-line', i18nT('share.copy', 'Copy link'))}
+            ${act(`href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer"`, 'ri-external-link-line', i18nT('share.open', 'Open in new tab'), 'a')}
+            ${act(`data-revoke="${escapeHtml(link.id)}"`, 'ri-delete-bin-line', i18nT('share.revoke', 'Revoke'))}
+        </div>`
+                : ''
+        }
+    </div>`;
+}
+
+/** Copy a link; where the browser does not allow it, show it to copy by hand. */
+async function _copyLink(url, done) {
+    if (await _copyToClipboard(url)) showToast(done, 'success');
+    else await promptSheet({ title: i18nT('share.copy', 'Copy link'), message: i18nT('share.copy_failed', 'Could not copy — select the link manually'), defaultValue: url, confirmLabel: i18nT('common.done', 'Done') });
 }
 
 function _wireRowActions(root, { onRevoked }) {
     root.querySelectorAll('[data-copy]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-            const id = btn.dataset.copy;
-            const inp = root.querySelector(`input[data-url="${id}"]`);
-            if (!inp) return;
-            const ok = await _copyToClipboard(inp.value);
-            showToast(
-                ok
-                    ? i18nT('share.copied', 'Link copied')
-                    : i18nT('share.copy_failed', 'Could not copy — select the link manually'),
-                ok ? 'success' : 'error',
-            );
-        });
+        btn.addEventListener('click', () => _copyLink(btn.dataset.url, i18nT('share.copied', 'Link copied')));
     });
     root.querySelectorAll('[data-revoke]').forEach((btn) => {
         btn.addEventListener('click', async () => {
@@ -246,105 +180,84 @@ function _wireRowActions(root, { onRevoked }) {
     });
 }
 
-// ─────────────────────────────────────────────────────────────────────
-// Per-file Share sheet (Viewer "Share" button)
-// ─────────────────────────────────────────────────────────────────────
-
-export async function openShareSheet({ downloadId, fileName }) {
-    if (!downloadId) {
+/** The links of one file, or of one album (`search`: a saved search). */
+export async function openShareSheet({ downloadId, albumId, name, search = false }) {
+    if (!downloadId && !albumId) {
         showToast(i18nT('share.error.no_id', 'No file selected'), 'error');
         return;
     }
     let links = [];
     try {
-        const r = await api.get(`/api/share/links?downloadId=${encodeURIComponent(downloadId)}`);
+        const r = await api.get(`/api/share/links?includeRevoked=0&${albumId ? `albumId=${Number(albumId)}` : `downloadId=${encodeURIComponent(downloadId)}`}`);
         links = r?.links || [];
     } catch (e) {
         showToast(e?.data?.error || e.message || 'Failed', 'error');
         return;
     }
-
-    const ttlOptionsHtml = TTL_OPTIONS.map(
-        (o) => `
-        <label class="flex items-center gap-1.5 text-xs px-2 py-1 rounded-md border border-tg-border cursor-pointer hover:border-tg-blue/60">
-            <input type="radio" name="share-ttl" value="${o.sec}" ${o.sec === DEFAULT_TTL_SEC ? 'checked' : ''}>
-            <span data-i18n="${o.key}">${escapeHtml(o.label)}</span>
-        </label>`,
-    ).join('');
-
-    const html = `
-        <div class="text-xs text-tg-textSecondary mb-3" data-i18n="share.help">Anyone with the link can open this file without logging in. The link expires automatically and can be revoked at any time.</div>
-        <div class="bg-tg-panel rounded-lg p-3 mb-3">
-            <div class="text-sm text-tg-text font-medium mb-2 truncate">${escapeHtml(fileName || '')}</div>
-            <div class="text-xs text-tg-textSecondary mb-1.5" data-i18n="share.ttl">Link expires in</div>
-            <div class="flex flex-wrap gap-1.5 mb-3" id="share-ttl-row">${ttlOptionsHtml}</div>
-            <div class="text-xs text-tg-textSecondary mb-1" data-i18n="share.label">Note (optional)</div>
-            <input id="share-label-input" type="text" maxlength="80" class="tg-input text-sm w-full mb-3"
-                   data-i18n-placeholder="share.label_placeholder" placeholder="e.g. for John">
-            <button id="share-mint-btn" class="tg-btn w-full text-sm">
-                <i class="ri-link-m mr-1"></i><span data-i18n="share.create">Create share link</span>
-            </button>
+    const ttl = `<select id="share-ttl" class="tg-input st-field share-ttl">${TTL_OPTIONS.map(
+        (o) => `<option value="${o.sec}" ${o.sec === DEFAULT_TTL_SEC ? 'selected' : ''}>${escapeHtml(i18nT(o.key, o.label))}</option>`,
+    ).join('')}</select>`;
+    // What is put into an album by hand is meant for it; a search also finds
+    // what nobody looked at yet.
+    const album = albumId
+        ? switchRow('data-share-live', !search, i18nT('share.live', 'New files too'), {
+              help: search
+                  ? i18nT('share.live_search_help', 'Files the search finds later are shared without asking.')
+                  : i18nT('share.live_help', 'Files you add to the album later can be seen as well.'),
+          }) +
+          fieldRow('share-password', i18nT('share.password', 'Password'), `<input id="share-password" type="text" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${escapeHtml(i18nT('share.optional', 'Optional'))}" class="tg-input st-field">`)
+        : '';
+    const form = document.createElement('form');
+    form.className = 'share-form';
+    form.noValidate = true;
+    form.innerHTML = `
+        <p class="st-subtitle share-what"><b>${escapeHtml(name || '')}</b><br>${escapeHtml(
+            albumId
+                ? i18nT('share.album_help', 'Anyone with the link can look at the files and download them, without an account. Chat names and captions are not shown.')
+                : i18nT('share.help', 'Anyone with the link can open this file without logging in. The link expires automatically and can be revoked at any time.'),
+        )}</p>
+        <div class="st-list">
+            ${fieldRow('share-ttl', i18nT('share.ttl', 'Link expires in'), ttl)}
+            ${album}
+            ${fieldRow('share-label', i18nT('share.label', 'Note'), `<input id="share-label" type="text" maxlength="80" class="tg-input st-field" placeholder="${escapeHtml(i18nT('share.label_placeholder', 'e.g. for John'))}">`)}
         </div>
-        <div class="text-xs text-tg-textSecondary mb-2" data-i18n="share.existing">Active links</div>
-        <div id="share-list" class="space-y-2 max-h-[40vh] overflow-y-auto pr-1">
-            ${
-                links.length
-                    ? links.map((l) => _renderRow(l)).join('')
-                    : `<div class="text-xs text-tg-textSecondary text-center py-3" data-i18n="share.no_links">No share links yet.</div>`
-            }
-        </div>`;
-
-    const sheet = openSheet({
-        title: i18nT('share.title', 'Share this file'),
-        content: html,
-        size: 'lg',
-    });
-    const root = sheet?.body;
-    if (!root) return;
-
-    const refreshList = (newLinks) => {
-        const list = root.querySelector('#share-list');
-        if (!list) return;
-        list.innerHTML = newLinks.length
-            ? newLinks.map((l) => _renderRow(l)).join('')
-            : `<div class="text-xs text-tg-textSecondary text-center py-3">${escapeHtml(i18nT('share.no_links', 'No share links yet.'))}</div>`;
+        <button type="submit" class="tg-btn share-make"><i class="ri-link-m" aria-hidden="true"></i><span>${escapeHtml(i18nT('share.create', 'Create share link'))}</span></button>
+        <div class="st-group" data-share-links><h4>${escapeHtml(i18nT('share.existing', 'Active links'))}</h4><div class="st-list"></div></div>`;
+    const list = form.querySelector('[data-share-links]');
+    const paint = () => {
+        const usable = links.filter(_usable);
+        list.hidden = !usable.length;
+        list.querySelector('.st-list').innerHTML = usable.map((l) => _renderRow(l)).join('');
         _wireRowActions(list, {
             onRevoked: (id) => {
-                links = links.map((l) =>
-                    String(l.id) === String(id) ? { ...l, revokedAt: Date.now() } : l,
-                );
-                refreshList(links);
+                links = links.filter((l) => String(l.id) !== String(id));
+                paint();
             },
         });
     };
-    refreshList(links);
+    paint();
+    openSheet({ title: albumId ? i18nT('share.album_title', 'Share album') : i18nT('share.title', 'Share this file'), content: form, size: 'md' });
 
-    root.querySelector('#share-mint-btn')?.addEventListener('click', async (e) => {
-        const btn = e.currentTarget;
-        const ttlInput = root.querySelector('input[name="share-ttl"]:checked');
-        const ttlSec = parseInt(ttlInput?.value || DEFAULT_TTL_SEC, 10);
-        const label = root.querySelector('#share-label-input')?.value?.trim() || null;
-        btn.disabled = true;
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const make = form.querySelector('.share-make');
+        if (make.disabled) return;
+        const body = { ttlSeconds: Number(form.querySelector('#share-ttl').value), label: form.querySelector('#share-label').value.trim() || null };
+        if (albumId) Object.assign(body, { albumId, live: form.querySelector('[data-share-live]').checked, password: form.querySelector('#share-password').value });
+        else body.downloadId = downloadId;
+        make.disabled = true;
         try {
-            const r = await api.post('/api/share/links', { downloadId, ttlSeconds: ttlSec, label });
-            if (r?.link) {
-                links = [r.link, ...links];
-                refreshList(links);
-                // Auto-copy the freshly minted link — most common next action.
-                const ok = await _copyToClipboard(r.link.url);
-                showToast(
-                    ok
-                        ? i18nT('share.created_copied', 'Link created and copied')
-                        : i18nT('share.created', 'Link created'),
-                    'success',
-                );
-                const labelEl = root.querySelector('#share-label-input');
-                if (labelEl) labelEl.value = '';
-            }
-        } catch (e2) {
-            showToast(e2?.data?.error || e2.message || 'Failed', 'error');
+            const { link } = await api.post('/api/share/links', body);
+            links = [link, ...links];
+            paint();
+            for (const id of ['#share-label', '#share-password']) if (form.querySelector(id)) form.querySelector(id).value = '';
+            await _copyLink(link.url, i18nT('share.created_copied', 'Link created and copied'));
+        } catch (err) {
+            const short = err?.data?.code === 'SHORT_PASSWORD';
+            showToast(short ? i18nT('share.password_short', 'The password needs at least 4 characters.') : err?.data?.error || err.message || 'Failed', 'error');
+            if (short) form.querySelector('#share-password').focus();
         } finally {
-            btn.disabled = false;
+            make.disabled = false;
         }
     });
 }
@@ -409,26 +322,6 @@ export async function openAllSharesSheet() {
               <div class="text-sm text-tg-textSecondary mt-2" data-i18n="share.maint.empty_filter">No links match the current filter.</div>
            </div>`;
 
-    const renderStats = (t) => `
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
-            <div class="bg-tg-bg/40 rounded-lg p-2.5 text-center">
-                <div class="text-[10px] uppercase text-tg-textSecondary tracking-wide" data-i18n="share.maint.stat.total">Total</div>
-                <div class="text-lg font-semibold text-tg-text tabular-nums">${t.total}</div>
-            </div>
-            <div class="bg-tg-green/10 border border-tg-green/30 rounded-lg p-2.5 text-center">
-                <div class="text-[10px] uppercase text-tg-green/80 tracking-wide" data-i18n="share.maint.stat.active">Active</div>
-                <div class="text-lg font-semibold text-tg-green tabular-nums">${t.active}</div>
-            </div>
-            <div class="bg-tg-bg/40 rounded-lg p-2.5 text-center">
-                <div class="text-[10px] uppercase text-tg-textSecondary tracking-wide" data-i18n="share.maint.stat.expired">Expired</div>
-                <div class="text-lg font-semibold text-tg-textSecondary tabular-nums">${t.expired}</div>
-            </div>
-            <div class="bg-red-500/10 border border-red-500/30 rounded-lg p-2.5 text-center">
-                <div class="text-[10px] uppercase text-red-400/80 tracking-wide" data-i18n="share.maint.stat.revoked">Revoked</div>
-                <div class="text-lg font-semibold text-red-400 tabular-nums">${t.revoked}</div>
-            </div>
-        </div>`;
-
     const renderFilterChips = (active, t) => {
         const chip = (id, labelKey, labelFb, n, accentCls) => {
             const isOn = active === id;
@@ -456,15 +349,7 @@ export async function openAllSharesSheet() {
 
     const html = `
         <div class="share-maint-wrap">
-            <!-- Hero strip: brief description so the operator doesn't have
-                 to read it on the settings page first; contains the same
-                 wording as the settings card help text. -->
-            <div class="share-maint-hero">
-                <i class="ri-share-forward-2-line share-maint-hero-icon" aria-hidden="true"></i>
-                <p class="text-[11px] text-tg-textSecondary leading-relaxed" data-i18n="maintenance.shares.help">View, search, and revoke every shareable media link issued from this dashboard.</p>
-            </div>
-
-            <div id="share-maint-stats">${renderStats(t0)}</div>
+            <p class="st-subtitle" data-i18n="maintenance.shares.help">View, search, and revoke every shareable media link issued from this dashboard.</p>
 
             <!-- Sticky toolbar so the operator can keep filtering while
                  scrolling a long list. The sheet body itself scrolls; we
@@ -487,7 +372,7 @@ export async function openAllSharesSheet() {
                 <div id="share-maint-filters" class="mt-2">${renderFilterChips(activeFilter, t0)}</div>
             </div>
 
-            <div id="share-maint-list" class="space-y-2 mt-3"></div>
+            <div id="share-maint-list" class="st-list"></div>
             <div id="share-maint-loadmore-row" class="flex items-center justify-center mt-3 hidden">
                 <button id="share-maint-loadmore" type="button"
                         class="text-xs px-3 h-9 rounded-md border border-tg-border text-tg-textSecondary hover:text-tg-text hover:bg-tg-hover transition-colors inline-flex items-center gap-1.5">
@@ -509,7 +394,6 @@ export async function openAllSharesSheet() {
     const list = root.querySelector('#share-maint-list');
     const searchEl = root.querySelector('#share-maint-search');
     const filtersEl = root.querySelector('#share-maint-filters');
-    const statsEl = root.querySelector('#share-maint-stats');
     const cleanupBtn = root.querySelector('#share-maint-revoke-expired');
     const loadMoreRow = root.querySelector('#share-maint-loadmore-row');
     const loadMoreBtn = root.querySelector('#share-maint-loadmore');
@@ -518,7 +402,6 @@ export async function openAllSharesSheet() {
     const apply = () => {
         const now = Date.now();
         const t = tally();
-        if (statsEl) statsEl.innerHTML = renderStats(t);
         if (filtersEl) filtersEl.innerHTML = renderFilterChips(activeFilter, t);
         if (cleanupBtn) {
             const has = t.expired > 0;

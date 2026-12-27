@@ -65,7 +65,7 @@ func newStaticHandler(files fs.FS) http.Handler {
 			}
 			body := staticBody{data: data, modTime: time.Now().UTC()}
 			switch name {
-			case "index.html", "login.html", "save.html", "setup-needed.html", "add-account.html":
+			case "index.html", "login.html", "save.html", "shared-album.html", "setup-needed.html", "add-account.html":
 				body.rewritten = true
 				body.contentType = "text/html; charset=utf-8"
 				body.data = htmlAsset.ReplaceAll(data, []byte(`${1}="${2}?v=`+version.AppVersion+`"`))

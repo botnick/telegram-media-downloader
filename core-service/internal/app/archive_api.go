@@ -2,9 +2,7 @@ package app
 
 import (
 	"archive/zip"
-	"bytes"
 	"database/sql"
-	"io"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -117,56 +115,16 @@ func (a *App) handleBulkZip(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	var archive bytes.Buffer
-	zw := zip.NewWriter(&archive)
-	used := map[string]int{}
 	groupSet := map[string]bool{}
-	for _, row := range rows {
-		group := zipSlug(row.group)
-		if group == "" {
-			group = "library"
+	for i := range rows {
+		if rows[i].group = zipSlug(rows[i].group); rows[i].group == "" {
+			rows[i].group = "library"
 		}
-		groupSet[group] = true
-		base := row.fileName
-		if base == "" {
-			base = filepath.Base(filepath.FromSlash(row.filePath))
-		}
-		name := group + "/" + base
-		if n := used[name]; n > 0 {
-			stem, ext := strings.TrimSuffix(base, filepath.Ext(base)), filepath.Ext(base)
-			name = group + "/" + stem + " (" + strconv.Itoa(n) + ")" + ext
-			for used[name] > 0 {
-				n++
-				name = group + "/" + stem + " (" + strconv.Itoa(n) + ")" + ext
-			}
-		}
-		used[name]++
-		f, err := openMedia(a.downloadsDir, row.filePath)
-		if err != nil {
-			continue
-		}
-		header := &zip.FileHeader{Name: name, Method: zip.Store}
-		header.SetModTime(time.Unix(0, 0).UTC())
-		entry, err := zw.CreateHeader(header)
-		if err == nil {
-			_, err = io.Copy(entry, f)
-		}
-		_ = f.Close()
-		if err != nil {
-			_ = zw.Close()
-			writeJSONError(w, http.StatusInternalServerError, "ZIP creation failed")
-			return
-		}
-	}
-	if err := zw.Close(); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "ZIP creation failed")
-		return
+		groupSet[rows[i].group] = true
 	}
 	slug := "library"
 	if len(groupSet) == 1 {
-		for group := range groupSet {
-			slug = group
-		}
+		slug = rows[0].group
 	}
 	stamp := time.Now().UTC().Format("2006-01-02-15-04")
 	filename := "tgdl-" + slug + "-" + strconv.Itoa(len(rows)) + "files-" + stamp + ".zip"
@@ -175,9 +133,26 @@ func (a *App) handleBulkZip(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Vary", "Cookie")
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"; filename*=UTF-8''`+filename)
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(archive.Bytes())
+	// Written as it is read: a selection may be larger than the memory.
+	zw := zip.NewWriter(w)
+	names := newZipNames()
+	for _, row := range rows {
+		base := row.fileName
+		if base == "" {
+			base = filepath.Base(filepath.FromSlash(row.filePath))
+		}
+		f, err := openMedia(a.downloadsDir, row.filePath)
+		if err != nil {
+			continue
+		}
+		err = addToZip(zw, names.unique(row.group+"/", base), f)
+		_ = f.Close()
+		if err != nil {
+			panic(http.ErrAbortHandler) // a failed download, not a short archive
+		}
+	}
+	if zw.Close() != nil {
+		panic(http.ErrAbortHandler)
 	}
 }
 
