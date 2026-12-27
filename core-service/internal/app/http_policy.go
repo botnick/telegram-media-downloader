@@ -50,12 +50,12 @@ var defaultCSP = []struct {
 	sources []string
 }{
 	{"default-src", []string{"'self'"}}, {"base-uri", []string{"'self'"}},
-	{"font-src", []string{"'self'", "data:", "https://fonts.gstatic.com", "https://cdn.jsdelivr.net"}},
+	{"font-src", []string{"'self'", "data:", "https://fonts.gstatic.com"}},
 	{"form-action", []string{"'self'"}}, {"frame-ancestors", []string{"'self'"}},
 	{"img-src", []string{"'self'", "data:", "blob:"}}, {"object-src", []string{"'none'"}},
-	{"script-src", []string{"'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com"}},
+	{"script-src", []string{"'self'", "'unsafe-inline'"}},
 	{"script-src-attr", []string{"'unsafe-inline'"}},
-	{"style-src", []string{"'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://fonts.googleapis.com"}},
+	{"style-src", []string{"'self'", "'unsafe-inline'", "https://fonts.googleapis.com"}},
 	{"style-src-attr", []string{"'unsafe-inline'"}}, {"media-src", []string{"'self'", "blob:"}},
 	{"connect-src", []string{"'self'", "ws:", "wss:"}}, {"frame-src", []string{"'self'"}},
 }

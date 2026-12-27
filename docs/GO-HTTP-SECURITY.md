@@ -72,8 +72,9 @@ The validator rejects malformed names, header separators, control characters,
 embedded whitespace, invalid UTF-8, excessive source lengths/counts, more than
 64 directives or over 16 KiB of custom policy. Rejected writes leave the saved
 policy unchanged. `TGDL_CSP=off` also permits recovery from invalid saved CSP.
-The shipped policy still allows the browser bundle's existing inline scripts
-and CDN origins; eliminating those remains separate frontend work.
+The shipped policy still allows the browser bundle's existing inline scripts.
+Since 3.46.0 nothing is loaded from other sites, except a font chosen from
+Google Fonts.
 
 `web.rateLimit={"enabled":true,"perMinute":10000}` enables a fixed 60-second
 window per resolved client IP on `/api/` paths, including public API routes.

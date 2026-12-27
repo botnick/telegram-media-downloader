@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.46.0] — 2026-12-27
+### Changed
+- **The dashboard no longer needs the internet for itself.** Icons, the default font and the viewers for text, code and animated stickers now come from your server instead of public sites. Icons cannot go missing any more when such a site is slow or blocked, and nobody outside sees who opens the dashboard. Only another font chosen under **Settings → Appearance** is still loaded from Google Fonts.
+- The Content Security Policy no longer allows scripts and styles from public sites, except that font.
+- Service worker cache version `v346000`.
+
 ## [3.45.0] — 2026-12-27
 ### Added
 - **Deleted on Telegram.** When a post is deleted on Telegram and its file is here, the file gets a mark, and **Albums → Deleted on Telegram** shows all of them, latest first. This works for every chat, without rescue mode or saved messages.

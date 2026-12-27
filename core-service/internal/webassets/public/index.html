@@ -56,8 +56,10 @@
         })();
     </script>
 
-    <link href="https://cdn.jsdelivr.net/npm/remixicon@4.0.0/fonts/remixicon.css" rel="stylesheet">
-    <!-- Webfonts: IBM Plex is the default UI face (Sans + Mono + Thai
+    <link href="/css/vendor/icons.css" rel="stylesheet">
+    <!-- Icons and the default font come from this server, so the dashboard
+         looks right without internet access.
+         IBM Plex is the default UI face (Sans + Mono + Thai
          subset). The user can swap from Settings → Appearance → Font
          to any of nine other Thai-capable Google Fonts; the chosen
          family is applied to `--tgdl-font-family` and that variable
@@ -65,9 +67,7 @@
          The inline `<script>` two lines down reads the saved font from
          localStorage BEFORE first paint and injects the matching
          Google Fonts <link>, eliminating FOUC on cold load. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link id="tgdl-fonts-default" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="/css/vendor/fonts.css" rel="stylesheet">
     <script>
         // Boot-time font preload — runs before <body> so the chosen
         // family is in CSSOM before the SPA renders. Falls back to

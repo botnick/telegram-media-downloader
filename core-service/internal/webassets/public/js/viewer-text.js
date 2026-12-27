@@ -6,16 +6,17 @@
 // bigger paints a "too large" placeholder + download link so the modal
 // never freezes the tab on a 100 MB log.
 //
-// CDN libs (highlight.js / marked / DOMPurify) are fetched the first
+// The libraries (highlight.js / marked / DOMPurify) are fetched the first
 // time the operator opens a matching file type, then cached by the
 // browser. Promises are memoised at module scope so repeat opens don't
 // re-fetch.
 
 import { escapeHtml } from './utils.js';
 
-const HLJS_CDN_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0';
-const MARKED_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js';
-const DOMPURIFY_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.9/purify.min.js';
+const HLJS_JS = '/js/vendor/highlight.min.js'; // 11.9.0
+const HLJS_CSS = '/css/vendor/github-dark.min.css';
+const MARKED_JS = '/js/vendor/marked.min.js'; // 12.0.2
+const DOMPURIFY_JS = '/js/vendor/purify.min.js'; // 3.0.9
 
 const CODE_MAX_BYTES = 2 * 1024 * 1024;
 const TEXT_MAX_BYTES = 5 * 1024 * 1024;
@@ -86,7 +87,7 @@ export function langFromExt(ext) {
     return EXT_TO_LANG[(ext || '').toLowerCase()] || null;
 }
 
-// Memoised CDN-load promises. Each .then(() => window.X) so callers can
+// Memoised load promises. Each .then(() => window.X) so callers can
 // `await ensureHljs()` and immediately use window.hljs / window.marked.
 let _hljsReady = null;
 let _markedReady = null;
@@ -118,8 +119,8 @@ export function ensureHljs() {
     if (window.hljs) return Promise.resolve(window.hljs);
     if (_hljsReady) return _hljsReady;
     _hljsReady = Promise.all([
-        _loadStylesheet(`${HLJS_CDN_BASE}/styles/github-dark.min.css`),
-        _loadScript(`${HLJS_CDN_BASE}/highlight.min.js`),
+        _loadStylesheet(HLJS_CSS),
+        _loadScript(HLJS_JS),
     ])
         .then(() => window.hljs)
         .catch((err) => {
@@ -133,7 +134,7 @@ export function ensureHljs() {
 export function ensureMarked() {
     if (window.marked) return Promise.resolve(window.marked);
     if (_markedReady) return _markedReady;
-    _markedReady = _loadScript(MARKED_CDN)
+    _markedReady = _loadScript(MARKED_JS)
         .then(() => window.marked)
         .catch((err) => {
             _markedReady = null;
@@ -145,7 +146,7 @@ export function ensureMarked() {
 export function ensureDomPurify() {
     if (window.DOMPurify) return Promise.resolve(window.DOMPurify);
     if (_domPurifyReady) return _domPurifyReady;
-    _domPurifyReady = _loadScript(DOMPURIFY_CDN)
+    _domPurifyReady = _loadScript(DOMPURIFY_JS)
         .then(() => window.DOMPurify)
         .catch((err) => {
             _domPurifyReady = null;
@@ -297,7 +298,7 @@ export async function renderCodeInto(opts) {
             codeEl.removeAttribute('data-highlighted');
             hljs.highlightElement(codeEl);
         } catch {
-            // Highlight is best-effort — if the CDN is blocked the
+            // Highlight is best-effort — if it cannot load the
             // operator still sees readable plain text.
         }
         if (onLoaded) onLoaded({ text, size, lang });
@@ -350,7 +351,7 @@ export async function renderMarkdownInto(opts) {
                 FORBID_ATTR: ['onerror', 'onload', 'onclick'],
             });
         } catch {
-            // CDN unreachable — fall back to escaped plain text so the
+            // Library not loaded — fall back to escaped plain text so the
             // operator still gets something readable.
             html = `<pre class="text-sm text-tg-text/90 whitespace-pre-wrap">${escapeHtml(text)}</pre>`;
         }

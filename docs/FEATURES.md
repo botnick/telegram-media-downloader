@@ -306,6 +306,9 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   password, with ten recovery codes.
 - Optional read-only **guest** password; changes are admin-only.
 - Telegram sessions encrypted at rest with a key in `data/secret.key`.
+- The dashboard loads nothing from other sites: icons, fonts and viewers come
+  from your server, so it also works without internet access. (A font you
+  choose under Settings → Appearance comes from Google Fonts.)
 - Content Security Policy, security headers and forwarded-header trust
   (`TRUST_PROXY`) applied by the server.
 

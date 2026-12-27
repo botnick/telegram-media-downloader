@@ -186,6 +186,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Two-step sign-in with an authenticator app, and recovery codes
 - A key of its own for each program, limited to what it needs
 - Read-only guest password; Telegram sessions encrypted at rest
+- Icons, fonts and viewers come from your own server, not from public sites
 - CSP and security headers; `TRUST_PROXY` for reverse proxies
 
 **AI (optional):** seekbar previews are built into the server. Face

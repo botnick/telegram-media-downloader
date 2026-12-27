@@ -5,11 +5,11 @@
 // saved animated stickers under a `.webp` name, so callers probe by content
 // (the gzip magic), never by extension.
 //
-// The player is loaded on first use from cdnjs, the same way the text
+// The player is loaded on first use, the same way the text
 // viewer loads highlight.js. The "light" build has no expression support,
 // so it never evaluates code from the sticker file.
 
-const LOTTIE_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js';
+const LOTTIE_JS = '/js/vendor/lottie_light.min.js'; // 5.12.2
 // Telegram caps .tgs at 64 KB; anything far beyond is not a sticker.
 const MAX_TGS_BYTES = 1024 * 1024;
 const MAX_JSON_BYTES = 16 * 1024 * 1024;
@@ -21,10 +21,10 @@ function ensureLottie() {
     if (_lottieReady) return _lottieReady;
     _lottieReady = new Promise((resolve, reject) => {
         const s = document.createElement('script');
-        s.src = LOTTIE_CDN;
+        s.src = LOTTIE_JS;
         s.async = true;
         s.onload = () => (window.lottie ? resolve(window.lottie) : reject(new Error('no lottie')));
-        s.onerror = () => reject(new Error(`Failed to load ${LOTTIE_CDN}`));
+        s.onerror = () => reject(new Error(`Failed to load ${LOTTIE_JS}`));
         document.head.appendChild(s);
     }).catch((e) => {
         _lottieReady = null;

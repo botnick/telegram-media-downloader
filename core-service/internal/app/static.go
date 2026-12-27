@@ -156,6 +156,8 @@ func staticContentType(name string) string {
 		return "text/html; charset=UTF-8"
 	case strings.HasSuffix(name, ".js"):
 		return "application/javascript; charset=UTF-8"
+	case strings.HasSuffix(name, ".woff2"):
+		return "font/woff2"
 	case strings.HasSuffix(name, ".css"):
 		return "text/css; charset=UTF-8"
 	case strings.HasSuffix(name, ".json"):
