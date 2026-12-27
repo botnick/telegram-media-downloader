@@ -638,6 +638,44 @@ there.
 - It is on for newly connected bots. For a bot connected before 3.38.0 it
   is off until you switch it on. A bot cannot be read by two programs.
 
+### Automations
+
+**Settings → Automations → Add** makes something happen by itself with the
+files that fit.
+
+![Four automations: an album, forwarding, a message and tidying up](screenshots/automations.webp)
+
+**Which files.** All of these must be true; what you leave empty does not count:
+
+- *From*: all chats, or the ones you tick.
+- *Kind* and *Size (MB)*.
+- *Only with one of these words* and *Skip with one of these words*: looked for
+  in file names and captions, and in [speech](#speech-to-text) and
+  [text in pictures](#text-in-pictures) where that is switched on. Those are read
+  some time after the file arrived; the file is found when they are there. Parts
+  of words count too: `cat` also finds `category`.
+
+**Do this.** At once, or up to a year after the download:
+
+- *Put it into an album*, *Pin it*, or *Forward it* to a chat, your Saved
+  Messages or the storage channel. Forwarding uses the forward account of the
+  chat, and its queue and pauses. Files from a chat that automations forward to
+  are not forwarded, so nothing goes round in circles.
+- *Move it to the trash*. Pinned files stay, and you can bring the others back
+  for as long as the [trash](#trash) keeps them. While the trash is off, nothing
+  is deleted.
+- *Tell me*: one message for the files that arrived together, through your
+  [bot](#telegram-alerts) and the [other apps](#tell-other-apps).
+
+The form shows how many files of your library fit. An automation is for new
+files unless you switch on *Also for the files that are here already*. If it
+would start with files you have, it tells you how many and asks first.
+
+![The form of an automation](screenshots/automation-edit.webp)
+
+Each file is handled once. When you take one out of the album, unpin it or
+bring it back from the trash, it is left alone from then on.
+
 ### Tell other apps
 
 **Settings → Tell other apps → Add** sends word of what happens here to other

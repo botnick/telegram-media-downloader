@@ -39,7 +39,7 @@ const (
 	alertDiskDefaultGB = 5.0
 )
 
-var alertEvents = []string{"disk", "account", "monitor", "backup", "daily", "gone", "unsent"}
+var alertEvents = []string{"disk", "account", "monitor", "backup", "daily", "gone", "unsent", "automation"}
 
 type alertMessage struct {
 	Text     string `json:"text"`

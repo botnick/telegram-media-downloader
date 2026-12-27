@@ -544,6 +544,23 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("albums schema: %w", err)
 		}
 	}
+	// What happens by itself with files that match, and which files each
+	// automation has handled.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_automations (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, enabled INTEGER NOT NULL, spec TEXT NOT NULL,
+			since INTEGER NOT NULL, created_at INTEGER NOT NULL,
+			handled INTEGER NOT NULL DEFAULT 0, last_at INTEGER NOT NULL DEFAULT 0, problem TEXT NOT NULL DEFAULT '')`,
+		`CREATE TABLE IF NOT EXISTS tgdl_automation_files (
+			automation_id INTEGER NOT NULL REFERENCES tgdl_automations(id) ON DELETE CASCADE,
+			download_id INTEGER NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,
+			trashed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(automation_id, download_id)) WITHOUT ROWID`,
+		`CREATE INDEX IF NOT EXISTS idx_automation_files_download ON tgdl_automation_files(download_id)`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("automations schema: %w", err)
+		}
+	}
 	// Messages of the last hours, kept for good once they are deleted on
 	// Telegram (deleted_at). account_id is '' for channels and supergroups.
 	for _, stmt := range []string{

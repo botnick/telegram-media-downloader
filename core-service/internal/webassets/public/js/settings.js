@@ -142,6 +142,9 @@ export async function loadSettings() {
             import('./telegram-alerts.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] telegram alerts', e));
+            import('./automations.js')
+                .then((m) => m.init())
+                .catch((e) => console.warn('[settings] automations', e));
             import('./webhooks.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] webhooks', e));

@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.56.0] — 2026-12-28
+### Added
+- **Automations.** Say which files you mean and what should happen with them: put them into an album, pin them, forward them to another chat, tell you, or move them to the trash some days after the download. Files are found by chat, kind, size and words, also words that are spoken or shown in a picture. The form shows how many files of your library fit, with pictures, and asks before it touches files you have already. Find it under **Settings → Automations**.
+- Your bot and webhooks can tell you what an automation did (event `automation`).
+### Changed
+- Service worker cache version `v356000`.
+
 ## [3.55.0] — 2026-12-28
 ### Added
 - **On this day.** Photos and videos posted on this date in earlier years, the best liked first, with a few of the messages people wrote that day if you save messages. A line above the library tells you when there are any, and the daily summary of your bot too. You can go to any other day, leave chats out, or switch the line off. Files flagged by the NSFW check never come up.

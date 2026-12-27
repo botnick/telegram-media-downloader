@@ -49,8 +49,14 @@ func (a *App) startAmbient() {
 	go func() { defer a.ambientWG.Done(); a.speech.run(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.pictureText.run(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.runPostReader(a.ctx) }()
-	a.ambientWG.Add(1)
+	a.ambientWG.Add(2)
 	go func() { defer a.ambientWG.Done(); a.unsent.run(a.ctx) }()
+	go func() {
+		defer a.ambientWG.Done()
+		if !a.manualForwards {
+			a.automations.run(a.ctx)
+		}
+	}()
 }
 
 func (a *App) runPushes(ctx context.Context, interval time.Duration, push func(context.Context) error) {

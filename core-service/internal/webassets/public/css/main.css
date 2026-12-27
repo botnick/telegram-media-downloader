@@ -13271,6 +13271,81 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
     background: rgb(255 255 255 / 0.32);
 }
 
+/* ---- Automations (js/automations.js) ---- */
+.au-form .st-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.au-form .st-group:first-child {
+    margin-top: 0;
+}
+.au-form .st-list {
+    margin-top: 0;
+}
+.au-form .st-row--field .st-text {
+    flex: 1 0 104px;
+}
+@media (min-width: 640px) {
+    .au-form .st-row--field select.st-field {
+        flex: 0 1 230px;
+    }
+}
+.au-form [hidden] {
+    display: none;
+}
+.au-size {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+    color: var(--tg-textSecondary);
+}
+.au-size .st-field--short {
+    flex-basis: 96px;
+    width: 96px;
+}
+.au-more {
+    padding: 0 0 12px;
+}
+.au-preview:not(:empty) {
+    margin-top: 14px;
+}
+.au-found {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--tg-text);
+}
+.au-files {
+    display: flex;
+    gap: 6px;
+    height: 56px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+    overflow: hidden;
+}
+.au-files span {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--tg-textSecondary) 14%, transparent);
+    color: var(--tg-textSecondary);
+}
+.au-files img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.hk-row.is-off {
+    opacity: 0.6;
+}
+
 /* ---- Webhooks (js/webhooks.js) ---- */
 .hk-row {
     display: flex;

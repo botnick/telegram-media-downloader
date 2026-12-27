@@ -48,7 +48,7 @@ const (
 
 var (
 	hookKinds  = []string{"discord", "ntfy", "jellyfin", "json"}
-	hookEvents = []string{"files", "problems", "daily", "gone", "unsent"}
+	hookEvents = []string{"files", "problems", "daily", "gone", "unsent", "automation"}
 )
 
 type hookMessage struct {
@@ -123,6 +123,12 @@ func (s *hookService) load(ctx context.Context) error {
 	if err := json.Unmarshal([]byte(raw), &targets); err != nil {
 		return fmt.Errorf("read webhooks: %w", err)
 	}
+	for _, t := range targets {
+		// Saved before there were automations, which ask for it one by one.
+		if _, set := t.Events["automation"]; !set && t.Events != nil {
+			t.Events["automation"] = t.Kind != "jellyfin"
+		}
+	}
 	s.mu.Lock()
 	s.targets = targets
 	s.mu.Unlock()
@@ -146,7 +152,7 @@ func (s *hookService) poke() {
 }
 
 func hookEventOf(alert string) string {
-	if alert == "daily" || alert == "gone" || alert == "unsent" {
+	if alert == "daily" || alert == "gone" || alert == "unsent" || alert == "automation" {
 		return alert
 	}
 	return "problems"
@@ -499,7 +505,7 @@ func (e *hookAnswer) Error() string {
 
 // calm events are no problem: no red bar, no high priority, no "over".
 func calm(event string) bool {
-	return slices.Contains([]string{"files", "daily", "gone", "unsent", "test"}, event)
+	return slices.Contains([]string{"files", "daily", "gone", "unsent", "automation", "test"}, event)
 }
 
 // request builds what a target takes. news is set for new files.

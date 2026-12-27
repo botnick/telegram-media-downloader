@@ -229,6 +229,7 @@ func (a *App) ingestTelegramWithForward(ctx context.Context, message *tg.Message
 		a.pictureText.poke()
 	}
 	a.queueNSFW(record.ID, payload["key"].(string))
+	poke(a.automations.wake)
 	// Background face detection; live downloads go ahead of history backfill.
 	a.faces.enqueue(record.ID, engine.Origin(ctx) != "history")
 	if a.backups != nil {

@@ -40,6 +40,7 @@ const events = () => ({
     daily: i18nT('hooks.event.daily', 'Daily summary'),
     gone: i18nT('hooks.event.gone', 'Posts deleted on Telegram'),
     unsent: i18nT('alerts.event.unsent', 'Messages people take back'),
+    automation: i18nT('alerts.event.automation', 'What automations did, if they are set to tell'),
 });
 
 function errMsg(e) {
@@ -112,7 +113,7 @@ function pickKind() {
         const kind = e.target.closest('[data-hk-kind]')?.dataset.hkKind;
         if (!kind) return;
         handle.close();
-        edit({ kind, name: '', enabled: true, events: { files: true, problems: kind !== 'jellyfin', daily: false, gone: false, unsent: false }, chats: [], pictures: false });
+        edit({ kind, name: '', enabled: true, events: { files: true, problems: kind !== 'jellyfin', daily: false, gone: false, unsent: false, automation: kind !== 'jellyfin' }, chats: [], pictures: false });
     });
 }
 
@@ -158,7 +159,8 @@ function edit(h) {
             ${switchRow('data-hk-event="problems"', h.events.problems, events().problems, { help: i18nT('hooks.problems_help', 'Disk full, account signed out, monitoring down, failed backups') })}
             ${switchRow('data-hk-event="daily"', h.events.daily, events().daily)}
             ${switchRow('data-hk-event="gone"', !!h.events.gone, events().gone)}
-            ${switchRow('data-hk-event="unsent"', !!h.events.unsent, events().unsent)}`
+            ${switchRow('data-hk-event="unsent"', !!h.events.unsent, events().unsent)}
+            ${switchRow('data-hk-event="automation"', !!h.events.automation, events().automation)}`
             }
             ${h.id ? switchRow('data-hk-enabled', h.enabled, i18nT('hooks.enabled', 'Switched on')) : ''}
         </div>

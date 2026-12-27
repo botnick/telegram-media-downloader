@@ -571,6 +571,7 @@ func (s *speechService) store(ctx context.Context, id int64, row speechRow) erro
 		row.status, strings.Join(texts, " "), string(segments), row.language, row.model, truncateRunes(row.problem, 500), time.Now().UnixMilli(), id)
 	if err == nil {
 		s.app.hub.Broadcast(ws.Event{Type: "transcript", Flat: true, Payload: map[string]any{"downloadId": id, "status": row.status}, Roles: []string{"admin"}})
+		poke(s.app.automations.wake)
 	}
 	return err
 }

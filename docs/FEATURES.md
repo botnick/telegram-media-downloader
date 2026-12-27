@@ -200,6 +200,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - **Music player**: songs and voice messages play on while you browse, with a
   queue, shuffle, repeat, speed, a sleep timer, lyrics from the file and the
   buttons on the lock screen and headphones.
+- **[Automations](CONFIGURATION.md#automations)**: put files that fit into an
+  album, pin or forward them, get a message, or move them to the trash after
+  some days. By chat, kind, size and words, also spoken ones.
 - Live queue with progress, speed and ETA.
 - **[Share links](CONFIGURATION.md#sharing-an-album)**: signed, expiring and
   revocable links that open without a login, to one file or to a whole album

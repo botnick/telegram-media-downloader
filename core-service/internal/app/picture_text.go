@@ -560,6 +560,7 @@ func (s *pictureTextService) store(ctx context.Context, id int64, status, model 
 		status, strings.Join(text, "\n"), strings.Join(folded, "\n"), string(raw), model, truncateRunes(problem, 500), time.Now().UnixMilli(), id)
 	if err == nil {
 		s.app.hub.Broadcast(ws.Event{Type: "picture_text", Flat: true, Payload: map[string]any{"downloadId": id, "status": status}, Roles: []string{"admin"}})
+		poke(s.app.automations.wake)
 	}
 	return err
 }

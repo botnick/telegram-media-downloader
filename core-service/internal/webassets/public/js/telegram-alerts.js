@@ -22,6 +22,7 @@ const EVENTS = [
     ['daily', 'Daily summary'],
     ['gone', 'Posts deleted on Telegram whose files are here'],
     ['unsent', 'Messages people take back'],
+    ['automation', 'What automations did, if they are set to tell'],
 ];
 const LANGS = [
     ['en', 'English'],

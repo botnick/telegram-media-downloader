@@ -211,6 +211,7 @@ type App struct {
 	alerts               *alertService
 	hooks                *hookService
 	unsent               *unsentService
+	automations          *automationService
 	memories             memoriesStore
 	speech               *speechService
 	pictureText          *pictureTextService
@@ -284,6 +285,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	}
 	a.alerts = newAlertService(a)
 	a.unsent = newUnsentService(a)
+	a.automations = newAutomationService(a)
 	a.speech = newSpeechService(a)
 	a.pictureText = newPictureTextService(a)
 	a.downloadsDir = cfg.DownloadsDir
@@ -389,6 +391,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerAlbumRoutes(mux, a)
 	registerUnsentRoutes(mux, a)
 	registerTimelineRoutes(mux, a)
+	registerAutomationRoutes(mux, a)
 	registerTrashRoutes(mux, a)
 	registerHookRoutes(mux, a)
 	registerFaststartRoutes(mux, a)

@@ -110,6 +110,18 @@ curl -b jar http://localhost:3000/api/stats
 The days are `trash.days` in `POST /api/config` (0 to 3650, 0 = off). Sockets
 of admins get `trash_changed`.
 
+## Automations
+
+[Automations](CONFIGURATION.md#automations): what happens by itself with files that fit.
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| `GET` | `/api/automations` | Admin | `{automations: [{id, name, enabled, existing, days, when, do, handled, lastAt, problem}], heard, trashDays}`. `problem` is `album` (it is gone), `trash` (switched off) or `account` (none to forward with); `heard`: a bot or webhook takes the messages. |
+| `POST` | `/api/automations` | Admin | `{name, enabled, existing, days, when: {chats, types, words, notWords, minSize, maxSize}, do: {album, pin, forward, tell, trash}}` → `{id}`. `types` are `photo`, `video`, `audio`, `document`; sizes in bytes; `album` is an ID; `forward` a chat ID, `me` or `storage`. `trash` goes only with `tell`. `409` with code `TRASH_OFF` or `TOO_MANY` (50). |
+| `PUT` | `/api/automations/{id}` | Admin | The same fields, all of them. |
+| `POST` | `/api/automations/preview` | Admin | The same fields, with `id` for a saved one. Changes nothing → `{total, bytes, files, now}`; `now` is how many it would handle right after saving. |
+| `DELETE` | `/api/automations/{id}` | Admin | Remove it. What it did stays. |
+
 ## Webhooks
 
 What [Tell other apps](CONFIGURATION.md#tell-other-apps) sends to an address of
@@ -133,7 +145,7 @@ the kind `json`, by `POST` with the event also in the header `X-Tgdl-Event`:
 requests. Other events have only `text` and, for problems, `over` (false when
 it starts, true when it ends): `disk_low`, `disk_paused`, `disk_ok`, `account`,
 `account_ok`, `monitor`, `monitor_ok`, `backup`, `daily`, `unsent` (what people took back), `gone` (posts deleted
-on Telegram), `test`. Answer with
+on Telegram), `automation` (what an [automation](#automations) did), `test`. Answer with
 any `2xx`; anything else is tried again, after `Retry-After` if you send it.
 
 With a signing key, `X-Tgdl-Signature` is `sha256=` and the HMAC-SHA256 of the
@@ -142,7 +154,7 @@ body in hexadecimal.
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | `GET` | `/api/webhooks` | Admin | `{webhooks: [{id, name, kind, host, hasKey, enabled, events, chats, pictures, lastSentAt, lastError, waiting}]}`; never the address or key. |
-| `POST` | `/api/webhooks` | Admin | `{kind, url, token, name, events: {files, problems, daily, gone, unsent}, chats, pictures, lang, timezone}`; `kind` is `discord`, `ntfy`, `jellyfin` or `json`. |
+| `POST` | `/api/webhooks` | Admin | `{kind, url, token, name, events: {files, problems, daily, gone, unsent, automation}, chats, pictures, lang, timezone}`; `kind` is `discord`, `ntfy`, `jellyfin` or `json`. |
 | `PUT` | `/api/webhooks/{id}` | Admin | The same fields; what is missing stays, also `url` and `token`. `enabled` switches it on or off. |
 | `DELETE` | `/api/webhooks/{id}` | Admin | Remove it with its address. |
 | `POST` | `/api/webhooks/test` | Admin | The same fields, or `{id}` of a saved one. Sends a test now → `422` with the reason when it fails. |

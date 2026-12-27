@@ -562,12 +562,7 @@ func (a *App) handleManualForwardEnqueue(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, http.StatusBadRequest, "destination is required")
 		return
 	}
-	type mediaRow struct {
-		id, historyID                  int64
-		groupID, groupName, name, path string
-		messageID                      int
-	}
-	rows := make([]mediaRow, 0, len(body.IDs))
+	rows := make([]forwardSource, 0, len(body.IDs))
 	seen := map[int64]bool{}
 	for _, id := range body.IDs {
 		if id <= 0 || seen[id] {
@@ -575,9 +570,7 @@ func (a *App) handleManualForwardEnqueue(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		seen[id] = true
-		var row mediaRow
-		row.id = id
-		err := a.db.Reader.QueryRowContext(r.Context(), `SELECT id,group_id,group_name,message_id,file_name,COALESCE(file_path,'') FROM downloads WHERE id=? AND status='completed'`, id).Scan(&row.id, &row.groupID, &row.groupName, &row.messageID, &row.name, &row.path)
+		row, err := a.forwardSource(r.Context(), id)
 		if err != nil {
 			writeJSONError(w, http.StatusNotFound, "download not found")
 			return
@@ -586,7 +579,6 @@ func (a *App) handleManualForwardEnqueue(w http.ResponseWriter, r *http.Request)
 			writeJSONError(w, http.StatusConflict, "download has no Telegram source message ID")
 			return
 		}
-		_ = a.db.Reader.QueryRowContext(r.Context(), `SELECT id FROM tgdl_processing_attempts WHERE group_id=? AND message_id=? ORDER BY id DESC LIMIT 1`, row.groupID, row.messageID).Scan(&row.historyID)
 		rows = append(rows, row)
 	}
 	cfg, err := a.config.Load(r.Context())
@@ -598,23 +590,51 @@ func (a *App) handleManualForwardEnqueue(w http.ResponseWriter, r *http.Request)
 	a.manualForwardMu.Lock()
 	defer a.manualForwardMu.Unlock()
 	for _, row := range rows {
-		already, err := a.forwardAlreadyQueued(r.Context(), row.groupID, row.messageID, body.Destination)
+		added, err := a.forwardFile(r.Context(), cfg, row, body.Destination, body.Caption)
+		if errors.Is(err, errNoForwardAccount) {
+			writeJSONError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		if already {
-			continue
+		if added {
+			queued++
 		}
-		settings, accountID := manualForwardSettings(cfg, row.groupID, body.Destination, body.Caption)
-		if accountID == "" {
-			writeJSONError(w, http.StatusConflict, "select a forward account for this source group before forwarding")
-			return
-		}
-		a.queueForward(forwardJob{groupID: row.groupID, groupName: row.groupName, messageID: row.messageID, fileName: row.name, recordID: row.id, path: row.path, historyID: row.historyID, settings: settings, accountID: accountID, stage: "manual_direct"})
-		queued++
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"success": true, "queued": queued, "skipped": len(rows) - queued})
+}
+
+var errNoForwardAccount = errors.New("select a forward account for this source group before forwarding")
+
+// forwardSource is a file of the library as the forward queue takes it.
+type forwardSource struct {
+	id, historyID                  int64
+	groupID, groupName, name, path string
+	messageID                      int
+}
+
+func (a *App) forwardSource(ctx context.Context, id int64) (row forwardSource, err error) {
+	if err = a.db.Reader.QueryRowContext(ctx, `SELECT id,group_id,COALESCE(group_name,''),message_id,COALESCE(file_name,''),COALESCE(file_path,'') FROM downloads WHERE id=? AND status='completed'`, id).Scan(&row.id, &row.groupID, &row.groupName, &row.messageID, &row.name, &row.path); err == nil {
+		_ = a.db.Reader.QueryRowContext(ctx, `SELECT id FROM tgdl_processing_attempts WHERE group_id=? AND message_id=? ORDER BY id DESC LIMIT 1`, row.groupID, row.messageID).Scan(&row.historyID)
+	}
+	return row, err
+}
+
+// forwardFile queues a file unless it is on its way there, or was sent there,
+// already. The caller holds manualForwardMu.
+func (a *App) forwardFile(ctx context.Context, cfg map[string]any, row forwardSource, destination, caption string) (bool, error) {
+	already, err := a.forwardAlreadyQueued(ctx, row.groupID, row.messageID, destination)
+	if err != nil || already {
+		return false, err
+	}
+	settings, accountID := manualForwardSettings(cfg, row.groupID, destination, caption)
+	if accountID == "" {
+		return false, errNoForwardAccount
+	}
+	a.queueForward(forwardJob{groupID: row.groupID, groupName: row.groupName, messageID: row.messageID, fileName: row.name, recordID: row.id, path: row.path, historyID: row.historyID, settings: settings, accountID: accountID, stage: "manual_direct"})
+	return true, nil
 }
 
 func manualForwardSettings(cfg map[string]any, groupID, destination, caption string) (map[string]any, string) {

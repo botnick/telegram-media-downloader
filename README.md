@@ -238,6 +238,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
     <td align="center"><b>Plays on</b> — browse, open photos, change pages</td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/automations.webp" alt="Four automations: an album, forwarding, a message and tidying up"></td>
+    <td><img src="docs/screenshots/automation-edit.webp" alt="Form of an automation: which files, and what to do"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Automations</b> — collect, forward, tell you, or tidy up by themselves</td>
+    <td align="center"><b>You decide</b> — by chat, kind, size and words, and you see what fits</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/webhooks.webp" alt="Settings with Discord, ntfy, Jellyfin and Home Assistant connected"></td>
     <td><img src="docs/screenshots/deleted-on-telegram.webp" alt="Files whose posts were deleted on Telegram"></td>
   </tr>
