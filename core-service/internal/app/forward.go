@@ -1804,6 +1804,7 @@ func (a *App) downloadForForward(ctx context.Context, job *forwardJob) error {
 	}
 	if cfg, cfgErr := a.config.Load(ctx); cfgErr == nil {
 		a.applyTopicFolder(ctx, cfg, &item, message, job.accountID)
+		item.Template = nameTemplate(cfg)
 	}
 	record, err := a.library.Ingest(ctx, item, forwardMessageClient{controller: a.monitor, accountID: job.accountID, message: message, identity: attachment.Identity})
 	if err != nil {

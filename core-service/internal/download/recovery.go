@@ -56,6 +56,20 @@ func (l *Library) Recover(ctx context.Context) error {
 		if err = l.reader.QueryRowContext(ctx, `SELECT generation FROM tgdl_message_generations WHERE group_id=? AND message_id=?`, item.GroupID, item.MessageID).Scan(&current); err != nil {
 			return err
 		}
+		foreign, err := l.foreign(ctx, item, p.path, p.sum)
+		if err != nil {
+			return err
+		}
+		if foreign {
+			// Somebody put a file of their own where this one was to go.
+			if err = root.Remove(filepath.Join(filepath.Dir(p.path), partName(filepath.Base(p.path)))); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			if _, err = l.writer.ExecContext(ctx, `DELETE FROM tgdl_ingest_files WHERE path=?`, p.path); err != nil {
+				return err
+			}
+			continue
+		}
 		if current != p.generation {
 			var owners int
 			if err = l.reader.QueryRowContext(ctx, `SELECT count(*) FROM downloads WHERE file_path=?`, p.path).Scan(&owners); err != nil {
@@ -127,6 +141,31 @@ func (l *Library) Recover(ctx context.Context) error {
 		}
 	}
 	return l.CleanDerived(ctx)
+}
+
+// foreign reports whether the file at the place of an interrupted transfer is
+// not the one it downloaded. That needs a name somebody else could give, so
+// it never is with the random letters.
+func (l *Library) foreign(ctx context.Context, item Item, path, sum string) (bool, error) {
+	if item.Template == "" {
+		return false, nil
+	}
+	f, _, err := l.open(path)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	if sum == "" { // written down before the file gets its name
+		return true, nil
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, &contextReader{ctx: ctx, r: f}); err != nil {
+		return false, err
+	}
+	return hex.EncodeToString(h.Sum(nil)) != sum, nil
 }
 
 type contextReader struct {

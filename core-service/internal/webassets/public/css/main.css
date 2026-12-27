@@ -6257,6 +6257,7 @@ body {
     }
     /* The FAB would sit on top of a floating selection bar. */
     body:has(#page-chat:not(.hidden)) .fab,
+    body:has(#page-settings:not(.hidden)) .fab,
     body:has(#selection-bar:not(.hidden)) .fab,
     body:has(#queue-selection-bar:not(.hidden)) .fab {
         display: none;
@@ -11045,63 +11046,11 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
     }
 }
 /* Telegram alerts card (js/telegram-alerts.js) */
-.al-bot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px 12px;
-    margin-bottom: 10px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: var(--tg-bg);
-}
-.al-bot-name {
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--tg-text);
-    overflow-wrap: anywhere;
-}
-.al-bot-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-.al-events,
-.al-fields {
-    min-width: 0;
-    margin: 10px 0 0;
-    padding: 0;
-    border: 0;
-}
-.al-events legend {
-    margin-bottom: 4px;
-}
-.al-fields {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
-    gap: 10px 12px;
-}
-.al-events .cd-topic-name {
-    white-space: normal;
-}
-.al-events:disabled,
-.al-fields:disabled {
-    opacity: 0.5;
-}
-.al-events:disabled .cd-topic-option {
-    cursor: default;
-}
 .al-open {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-}
-@media (max-width: 639px) {
-    .al-bot-actions button {
-        min-height: 44px;
-    }
 }
 
 /* Search over every saved message (js/message-search.js) */
@@ -11283,6 +11232,205 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
     }
 }
 
+/* Rows of a settings card (js/setting-rows.js) */
+.st-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+.st-head h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--tg-text);
+}
+.st-head h3 i {
+    font-size: 19px;
+    font-weight: 400;
+    color: var(--tg-blue);
+}
+.st-master {
+    position: relative; /* for the hidden input */
+    display: grid;
+    place-items: center;
+    min-height: 32px;
+    cursor: pointer;
+}
+.st-subtitle {
+    max-width: 60ch;
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--tg-textSecondary);
+}
+.st-list {
+    margin-top: 14px;
+}
+.st-row {
+    position: relative; /* for the hidden input */
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 20px;
+    min-height: 56px;
+    padding: 12px 0;
+    border-top: 1px solid color-mix(in srgb, var(--tg-textSecondary) 16%, transparent);
+}
+label.st-row {
+    cursor: pointer;
+}
+.st-row.is-off {
+    cursor: default;
+}
+.st-row.is-off .st-label,
+.st-row.is-off .st-switch {
+    opacity: 0.5;
+}
+.st-text {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+.st-label {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--tg-text);
+    overflow-wrap: anywhere;
+}
+.st-help {
+    max-width: 60ch;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--tg-textSecondary);
+    overflow-wrap: anywhere;
+}
+.st-progress {
+    display: grid;
+    gap: 2px;
+}
+.st-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+.st-switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    background: #3a4a5c;
+    transition: background 0.2s;
+}
+html.theme-light .st-switch {
+    background: #c4ccd4;
+}
+.st-switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s;
+}
+.st-input:checked + .st-switch,
+html.theme-light .st-input:checked + .st-switch {
+    background: var(--tg-blue);
+}
+.st-input:checked + .st-switch::after {
+    transform: translateX(20px);
+}
+.st-input:focus-visible + .st-switch {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 3px;
+}
+.st-field {
+    flex: 0 1 380px;
+    min-width: 0;
+    height: 40px;
+    font-size: 14px;
+}
+.st-field--short {
+    flex: 0 0 116px;
+}
+.st-actions {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.st-button {
+    min-height: 36px;
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+}
+.st-foot {
+    max-width: 70ch;
+    padding-top: 12px;
+    border-top: 1px solid color-mix(in srgb, var(--tg-textSecondary) 16%, transparent);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--tg-textSecondary);
+}
+.st-group:not([hidden]) {
+    min-width: 0;
+    margin: 22px 0 0;
+    padding: 0;
+    border: 0;
+}
+.st-group legend {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tg-textSecondary);
+}
+.st-group .st-list {
+    margin-top: 8px;
+}
+@media (max-width: 639.98px) {
+    .st-row {
+        min-height: 60px;
+    }
+    .st-label {
+        font-size: 15px;
+    }
+    .st-help {
+        font-size: 13px;
+    }
+    /* A long choice gets a line of its own; 16 px keeps iOS from zooming. */
+    .st-row--field:has(select),
+    .st-row--action {
+        flex-wrap: wrap;
+    }
+    .st-row--action .st-text {
+        flex: 1 1 180px;
+    }
+    .st-field {
+        height: 44px;
+        font-size: 16px;
+    }
+    .st-row--field select.st-field {
+        flex: 1 1 100%;
+    }
+    .st-button {
+        min-height: 44px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .st-switch,
+    .st-switch::after {
+        transition: none;
+    }
+}
+
 /* Speech to text card (js/speech-settings.js) */
 .sp-problem {
     margin: 0 0 10px;
@@ -11292,15 +11440,6 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
     font-size: 13px;
     line-height: 1.5;
     color: var(--tg-text);
-    overflow-wrap: anywhere;
-}
-.sp-progress {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 16px;
-    margin-top: 14px;
-    font-size: 12px;
-    color: var(--tg-textSecondary);
     overflow-wrap: anywhere;
 }
 .sp-engines {
@@ -11351,10 +11490,9 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
     box-shadow: inset 0 0 0 2px var(--tg-blue);
     color: var(--tg-blue) !important;
 }
-.sp-start {
-    margin-top: 10px;
-}
 .sp-packs {
+    display: grid;
+    gap: 6px;
     min-width: 0;
     margin: 10px 0 0;
 }
@@ -12629,13 +12767,45 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
     }
 }
 
-/* Saving through the bot sits between the bot and its alerts. */
-.al-save {
-    margin-bottom: 12px;
-}
-.al-save .cd-help {
-    margin: 2px 0 0 32px;
-}
-.al-save .fb-banner {
+/* Settings → Download → File names */
+.fn-own {
     margin-top: 8px;
+}
+.fn-pieces {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.fn-piece {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--tg-border, rgb(127 127 127 / 0.35));
+    border-radius: 18px;
+    font-size: 13px;
+    color: inherit;
+}
+.fn-piece:hover {
+    background: rgb(127 127 127 / 0.15);
+}
+@media (pointer: coarse) {
+    .fn-piece {
+        min-height: 44px;
+        border-radius: 22px;
+    }
+}
+.fn-examples:not(:empty) {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgb(127 127 127 / 0.1);
+    font-size: 13px;
+    display: grid;
+    gap: 6px;
+}
+.fn-to {
+    overflow-wrap: anywhere;
 }

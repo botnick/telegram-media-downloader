@@ -53,6 +53,7 @@ func (a *App) ingestTelegramWithForward(ctx context.Context, message *tg.Message
 				item.SkipDuplicates = dl["skipDuplicates"] == true
 			}
 			a.applyTopicFolder(ctx, cfg, &item, message, accountID)
+			item.Template = nameTemplate(cfg)
 		}
 	}
 	origin := engine.Origin(ctx)

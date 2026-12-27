@@ -99,6 +99,17 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if value, present := raw["nameTemplate"]; present {
+			v, ok := value.(string)
+			if !ok {
+				writeJSONError(w, http.StatusBadRequest, "download.nameTemplate must be text")
+				return
+			}
+			if err := download.CheckTemplate(v); err != nil {
+				writeJSONError(w, http.StatusBadRequest, "download.nameTemplate: "+err.Error())
+				return
+			}
+		}
 		if value, present := raw["schedule"]; present && value != nil {
 			if msg := validateSchedule(value); msg != "" {
 				writeJSONError(w, http.StatusBadRequest, msg)

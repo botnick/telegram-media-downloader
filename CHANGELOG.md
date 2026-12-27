@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.40.0] — 2026-12-27
+### Added
+- **File names your way.** Files can be called `2026-12-27 Sunset at the beach.jpg` instead of the name on Telegram with a random code. Choose a ready-made form under **Settings → Download → File names**, or put your own together from date, caption, chat, topic and more; a `/` makes folders. You see it on files of your library before it is saved.
+  - Two files never get the same name: the second gets a (2).
+  - **Rename the files already here** does the same for your whole library. Downloads pause meanwhile and nothing is lost from the library.
+  - Nothing changes until you choose a form.
+- `download.nameTemplate` and `/api/maintenance/file-names`.
+### Changed
+- **Calmer settings** for text in pictures, speech to text and the Telegram bot: one line for each choice with its switch on the right, and one switch at the top for the whole feature.
+- The round + button no longer covers the settings on a phone.
+- New screenshots in the README and on the website.
+- Service worker cache version `v340000`.
+
 ## [3.39.0] — 2026-12-27
 ### Added
 - **Text in pictures.** Search for a word and find the photo or video that shows it: signs, screenshots, memes, captions that are part of a video. Thai, English, Chinese, Japanese and about fifty languages in Latin letters.

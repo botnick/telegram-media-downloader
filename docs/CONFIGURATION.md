@@ -34,26 +34,6 @@ kept as they are but have no effect.
 
 Files are saved as `<chat>/<type>/<file>` by default (`images`, `videos`,
 `documents`, `audio`, `stickers`, `gifs`). For forum groups,
-### Keep the computer awake
-
-*Since 3.14.0.* **Settings → Download → Keep the computer awake**
-(`download.preventSleep`) stops the computer from going to sleep. The
-server does it by itself, so the dashboard can be closed; the screen can
-still turn off.
-
-| Value | Effect |
-|---|---|
-| `off` (default) | The operating system's own sleep settings apply. |
-| `jobs` | No sleep while downloads are queued or running, a history backfill, import, archive move, backup upload or another background job runs, and for two minutes after. |
-| `always` | No sleep while the server runs. |
-
-It uses `SetThreadExecutionState` on Windows, `caffeinate` on macOS and
-`systemd-inhibit` (a logind *sleep* lock) on Linux. The hold ends when the
-server stops, even if it is killed. A Docker container cannot keep its host
-awake: set this on the host instead. A green cup in the dashboard header
-shows while the computer is kept awake; `GET /api/power/status` reports
-the mode, whether it is held, why, and any error.
-
 **Settings → Download → Folders for forum topics** (`download.folderLayout`)
 can add the topic to the path:
 
@@ -89,6 +69,54 @@ can add the topic to the path:
 - **Existing files** stay where they are when the layout changes.
 - **Archive locations** keep the relative path, so the topic folders carry
   over to the archive drive.
+
+### File names
+
+**Settings → Download → File names** (`download.nameTemplate`) decides what
+new files are called. Pick a ready-made form or write your own; it is shown on
+files of your library before anything is saved.
+
+| Piece | Becomes |
+|---|---|
+| `{name}` | the name on Telegram, without its extension |
+| `{caption}` | the first line of the caption, without links, up to 80 letters; the files of an album share it |
+| `{date}`, `{time}` | when it was posted: `2026-12-27`, `14-05-06`, in the time zone of the server |
+| `{year}`, `{month}`, `{day}` | the same in parts |
+| `{chat}`, `{topic}`, `{type}`, `{id}` | chat, forum topic, `photo`/`video`/…, message ID |
+
+- A `/` makes folders, up to four, inside the folders every file has
+  (`<chat>/<type>/`, with the topic if [set so](#folders-for-forum-topics)):
+  `{year}-{month}/{date} {caption}` gives
+  `Trips/images/2026-12/2026-12-27 Beach.jpg`.
+- What a file does not have is left out together with the space or dash before
+  it. If nothing is left the name on Telegram is used.
+- No file is ever replaced: the second one that would get a name gets ` (2)`.
+- Empty (the default) keeps the names from before 3.40: the name on Telegram,
+  the message ID and a random code.
+- **Rename the files already here** gives them the chosen names too, archived
+  ones as well while their drive is connected. Downloads pause meanwhile and
+  the library follows each file. The old names are not kept. Files outside the
+  folders the app makes are left alone.
+
+### Keep the computer awake
+
+*Since 3.14.0.* **Settings → Download → Keep the computer awake**
+(`download.preventSleep`) stops the computer from going to sleep. The
+server does it by itself, so the dashboard can be closed; the screen can
+still turn off.
+
+| Value | Effect |
+|---|---|
+| `off` (default) | The operating system's own sleep settings apply. |
+| `jobs` | No sleep while downloads are queued or running, a history backfill, import, archive move, backup upload or another background job runs, and for two minutes after. |
+| `always` | No sleep while the server runs. |
+
+It uses `SetThreadExecutionState` on Windows, `caffeinate` on macOS and
+`systemd-inhibit` (a logind *sleep* lock) on Linux. The hold ends when the
+server stops, even if it is killed. A Docker container cannot keep its host
+awake: set this on the host instead. A green cup in the dashboard header
+shows while the computer is kept awake; `GET /api/power/status` reports
+the mode, whether it is held, why, and any error.
 
 ### Download rules
 
@@ -322,7 +350,7 @@ messages into text you can read beside the player and find with **Search
 messages**. `ffmpeg` must be installed where the dashboard runs; the Docker
 image has it.
 
-**Turn on** starts the built-in engine. It runs on the processor of the
+The switch at the top starts the built-in engine. It runs on the processor of the
 server, needs no graphics card and no other program, and no sound leaves the
 machine. The first time it downloads its models into `data/speech`:
 
@@ -345,7 +373,7 @@ desktop processor one or two minutes and an hour in another language ten to
 twenty; a small NAS can need as long as the recording. The 32-bit builds work
 but are much slower.
 
-**Choose the engine** offers the two packs, the same engine on another
+**Change** offers the two packs, the same engine on another
 computer ([below](#speech-engine-on-another-computer)), and other engines
 that have the OpenAI transcription API (`POST /v1/audio/transcriptions`):
 
@@ -393,7 +421,7 @@ about as long as the recording, or longer.
   waits, up to 30 minutes between tries.
 - Some engines give no times. The text then comes in pieces of up to 20
   seconds, and a tap jumps to the start of the piece.
-- **Turn off** deletes the downloaded models, **Disconnect** the address and
+- Switching it off deletes the downloaded models, or the address and
   the key of another engine. Texts stay; delete one in
   the viewer. Deleting a file deletes its text.
 
@@ -401,7 +429,7 @@ about as long as the recording, or longer.
 
 A NAS or a small server can leave the work to a faster computer. It runs the
 same program, which then does nothing but speech to text. **Settings → Speech
-to text → Choose the engine → Another computer** shows a command with a key
+to text → Change → Another computer** shows a command with a key
 in it. Run it there, enter the address of that computer, and press **Try and
 save**. The first start downloads the models; until they are here the
 dashboard says so.
@@ -452,7 +480,7 @@ curl -H "Authorization: Bearer <key>" -F file=@talk.mp3 -F response_format=srt \
 **Settings → Text in pictures** reads the words in photos and videos: signs,
 screenshots, memes, and captions that are part of the video. The search in
 the library and **Search messages** then find a file by them, a video at the
-second they appear. **Turn on** is all it takes. It runs on the processor of
+second they appear. The switch at the top is all it takes. It runs on the processor of
 the server, needs no graphics card and no other program, and no picture
 leaves the machine. The first time it downloads its models into
 `data/picture-text`:
@@ -484,7 +512,7 @@ and up to about 450 MB of memory, only while there is work.
   and shows where it is; in a video it jumps there, and **Spoken** and **On
   screen** switch between what is said and what is shown. For files that were
   not read yet, **Read the text** does it at once.
-- **Turn off** deletes the downloaded models. The text found so far stays and
+- Switching it off deletes the downloaded models. The text found so far stays and
   can be searched; delete one in the viewer. Deleting a file deletes its text.
 
 ### Recovering failed downloads

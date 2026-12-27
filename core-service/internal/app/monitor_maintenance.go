@@ -18,7 +18,9 @@ func registerMonitorMaintenance(mux *http.ServeMux, a *App) {
 	mux.Handle("GET /api/power/status", a.requireSession(http.HandlerFunc(a.handlePowerStatus)))
 	mux.Handle("GET /api/maintenance/folder-names", a.requireAdmin(http.HandlerFunc(a.handleFolderNamesPlan)))
 	mux.Handle("POST /api/maintenance/folder-names", a.requireAdmin(http.HandlerFunc(a.handleFolderNamesApply)))
-	for path, kind := range map[string]string{"resync-dialogs": "resyncDialogs", "restart-monitor": "restartMonitor", "folder-names": "folderNames"} {
+	mux.Handle("POST /api/maintenance/file-names/preview", a.requireAdmin(http.HandlerFunc(a.handleFileNamesPreview)))
+	mux.Handle("POST /api/maintenance/file-names", a.requireAdmin(http.HandlerFunc(a.handleFileNamesApply)))
+	for path, kind := range map[string]string{"file-names": "fileNames", "resync-dialogs": "resyncDialogs", "restart-monitor": "restartMonitor", "folder-names": "folderNames"} {
 		mux.Handle("GET /api/maintenance/"+path+"/status", a.requireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.telegramMaintenanceStatus(kind)) })))
 	}
 }

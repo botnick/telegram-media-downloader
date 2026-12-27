@@ -44,6 +44,9 @@ type Item struct {
 	// TopicFolder, when set, is the folder already used for this topic, so
 	// a renamed topic keeps writing into one folder.
 	TopicFolder string
+	// Template names the file (names.go); empty: the name on Telegram with the
+	// message ID and random letters.
+	Template string
 	// SkipDuplicates: media already in the library under another message is
 	// not catalogued again. Reposts and forwards of one photo or clip
 	// otherwise each became an entry pointing at the same file.
@@ -83,6 +86,7 @@ type Library struct {
 	dataDir        string
 	mu             sync.Mutex
 	flights        map[string]chan struct{}
+	naming         sync.Mutex // from looking for a free name to taking it
 	slots          chan struct{}
 }
 
@@ -190,15 +194,8 @@ func (l *Library) Ingest(ctx context.Context, item Item, client Client) (Record,
 	if client == nil {
 		return Record{}, errors.New("Telegram download client is unavailable")
 	}
-	relative, err := l.destination(item)
+	relative, err := l.reserve(ctx, item)
 	if err != nil {
-		return Record{}, err
-	}
-	payload, err := json.Marshal(item)
-	if err != nil {
-		return Record{}, err
-	}
-	if _, err = l.writer.ExecContext(ctx, `INSERT INTO tgdl_ingest_files(path,item,generation) VALUES(?,?,?)`, filepath.ToSlash(relative), string(payload), item.generation); err != nil {
 		return Record{}, err
 	}
 	digest := sha256.New()
@@ -381,6 +378,66 @@ func GroupFolder(id, name string) string {
 	return safeComponent(name)
 }
 
+// reserve picks the file of a transfer and writes it into the journal.
+func (l *Library) reserve(ctx context.Context, item Item) (string, error) {
+	payload, err := json.Marshal(item)
+	if err != nil {
+		return "", err
+	}
+	l.naming.Lock()
+	defer l.naming.Unlock()
+	wanted, err := l.destination(item)
+	if err != nil {
+		return "", err
+	}
+	relative := wanted
+	for n := 2; item.Template != ""; n++ {
+		taken, err := l.Taken(ctx, relative)
+		if err != nil {
+			return "", err
+		}
+		if !taken {
+			break
+		}
+		if n > mostSameName {
+			item.Template = "" // the random letters are always free
+			if relative, err = l.destination(item); err != nil {
+				return "", err
+			}
+			break
+		}
+		relative = filepath.Join(filepath.Dir(wanted), Numbered(filepath.Base(wanted), n))
+	}
+	_, err = l.writer.ExecContext(ctx, `INSERT INTO tgdl_ingest_files(path,item,generation) VALUES(?,?,?)`, filepath.ToSlash(relative), string(payload), item.generation)
+	return relative, err
+}
+
+const mostSameName = 1000
+
+// Taken reports whether a name belongs to anything: a file on disk, one on
+// its way, one the library lists though it is gone or in an archive, or one
+// that is about to be deleted. Case is ignored, as many disks do.
+func (l *Library) Taken(ctx context.Context, relative string) (bool, error) {
+	root, err := os.OpenRoot(l.root)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	for _, name := range []string{relative, filepath.Join(filepath.Dir(relative), partName(filepath.Base(relative)))} {
+		if _, err := root.Lstat(name); err == nil {
+			return true, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+	}
+	path := filepath.ToSlash(relative)
+	var taken bool
+	err = l.reader.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tgdl_ingest_files WHERE path=?1 COLLATE NOCASE)
+		OR EXISTS(SELECT 1 FROM tgdl_file_cleanup WHERE path=?1 COLLATE NOCASE)
+		OR EXISTS(SELECT 1 FROM downloads WHERE file_path=?1) OR EXISTS(SELECT 1 FROM downloads WHERE archive_location IS NOT NULL AND archive_path=?1)`, path).Scan(&taken)
+	return taken, err
+}
+
 func (l *Library) destination(item Item) (string, error) {
 	folder := "documents"
 	switch item.Type {
@@ -412,6 +469,12 @@ func (l *Library) destination(item Item) (string, error) {
 			dir = filepath.Join(group, folder, topic)
 		}
 	}
+	file := ""
+	if item.Template != "" {
+		var folders []string
+		folders, file = RenderName(item.Template, item)
+		dir = filepath.Join(append([]string{dir}, folders...)...)
+	}
 	root, err := os.OpenRoot(l.root)
 	if err != nil {
 		return "", err
@@ -432,6 +495,9 @@ func (l *Library) destination(item Item) (string, error) {
 		if info.Mode()&os.ModeSymlink != 0 {
 			return "", errors.New("media destination contains a symlink")
 		}
+	}
+	if file != "" {
+		return filepath.Join(dir, file), nil
 	}
 	name := safeComponent(item.Name)
 	extension := filepath.Ext(name)

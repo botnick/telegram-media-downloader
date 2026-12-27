@@ -715,6 +715,8 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `POST` | `/api/alerts/link` | Admin | Looks once for the chat that opened the link: `{linked:false}` until it did. Optional `lang` and `timezone`. |
 | `POST` | `/api/alerts/test` | Admin | Sends a test message now. |
 | `DELETE` | `/api/alerts` | Admin | Disconnects the bot and deletes its token. |
+| `POST` | `/api/maintenance/file-names/preview` | Admin | `{template}`. `examples` (`from`, `to`) on files of the library, `files` in total. `400` with `BAD_TEMPLATE` for one that cannot be a name. |
+| `POST` | `/api/maintenance/file-names` | Admin | `{confirm: true}`. Renames the files of the library after the saved `download.nameTemplate`; progress in `file_names_*` events and `GET …/status`. `409` with `NO_TEMPLATE` when none is set. |
 | `GET` | `/api/picture-text` | Admin | Text in pictures: `pack` (empty while off), settings, counts (`done`, `withText`, `failed`, `queued`, `leftPhotos`, `leftVideos`), the file in work, `download`, last `error`. |
 | `PUT` | `/api/picture-text` | Admin | Any of `pack` (`all` or `th-en`; switches it on and downloads the models in the background), `auto`, `photo`, `video`. |
 | `DELETE` | `/api/picture-text` | Admin | Switches it off and deletes the models. Texts stay. |

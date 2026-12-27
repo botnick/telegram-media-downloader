@@ -10,6 +10,7 @@
 import { api } from './api.js';
 import { showToast, escapeHtml } from './utils.js';
 import { openSheet, confirmSheet } from './sheet.js';
+import { cardHead, switchRow, fieldRow, actionRow, button } from './setting-rows.js';
 import { t as i18nT, tf as i18nTf, onLanguageChange } from './i18n.js';
 
 const POLL_MS = 2500;
@@ -50,17 +51,13 @@ function errMsg(e) {
     return text || e?.data?.error || e?.message || i18nT('alerts.err.failed', 'Something went wrong.');
 }
 
-function check(name, on, label) {
-    return `<label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-al-event="${name}" ${on ? 'checked' : ''}><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name">${escapeHtml(label)}</span></label>`;
-}
-
 function render() {
     if (!card) return;
-    const heading = `<h3 class="text-tg-text font-medium mb-2 flex items-center gap-2">
-            <i class="ri-notification-3-line text-tg-blue" aria-hidden="true"></i>
-            <span>${escapeHtml(i18nT('alerts.title', 'Telegram bot'))}</span>
-        </h3>
-        <p class="text-xs text-tg-textSecondary mb-3">${escapeHtml(i18nT('alerts.subtitle', 'Your own bot tells you when something needs you, and saves what you send to it.'))}</p>`;
+    const heading = cardHead({
+        icon: 'ri-notification-3-line',
+        title: i18nT('alerts.title', 'Telegram bot'),
+        subtitle: i18nT('alerts.subtitle', 'Your own bot tells you when something needs you, and saves what you send to it.'),
+    });
     if (!status) {
         card.innerHTML =
             heading +
@@ -84,45 +81,26 @@ function render() {
     const problem = status.lastError
         ? `<div class="fb-banner fb-banner--error mb-3" role="alert"><i class="ri-error-warning-line" aria-hidden="true"></i><div class="min-w-0"><div>${escapeHtml(i18nT('alerts.undelivered', 'The last message was not delivered.'))}${status.waiting ? ` ${escapeHtml(i18nTf('alerts.waiting_n', { n: status.waiting }, `Waiting to be sent: ${status.waiting}`))}` : ''}</div><div class="text-xs">${escapeHtml(status.lastError)}</div></div></div>`
         : '';
-    const off = status.enabled ? '' : 'disabled';
+    const saveHelp = status.canSave
+        ? i18nTf('alerts.save_help', { bot }, `Forward a post to ${bot}, or send it a t.me link or a file. Your accounts download it, and the bot says when it is done.`)
+        : i18nT('alerts.save_group', 'Only works when the bot is connected to your own chat, not to a group.');
+    const saveError = status.saveError
+        ? `<div class="fb-banner fb-banner--error" role="alert"><i class="ri-error-warning-line" aria-hidden="true"></i><div class="min-w-0"><div>${escapeHtml(i18nT('alerts.save_problem', 'The bot’s messages cannot be read right now. Is another program using this bot?'))}</div><div class="text-xs">${escapeHtml(status.saveError)}</div></div></div>`
+        : '';
     card.innerHTML = `${heading}${problem}
-        <div class="al-bot">
-            <div class="min-w-0">
-                <div class="al-bot-name">${escapeHtml(connected)}</div>
-                ${last ? `<div class="cd-help">${escapeHtml(last)}</div>` : ''}
-            </div>
-            <div class="al-bot-actions">
-                <button type="button" class="tg-btn-secondary text-xs px-3 py-1.5" data-al-test>${escapeHtml(i18nT('alerts.test', 'Send a test'))}</button>
-                <button type="button" class="tg-btn-secondary text-xs px-3 py-1.5" data-al-remove>${escapeHtml(i18nT('alerts.disconnect', 'Disconnect'))}</button>
-            </div>
+        <div class="st-list">
+            ${actionRow(connected, escapeHtml(last), button('data-al-test', i18nT('alerts.test', 'Send a test')) + button('data-al-remove', i18nT('alerts.disconnect', 'Disconnect')))}
+            ${switchRow('data-al-save', status.save, i18nT('alerts.save', 'Save what I send to the bot'), { help: saveHelp, disabled: !status.canSave })}
+            ${saveError}
+            ${switchRow('data-al-enabled', status.enabled, i18nT('alerts.enabled', 'Send alerts'))}
         </div>
-        <div class="al-save">
-            <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-al-save ${status.save ? 'checked' : ''} ${status.canSave ? '' : 'disabled'} aria-describedby="al-save-help"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name">${escapeHtml(i18nT('alerts.save', 'Save what I send to the bot'))}</span></label>
-            <p class="cd-help" id="al-save-help">${escapeHtml(
-                status.canSave
-                    ? i18nTf('alerts.save_help', { bot }, `Forward a post to ${bot}, or send it a t.me link or a file. Your accounts download it, and the bot says when it is done.`)
-                    : i18nT('alerts.save_group', 'Only works when the bot is connected to your own chat, not to a group.'),
-            )}</p>
-            ${status.saveError ? `<div class="fb-banner fb-banner--error" role="alert"><i class="ri-error-warning-line" aria-hidden="true"></i><div class="min-w-0"><div>${escapeHtml(i18nT('alerts.save_problem', 'The bot’s messages cannot be read right now. Is another program using this bot?'))}</div><div class="text-xs">${escapeHtml(status.saveError)}</div></div></div>` : ''}
-        </div>
-        <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-al-enabled ${status.enabled ? 'checked' : ''}><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name">${escapeHtml(i18nT('alerts.enabled', 'Send alerts'))}</span></label>
-        <fieldset class="al-events" ${off}>
-            <legend class="cd-label">${escapeHtml(i18nT('alerts.events', 'Tell me about'))}</legend>
-            ${EVENTS.map(([name, label]) => check(name, status.events?.[name] !== false, i18nT(`alerts.event.${name}`, label))).join('')}
-        </fieldset>
-        <fieldset class="al-fields" ${off}>
-            <div>
-                <label class="cd-label" for="al-disk">${escapeHtml(i18nT('alerts.disk_gb', 'Warn below (GB free)'))}</label>
-                <input id="al-disk" type="number" min="0" max="1048576" step="any" inputmode="decimal" class="tg-input cd-input w-full" value="${escapeHtml(String(status.diskGB))}">
-            </div>
-            <div>
-                <label class="cd-label" for="al-time">${escapeHtml(i18nT('alerts.daily_time', 'Summary time'))}</label>
-                <input id="al-time" type="time" required class="tg-input cd-input w-full" value="${escapeHtml(status.dailyTime)}" aria-describedby="al-zone">
-                <p class="cd-help" id="al-zone">${escapeHtml(status.timezone)}</p>
-            </div>
-            <div>
-                <label class="cd-label" for="al-lang">${escapeHtml(i18nT('alerts.language', 'Message language'))}</label>
-                <select id="al-lang" class="tg-input cd-input w-full">${LANGS.map(([id, name]) => `<option value="${id}" ${id === status.lang ? 'selected' : ''}>${name}</option>`).join('')}</select>
+        <fieldset class="st-group" ${status.enabled ? '' : 'hidden'}>
+            <legend>${escapeHtml(i18nT('alerts.events', 'Tell me about'))}</legend>
+            <div class="st-list">
+                ${EVENTS.map(([name, label]) => switchRow(`data-al-event="${name}"`, status.events?.[name] !== false, i18nT(`alerts.event.${name}`, label))).join('')}
+                ${fieldRow('al-disk', i18nT('alerts.disk_gb', 'Warn below (GB free)'), `<input id="al-disk" type="number" min="0" max="1048576" step="any" inputmode="decimal" class="tg-input st-field st-field--short" value="${escapeHtml(String(status.diskGB))}">`)}
+                ${fieldRow('al-time', i18nT('alerts.daily_time', 'Summary time'), `<input id="al-time" type="time" required class="tg-input st-field st-field--short" value="${escapeHtml(status.dailyTime)}" aria-describedby="al-time-help">`, { help: status.timezone })}
+                ${fieldRow('al-lang', i18nT('alerts.language', 'Message language'), `<select id="al-lang" class="tg-input st-field">${LANGS.map(([id, name]) => `<option value="${id}" ${id === status.lang ? 'selected' : ''}>${name}</option>`).join('')}</select>`)}
             </div>
         </fieldset>`;
 }

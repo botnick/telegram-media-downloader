@@ -144,6 +144,9 @@ export async function loadSettings() {
             import('./speech-settings.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] speech to text', e));
+            import('./file-names.js')
+                .then((m) => m.init(config.download))
+                .catch((e) => console.warn('[settings] file names', e));
             import('./picture-text-settings.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] text in pictures', e));

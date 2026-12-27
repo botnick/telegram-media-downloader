@@ -9,6 +9,7 @@ import { api } from './api.js';
 import { ws } from './ws.js';
 import { showToast, escapeHtml, copyText } from './utils.js';
 import { openSheet, confirmSheet } from './sheet.js';
+import { cardHead, switchRow, fieldRow, actionRow, button } from './setting-rows.js';
 import { t as i18nT, tf as i18nTf, onLanguageChange } from './i18n.js';
 
 // What each kind of engine usually needs; every field can be changed.
@@ -49,9 +50,6 @@ function languageName(code) {
         return code;
     }
 }
-
-const check = (name, on, label) =>
-    `<label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-sp-check="${name}" ${on ? 'checked' : ''}><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name">${escapeHtml(label)}</span></label>`;
 
 function hours(seconds) {
     const h = seconds / 3600;
@@ -95,20 +93,13 @@ function progressHtml() {
     }
     if (status.queued > (status.current ? 1 : 0)) lines.push(i18nTf('speech.queued', { n: status.queued.toLocaleString() }, `Asked for by hand: ${status.queued}`));
     lines.push(i18nTf('speech.done', { n: status.done.toLocaleString() }, `Files with text: ${status.done}`));
+    if (status.left) lines.push(status.existing ? i18nTf('speech.older_running', { n: status.left.toLocaleString() }, `Files still to do: ${status.left}`) : i18nTf('speech.older', { n: status.left.toLocaleString() }, `Files without text: ${status.left}`));
     if (status.failed) lines.push(i18nTf('speech.failed', { n: status.failed.toLocaleString() }, `Failed: ${status.failed}`));
     if (status.tooLong) lines.push(i18nTf('speech.too_long', { n: status.tooLong.toLocaleString() }, `Over the length limit: ${status.tooLong}`));
-    return lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('');
+    return lines.map((l) => `<span>${escapeHtml(l)}</span>`).join('');
 }
 
-function olderHtml() {
-    if (status.existing) {
-        return `<p class="cd-help">${escapeHtml(i18nTf('speech.older_running', { n: status.left.toLocaleString() }, `Files still to do: ${status.left}`))}</p>
-            <button type="button" class="tg-btn-secondary text-sm px-3 py-2 rounded-lg" data-sp-older="stop">${escapeHtml(i18nT('speech.older_stop', 'Stop'))}</button>`;
-    }
-    if (!status.left) return `<p class="cd-help">${escapeHtml(i18nT('speech.older_none', 'Every file has been done.'))}</p>`;
-    return `<p class="cd-help">${escapeHtml(i18nTf('speech.older', { n: status.left.toLocaleString() }, `Files without text: ${status.left}`))}</p>
-        <button type="button" class="tg-btn-secondary text-sm px-3 py-2 rounded-lg" data-sp-older="start">${escapeHtml(i18nT('speech.older_start', 'Make text for them'))}</button>`;
-}
+const olderButton = () => (status.existing ? button('data-sp-older="stop"', i18nT('speech.older_stop', 'Stop')) : status.left ? button('data-sp-older="start"', i18nT('speech.older_start', 'Make text for them')) : '');
 
 /** Who made the models; their licences ask for it. */
 function credits() {
@@ -120,61 +111,42 @@ function credits() {
 
 function render() {
     if (!card) return;
-    const heading = `<h3 class="text-tg-text font-medium mb-2 flex items-center gap-2">
-            <i class="ri-closed-captioning-line text-tg-blue" aria-hidden="true"></i>
-            <span>${escapeHtml(i18nT('speech.title', 'Speech to text'))}</span>
-        </h3>
-        <p class="text-xs text-tg-textSecondary mb-3">${escapeHtml(i18nT('speech.subtitle', 'Read and search what is said in videos and voice messages.'))}</p>`;
+    const heading = cardHead({
+        icon: 'ri-closed-captioning-line',
+        title: i18nT('speech.title', 'Speech to text'),
+        subtitle: i18nT('speech.subtitle', 'Read and search what is said in videos and voice messages.'),
+        attrs: status ? 'data-sp-on' : '',
+        on: !!status?.connected,
+    });
     if (!status) {
         card.innerHTML =
             heading +
             (failed
-                ? `<button type="button" class="tg-btn-secondary text-sm px-3 py-2 rounded-lg" data-sp-reload>${escapeHtml(i18nT('alerts.reload', 'Could not load. Try again'))}</button>`
+                ? button('data-sp-reload', i18nT('alerts.reload', 'Could not load. Try again'))
                 : `<p class="cd-help">${escapeHtml(i18nT('common.loading', 'Loading…'))}</p>`);
         return;
     }
     const noFfmpeg = status.ffmpeg ? '' : `<p class="sp-problem" role="alert">${escapeHtml(i18nT('speech.no_ffmpeg', 'ffmpeg is not installed on the server, so sound cannot be read.'))}</p>`;
+    const change = button('data-sp-connect', i18nT('speech.change', 'Change'));
     if (!status.connected) {
-        card.innerHTML = `${heading}${noFfmpeg}
-            <p class="cd-help">${escapeHtml(i18nTf('speech.start_help', { size: megabytes(status.sizes.all) }, `Runs on this server without a graphics card, and no sound leaves it. The engine is downloaded once (${megabytes(status.sizes.all)}).`))}</p>
-            <div class="al-bot-actions sp-start">
-                <button type="button" class="tg-btn text-sm px-4 py-2" data-sp-start>${escapeHtml(i18nT('speech.start', 'Turn on'))}</button>
-                <button type="button" class="tg-btn-secondary text-sm px-3 py-2 rounded-lg" data-sp-connect>${escapeHtml(i18nT('speech.options', 'Choose the engine'))}</button>
-            </div>`;
+        const help = i18nTf('speech.start_help', { size: megabytes(status.sizes.all) }, `Runs on this server without a graphics card, and no sound leaves it. The engine is downloaded once (${megabytes(status.sizes.all)}).`);
+        card.innerHTML = `${heading}${noFfmpeg}<div class="st-list">${actionRow(i18nT('speech.built_in', 'Built-in engine'), escapeHtml(help), change)}</div>`;
         return;
     }
     const language = status.language ? languageName(status.language) : i18nT('speech.auto_language', 'Detect the language');
+    const engine = status.local ? i18nT('speech.built_in', 'Built-in engine') : isPeer() ? i18nT('speech.peer_name', 'Engine on another computer') : status.model;
+    const where = status.local ? packName(status.local) : isPeer() ? `${host()} · ${packName(status.model.slice(BUILT_IN.length))}` : host();
+    const untimed = status.timed ? '' : ` · ${i18nT('speech.untimed', 'This model gives no times, so the text comes in pieces of up to 20 seconds.')}`;
     card.innerHTML = `${heading}${noFfmpeg}
-        <div class="al-bot">
-            <div class="min-w-0">
-                <div class="al-bot-name">${escapeHtml(status.local ? i18nT('speech.built_in', 'Built-in engine') : isPeer() ? i18nT('speech.peer_name', 'Engine on another computer') : status.model)}</div>
-                <p class="cd-help">${escapeHtml(status.local ? packName(status.local) : isPeer() ? `${host()} · ${packName(status.model.slice(BUILT_IN.length))}` : host())} · ${escapeHtml(language)}</p>
-            </div>
-            <div class="al-bot-actions">
-                <button type="button" class="tg-btn-secondary text-sm px-3 py-2 rounded-lg" data-sp-connect>${escapeHtml(i18nT('speech.change', 'Change'))}</button>
-                <button type="button" class="tg-btn-secondary text-sm px-3 py-2 rounded-lg" data-sp-remove>${escapeHtml(status.local ? i18nT('speech.off', 'Turn off') : i18nT('alerts.disconnect', 'Disconnect'))}</button>
-            </div>
-        </div>
         ${status.lastError ? `<p class="sp-problem" role="alert">${escapeHtml(i18nTf('speech.paused', { error: status.lastError }, `The engine does not work right now; it is tried again soon. ${status.lastError}`))}</p>` : ''}
-        ${status.timed ? '' : `<p class="cd-help">${escapeHtml(i18nT('speech.untimed', 'This model gives no times, so the text comes in pieces of up to 20 seconds.'))}</p>`}
-        <fieldset class="al-events">
-            <legend class="cd-label">${escapeHtml(i18nT('speech.which', 'Which files'))}</legend>
-            ${check('auto', status.auto, i18nT('speech.auto', 'Make text for new files as they arrive'))}
-            ${check('audio', status.audio, i18nT('speech.audio', 'Voice messages and music'))}
-            ${check('video', status.video, i18nT('speech.video', 'Videos'))}
-        </fieldset>
-        <div class="al-fields">
-            <div>
-                <label class="cd-label" for="sp-max">${escapeHtml(i18nT('speech.max', 'Skip files longer than (minutes)'))}</label>
-                <input id="sp-max" type="number" min="0" max="100000" step="1" inputmode="numeric" required class="tg-input cd-input w-full" value="${status.maxMinutes}" aria-describedby="sp-max-help">
-                <p class="cd-help" id="sp-max-help">${escapeHtml(i18nT('speech.max_help', '0 = no limit. In the viewer you can still ask for any file.'))}</p>
-            </div>
-            <div>
-                <p class="cd-label">${escapeHtml(i18nT('speech.older_title', 'Files already here'))}</p>
-                <div data-sp-older-box>${olderHtml()}</div>
-            </div>
-        </div>
-        <ul class="sp-progress" data-sp-progress>${progressHtml()}</ul>`;
+        <div class="st-list">
+            ${actionRow(engine, escapeHtml(`${where} · ${language}${untimed}`), change)}
+            ${switchRow('data-sp-check="audio"', status.audio, i18nT('speech.audio', 'Voice messages and music'))}
+            ${switchRow('data-sp-check="video"', status.video, i18nT('speech.video', 'Videos'))}
+            ${switchRow('data-sp-check="auto"', status.auto, i18nT('speech.auto', 'Make text for new files as they arrive'))}
+            ${fieldRow('sp-max', i18nT('speech.max', 'Skip files longer than (minutes)'), `<input id="sp-max" type="number" min="0" max="100000" step="1" inputmode="numeric" required class="tg-input st-field st-field--short" value="${status.maxMinutes}" aria-describedby="sp-max-help">`, { help: i18nT('speech.max_help', '0 = no limit. In the viewer you can still ask for any file.') })}
+            ${actionRow(i18nT('speech.older_title', 'Files already here'), `<span class="st-progress" data-sp-progress>${progressHtml()}</span>`, olderButton())}
+        </div>`;
 }
 
 /** Re-render without losing the control the keyboard is on. */
@@ -218,7 +190,8 @@ async function save(patch) {
 
 function onChange(e) {
     const el = e.target;
-    if (el.dataset.spCheck) save({ [el.dataset.spCheck]: el.checked });
+    if ('spOn' in el.dataset) el.checked ? start() : disconnect();
+    else if (el.dataset.spCheck) save({ [el.dataset.spCheck]: el.checked });
     else if (el.id === 'sp-max') {
         if (el.value === '' || !el.checkValidity()) render();
         else save({ maxMinutes: Number(el.value) });
@@ -266,24 +239,23 @@ async function disconnect() {
                   danger: true,
               },
     );
-    if (!ok) return;
-    try {
-        status = await api.delete('/api/speech');
-        render();
-    } catch (e) {
-        showToast(errMsg(e), 'error');
+    if (ok) {
+        try {
+            status = await api.delete('/api/speech');
+        } catch (e) {
+            showToast(errMsg(e), 'error');
+        }
     }
+    renderKeepingFocus(); // also puts the switch back
 }
 
-async function start(button) {
-    button.disabled = true;
+async function start() {
     try {
         status = await api.put('/api/speech/local', { pack: 'all', language: '', auto: true });
     } catch (e) {
         showToast(errMsg(e), 'error');
     }
-    render();
-    card.querySelector('[data-sp-connect]')?.focus({ preventScroll: true });
+    renderKeepingFocus();
 }
 
 function openConnect() {

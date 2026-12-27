@@ -43,6 +43,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   [Configuration](CONFIGURATION.md#download-rules).
 - **Download hours**: let the queue work only at night, for example. Links you
   send yourself and files set to high priority still start at once.
+- **[File names](CONFIGURATION.md#file-names) your way** (optional): date, caption,
+  chat and more, with folders if you like; the files already here can be
+  renamed too.
 - **Folders per forum topic** (optional): save files from forum groups as
   `Group/Topic/images` or `Group/images/Topic`, globally or per chat; every
   download records its topic ID and name. See

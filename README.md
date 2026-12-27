@@ -117,6 +117,11 @@ examples: [Install and deploy](docs/DEPLOY.md).
   resumes after a restart
 - Pick from Telegram: look through a chat before downloading, tick what you
   want, with everything you already have marked
+- Rules per chat: words that must or must not be there, file types, size and
+  length; download only at the hours you choose
+- File names of your own from date, caption, chat and more, also for the files
+  you already have
+- Send a post, a link or a file to your own bot and it is in your library
 - `t.me/` message links, Telegram Stories and self-destructing (TTL) media
 - Auto-forward new files to Saved Messages, channels, chats and forum topics,
   several destinations per chat, through a durable queue that survives
@@ -136,9 +141,14 @@ examples: [Install and deploy](docs/DEPLOY.md).
   duplicate finder with bulk delete that also finds the same photo or video in
   another size or quality
 - Gallery with thumbnails, search, pins, bulk delete and ZIP download
+- **Speech to text** and **text in pictures**, built in and computed on your
+  own server without a graphics card: search what is said and what is shown,
+  Thai included, with captions over the video
+- Albums, hashtags and search by caption; continue watching on any device
 - Video player with MP4 faststart and seekbar hover previews; signed,
   expiring share links
 - Separate tab for deleted or inaccessible chats; leave dead chats in bulk
+- Edited messages keep their earlier text
 - Message archive (per chat): save the text of every message, read the chat
   offline as a conversation, search it and export to HTML or JSON
 - Import a collection downloaded earlier by another app: files are matched to
@@ -183,6 +193,30 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Chats</b> — monitor channels, groups and DMs; see new content at a glance</td>
     <td align="center"><b>Chat details</b> — what to download, saved messages and forwarding, in one page</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/pick-from-telegram.webp" alt="Pick from Telegram: thumbnails of a chat with several ticked for download"></td>
+    <td><img src="docs/screenshots/text-viewer.webp" alt="A screenshot of a chat with its words listed beside it"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Pick from Telegram</b> — look first, download only what you tick</td>
+    <td align="center"><b>Text in pictures</b> — find a photo or video by the words in it</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/continue-watching.webp" alt="Library with a row of videos that were not finished"></td>
+    <td><img src="docs/screenshots/albums.webp" alt="Albums and hashtags"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Continue watching</b> — go on where you stopped, on any device</td>
+    <td align="center"><b>Albums and hashtags</b> — a file can be in many, nothing is copied</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/look-alikes.webp" alt="Photos that look alike, grouped, with the best one marked"></td>
+    <td><img src="docs/screenshots/file-names.webp" alt="File names built from date and caption, shown on real files"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Look-alikes</b> — the same picture in other sizes; keep the best one</td>
+    <td align="center"><b>File names</b> — your own form, for new and existing files</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/conversation.webp" alt="Saved conversation: messages with their photos and replies, read offline"></td>

@@ -289,9 +289,14 @@ func (a *App) handleFolderNamesApply(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// renameChatFolders moves the chosen chats' files with downloads paused, so
-// no download writes into a folder while it is renamed.
+// renameChatFolders moves the chosen chats' files.
 func (a *App) renameChatFolders(ctx context.Context, ids []string, progress func(map[string]any)) (map[string]any, error) {
+	return a.whilePaused(ctx, progress, func() (map[string]any, error) { return a.moveChatFolders(ctx, ids, progress) })
+}
+
+// whilePaused moves files with downloads paused, so no download writes into a
+// folder while it is renamed.
+func (a *App) whilePaused(ctx context.Context, progress func(map[string]any), move func() (map[string]any, error)) (map[string]any, error) {
 	progress(map[string]any{"stage": "pausing", "processed": 0, "total": 0})
 	a.monitorOp.Lock()
 	defer a.monitorOp.Unlock()
@@ -304,7 +309,7 @@ func (a *App) renameChatFolders(ctx context.Context, ids []string, progress func
 		return nil, err
 	}
 	a.mediaMu.Lock()
-	result, err := a.moveChatFolders(ctx, ids, progress)
+	result, err := move()
 	a.mediaMu.Unlock()
 	a.endRecoveryWrite()
 	if resume && a.ctx.Err() == nil && !a.purgePending() {
