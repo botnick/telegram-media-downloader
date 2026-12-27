@@ -4,6 +4,8 @@ import (
 	"math"
 	"math/cmplx"
 	"sync"
+
+	"github.com/botnick/telegram-media-downloader/core-service/internal/neural"
 )
 
 // Both models hear the same thing: windows of 25 ms every 10 ms, as the
@@ -115,7 +117,7 @@ func (f *fourier) power(samples []float32, in, out []complex128, to *[bins]float
 
 // logMel gives frames rows of bands; the first frame is centred on the first
 // sample, and the sound is mirrored before it and after its end.
-func logMel(n workers, samples []float32, frames int, bands []band) []float32 {
+func logMel(n neural.Workers, samples []float32, frames int, bands []band) []float32 {
 	const pad = window / 2
 	last := len(samples) - 1
 	padded := make([]float32, len(samples)+window)
@@ -127,7 +129,7 @@ func logMel(n workers, samples []float32, frames int, bands []band) []float32 {
 	f := spectrum()
 	out := make([]float32, frames*len(bands))
 	const block = 100
-	n.each((frames+block-1)/block, func(b int) {
+	n.Each((frames+block-1)/block, func(b int) {
 		in, room := make([]complex128, pad), make([]complex128, pad)
 		var power [bins]float32
 		for t := b * block; t < min((b+1)*block, frames); t++ {

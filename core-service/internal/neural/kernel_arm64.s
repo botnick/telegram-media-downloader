@@ -187,3 +187,27 @@ done:
 	ADD R6, R5
 	ADDTO(28)
 	RET
+
+// func eachNEON(n int, w, x *float32, xs int, y *float32)
+TEXT ·eachNEON(SB), NOSPLIT, $0-40
+	MOVD n+0(FP), R0
+	MOVD w+8(FP), R1
+	MOVD x+16(FP), R3
+	MOVD xs+24(FP), R4
+	MOVD y+32(FP), R5
+	LSL $2, R4
+	VLD1 (R5), [V16.S4, V17.S4, V18.S4, V19.S4]
+	CBZ R0, done
+loop:
+	FLOATS
+	VLD1 (R3), [V4.S4, V5.S4, V6.S4, V7.S4]
+	VFMLA V4.S4, V0.S4, V16.S4
+	VFMLA V5.S4, V1.S4, V17.S4
+	VFMLA V6.S4, V2.S4, V18.S4
+	VFMLA V7.S4, V3.S4, V19.S4
+	ADD R4, R3
+	SUBS $1, R0
+	BNE loop
+done:
+	VST1 [V16.S4, V17.S4, V18.S4, V19.S4], (R5)
+	RET

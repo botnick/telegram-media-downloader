@@ -447,6 +447,46 @@ curl -H "Authorization: Bearer <key>" -F file=@talk.mp3 -F response_format=srt \
   http://192.168.1.20:3100/v1/audio/transcriptions
 ```
 
+### Text in pictures
+
+**Settings → Text in pictures** reads the words in photos and videos: signs,
+screenshots, memes, and captions that are part of the video. The search in
+the library and **Search messages** then find a file by them, a video at the
+second they appear. **Turn on** is all it takes. It runs on the processor of
+the server, needs no graphics card and no other program, and no picture
+leaves the machine. The first time it downloads its models into
+`data/picture-text`:
+
+| Languages | Download | Models |
+|---|---|---|
+| Thai, English, Chinese, Japanese and more | 33 MB | the ones below, and [PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR) small, which also knows about fifty languages in Latin letters |
+| Thai and English | 12 MB | PP-OCRv6 tiny and PP-OCRv5 for Thai by PaddlePaddle, and the reader for letters without loops of [OpenThai OCR](https://huggingface.co/iapp/OpenThai2.2-OCR-Text-20261127) by iApp (all Apache-2.0) |
+
+Both Thai models read each line and the surer one is shown. In public test
+pictures this version got this many of 100 Thai and English letters wrong:
+printed documents 2 to 3, signs and lettering on photos 3, handwriting 15.
+Small print on curved packages is often wrong. The search forgives missing or
+wrong Thai vowel signs and tone marks. Korean, Arabic, Russian and the scripts
+of India are not read.
+
+A photo takes about a third of a second on one core of a current desktop
+processor and a full page of text two; several cores are faster. The reader
+uses at most half of the cores, one while the built-in speech engine works,
+and up to about 450 MB of memory, only while there is work.
+
+- **Read new files as they arrive** starts with files that come after you
+  switch it on. **Read them** does the files already here; **Stop** ends that
+  at any time.
+- **Videos** need `ffmpeg`; the Docker image has it. Up to ten minutes are
+  looked at every two seconds, longer videos at their key frames, at most 300
+  pictures of each.
+- **In the viewer**, **Text** lists the lines. In a photo a tap copies a line
+  and shows where it is; in a video it jumps there, and **Spoken** and **On
+  screen** switch between what is said and what is shown. For files that were
+  not read yet, **Read the text** does it at once.
+- **Turn off** deletes the downloaded models. The text found so far stays and
+  can be searched; delete one in the viewer. Deleting a file deletes its text.
+
 ### Recovering failed downloads
 
 - The Queue page's **Failed** list holds every failed download, not only

@@ -1,4 +1,4 @@
-package speech
+package neural
 
 import (
 	"math"
@@ -20,8 +20,8 @@ func TestKernels(t *testing.T) {
 	for _, k := range available() {
 		t.Run(k.name, func(t *testing.T) {
 			for _, n := range []int{0, 1, 7, 64} {
-				w, scale, x := floats(n*lanes+1), floats(lanes), floats(4*xs)
-				bytes := make([]int8, n*lanes+1)
+				w, scale, x := floats(n*Lanes+1), floats(Lanes), floats(4*xs)
+				bytes := make([]int8, n*Lanes+1)
 				for i := range bytes {
 					bytes[i] = int8(random.IntN(255) - 127)
 				}
@@ -45,6 +45,8 @@ func TestKernels(t *testing.T) {
 				})
 				check("float1", func(k kernels, y []float32) { k.float1(n, &w[0], &x[0], &y[0]) })
 				check("float4", func(k kernels, y []float32) { k.float4(n, &w[0], &x[0], xs, &y[0], ys) })
+				far := floats(n*23 + Lanes)
+				check("each", func(k kernels, y []float32) { k.each(n, &w[0], &far[0], 23, &y[0]) })
 				check("byte1", func(k kernels, y []float32) { k.byte1(n, &bytes[0], &scale[0], &x[0], &y[0]) })
 				check("byte4", func(k kernels, y []float32) { k.byte4(n, &bytes[0], &scale[0], &x[0], xs, &y[0], ys) })
 			}
@@ -54,19 +56,19 @@ func TestKernels(t *testing.T) {
 
 func BenchmarkKernels(b *testing.B) {
 	const n = 768
-	w, x, y, scale := make([]float32, n*lanes), make([]float32, 4*n), make([]float32, 4*lanes), make([]float32, lanes)
-	bytes := make([]int8, n*lanes)
+	w, x, y, scale := make([]float32, n*Lanes), make([]float32, 4*n), make([]float32, 4*Lanes), make([]float32, Lanes)
+	bytes := make([]int8, n*Lanes)
 	for _, k := range available() {
 		b.Run(k.name+"/float", func(b *testing.B) {
-			b.SetBytes(4 * n * lanes) // MB/s reads as millions of multiplications a second
+			b.SetBytes(4 * n * Lanes) // MB/s reads as millions of multiplications a second
 			for b.Loop() {
-				k.float4(n, &w[0], &x[0], n, &y[0], lanes)
+				k.float4(n, &w[0], &x[0], n, &y[0], Lanes)
 			}
 		})
 		b.Run(k.name+"/byte", func(b *testing.B) {
-			b.SetBytes(4 * n * lanes)
+			b.SetBytes(4 * n * Lanes)
 			for b.Loop() {
-				k.byte4(n, &bytes[0], &scale[0], &x[0], n, &y[0], lanes)
+				k.byte4(n, &bytes[0], &scale[0], &x[0], n, &y[0], Lanes)
 			}
 		})
 	}

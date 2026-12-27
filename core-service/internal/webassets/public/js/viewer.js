@@ -927,7 +927,7 @@ export function openMediaViewer(index) {
     _syncPinButton(file);
     _syncConversationButton(file);
     _syncTelegramButton(file);
-    syncTranscript(file, kind, { show: file.startAt != null });
+    syncTranscript(file, kind, { show: file.showText || (file.startAt != null ? 'said' : '') });
 
     const wasHidden = modal.classList.contains('hidden');
     modal.classList.remove('hidden');

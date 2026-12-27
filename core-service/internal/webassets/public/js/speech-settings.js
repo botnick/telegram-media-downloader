@@ -7,7 +7,7 @@
 
 import { api } from './api.js';
 import { ws } from './ws.js';
-import { showToast, escapeHtml } from './utils.js';
+import { showToast, escapeHtml, copyText } from './utils.js';
 import { openSheet, confirmSheet } from './sheet.js';
 import { t as i18nT, tf as i18nTf, onLanguageChange } from './i18n.js';
 
@@ -71,23 +71,7 @@ const dockerCommand = (key) =>
     `docker run -d --name tgdl-speech --restart unless-stopped -p 3100:3000 -e TGDL_SPEECH_KEY=${key} -v tgdl-speech:/app/data ghcr.io/botnick/telegram-media-downloader:latest tgdl-server speech-server`;
 
 async function copy(text) {
-    let done = false;
-    try {
-        await navigator.clipboard.writeText(text);
-        done = true;
-    } catch {
-        // Not allowed without HTTPS.
-        const area = document.createElement('textarea');
-        area.value = text;
-        area.className = 'sr-only';
-        const back = document.activeElement;
-        (back?.closest('form') || document.body).append(area);
-        area.select();
-        done = document.execCommand('copy');
-        area.remove();
-        back?.focus({ preventScroll: true });
-    }
-    done ? showToast(i18nT('maintenance.export.copied', 'Copied'), 'success', 1500) : showToast(i18nT('speech.copy_failed', 'Could not copy. Select the text instead.'), 'error');
+    (await copyText(text)) ? showToast(i18nT('maintenance.export.copied', 'Copied'), 'success', 1500) : showToast(i18nT('speech.copy_failed', 'Could not copy. Select the text instead.'), 'error');
 }
 
 const host = () => {

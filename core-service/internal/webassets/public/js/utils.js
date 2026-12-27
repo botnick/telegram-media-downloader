@@ -299,3 +299,23 @@ export function lruCap(map, max) {
     }
     return evicted;
 }
+
+/** Copies text; false when the browser refuses. */
+export async function copyText(text) {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        // Not allowed without HTTPS.
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.className = 'sr-only';
+        const back = document.activeElement;
+        (back?.closest('form') || document.body).append(area);
+        area.select();
+        const done = document.execCommand('copy');
+        area.remove();
+        back?.focus({ preventScroll: true });
+        return done;
+    }
+}

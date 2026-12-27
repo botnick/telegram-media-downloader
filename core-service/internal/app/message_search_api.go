@@ -10,10 +10,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/asr"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/ocr"
 )
 
-// Search over the saved messages of every chat and over what is said in
-// their videos and voice messages (#/search). Admin only, like the
+// Search over the saved messages of every chat, over what is said in their
+// videos and voice messages and over the text their pictures show (#/search). Admin only, like the
 // conversations themselves.
 
 const (
@@ -40,6 +41,7 @@ type foundMessage struct {
 	Earlier   string `json:"earlier,omitempty"`
 	// Set when the words are spoken in the file, not written.
 	Speech  bool   `json:"speech,omitempty"`
+	Picture bool   `json:"picture,omitempty"` // or shown in it
 	At      int64  `json:"at,omitempty"`      // milliseconds into the file
 	Path    string `json:"path,omitempty"`    // for the viewer; empty: no file
 	Size    int64  `json:"size,omitempty"`    // bytes
@@ -159,10 +161,10 @@ func (a *App) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 		search, args = editedSearchWhere(terms)
 	}
 	where := `service IS NULL` + show.where + search
-	spokenSearch, spokenArgs := spokenSearchWhere(terms)
-	spoken := `t.text<>''` + spokenSearch
+	spoken, shown := spokenSearch(terms), shownSearch(terms)
+	files := []*fileSearch{spoken, shown}
 	if kind != "" {
-		spoken += ` AND 0`
+		spoken.where, shown.where = spoken.where+` AND 0`, shown.where+` AND 0`
 	}
 	for _, bound := range []struct{ key, sql string }{{"from", " AND date>=?"}, {"to", " AND date<?"}} {
 		value := query.Get(bound.key)
@@ -176,15 +178,16 @@ func (a *App) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		where += bound.sql
 		args = append(args, at)
-		spoken += strings.Replace(bound.sql, "date", "t.date", 1)
-		spokenArgs = append(spokenArgs, at)
+		for _, f := range files {
+			f.and(strings.Replace(bound.sql, "date", "t.date", 1), at)
+		}
 	}
 	answer := map[string]any{"terms": terms}
 	cursor := query.Get("before")
 	if cursor == "" {
 		// Hits per chat, whichever chat is picked: the page offers them as
 		// filters. Later pages do not need them again.
-		chats, err := a.foundChats(r.Context(), where, args, spoken, spokenArgs)
+		chats, err := a.foundChats(r.Context(), where, args, files)
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "message search failed")
 			return
@@ -196,13 +199,15 @@ func (a *App) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 		answer["chats"], answer["total"] = chats, total
 		if total == 0 {
 			var any bool
-			_ = a.db.Reader.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM tgdl_chat_messages) OR EXISTS(SELECT 1 FROM tgdl_transcripts WHERE text<>'')`).Scan(&any)
+			_ = a.db.Reader.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM tgdl_chat_messages) OR EXISTS(SELECT 1 FROM tgdl_transcripts WHERE text<>'') OR EXISTS(SELECT 1 FROM tgdl_picture_texts WHERE text<>'')`).Scan(&any)
 			answer["archived"] = any
 		}
 	} else {
-		// "date_row" after a message, "date_row_s" after a spoken one; at the
-		// same second messages come first.
+		// "date_row" after a message, "date_row_s" after a spoken and
+		// "date_row_p" after a shown one; at the same second they come in this
+		// order.
 		position, isSpoken := strings.CutSuffix(cursor, "_s")
+		position, isShown := strings.CutSuffix(position, "_p")
 		date, row, ok := strings.Cut(position, "_")
 		at, err1 := strconv.ParseInt(date, 10, 64)
 		id, err2 := strconv.ParseInt(row, 10, 64)
@@ -211,20 +216,30 @@ func (a *App) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		where += ` AND (` + show.order + `, rowid) < (?, ?)`
-		spoken += ` AND (t.date, t.download_id) < (?, ?)`
-		if isSpoken {
-			args, spokenArgs = append(args, at, 0), append(spokenArgs, at, id)
-		} else {
-			args, spokenArgs = append(args, at, id), append(spokenArgs, at+1, 0)
+		const after = ` AND (t.date, t.download_id) < (?, ?)`
+		switch {
+		case isShown:
+			args = append(args, at, 0)
+			spoken.and(after, at, 0)
+			shown.and(after, at, id)
+		case isSpoken:
+			args = append(args, at, 0)
+			spoken.and(after, at, id)
+			shown.and(after, at+1, 0)
+		default:
+			args = append(args, at, id)
+			spoken.and(after, at+1, 0)
+			shown.and(after, at+1, 0)
 		}
 	}
 	if chat := strings.TrimSpace(query.Get("chat")); chat != "" {
 		where += ` AND group_id=?`
 		args = append(args, chat)
-		spoken += ` AND d.group_id=?`
-		spokenArgs = append(spokenArgs, chat)
+		for _, f := range files {
+			f.and(` AND d.group_id=?`, chat)
+		}
 	}
-	found, next, err := a.foundPage(r.Context(), kind, where, args, spoken, spokenArgs, limit, terms)
+	found, next, err := a.foundPage(r.Context(), kind, where, args, files, limit, terms)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "message search failed")
 		return
@@ -233,11 +248,37 @@ func (a *App) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, answer)
 }
 
-func (a *App) foundChats(ctx context.Context, where string, args []any, spoken string, spokenArgs []any) ([]foundChat, error) {
-	rows, err := a.db.Reader.QueryContext(ctx, `SELECT group_id,COUNT(*) AS n FROM (
-		SELECT group_id FROM tgdl_chat_messages WHERE `+where+`
-		UNION ALL SELECT d.group_id FROM tgdl_transcripts t JOIN downloads d ON d.id=t.download_id WHERE `+spoken+`
-		) GROUP BY group_id ORDER BY n DESC,group_id`, append(append([]any{}, args...), spokenArgs...)...)
+// fileSearch looks through the text of files: what they say or what they show.
+type fileSearch struct {
+	table, lines string // and its column with the lines
+	where        string
+	args         []any
+}
+
+func (f *fileSearch) and(where string, args ...any) {
+	f.where, f.args = f.where+where, append(f.args, args...)
+}
+
+func shownSearch(terms []string) *fileSearch {
+	f := &fileSearch{table: "tgdl_picture_texts", lines: "lines", where: `t.text<>''`}
+	for _, term := range terms {
+		where, args := pictureTextMatch("t.download_id", term)
+		f.and(` AND `+where, args...)
+	}
+	return f
+}
+
+func (a *App) foundChats(ctx context.Context, where string, args []any, files []*fileSearch) ([]foundChat, error) {
+	query := `SELECT group_id,COUNT(*) AS n FROM (
+		SELECT group_id FROM tgdl_chat_messages WHERE ` + where
+	args = append([]any{}, args...)
+	for _, f := range files {
+		query += `
+		UNION ALL SELECT d.group_id FROM ` + f.table + ` t JOIN downloads d ON d.id=t.download_id WHERE ` + f.where
+		args = append(args, f.args...)
+	}
+	rows, err := a.db.Reader.QueryContext(ctx, query+`
+		) GROUP BY group_id ORDER BY n DESC,group_id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -253,51 +294,60 @@ func (a *App) foundChats(ctx context.Context, where string, args []any, spoken s
 	return chats, rows.Err()
 }
 
-// spokenSearchWhere is archiveSearchWhere for the transcripts.
-func spokenSearchWhere(terms []string) (string, []any) {
+// spokenSearch is archiveSearchWhere for the transcripts.
+func spokenSearch(terms []string) *fileSearch {
+	f := &fileSearch{table: "tgdl_transcripts", lines: "segments", where: `t.text<>''`}
 	var phrases []string
-	var short string
-	var args []any
 	for _, term := range terms {
 		if utf8.RuneCountInString(term) >= 3 {
 			phrases = append(phrases, `"`+term+`"`)
 			continue
 		}
-		short += ` AND t.text LIKE ? ESCAPE '\'`
-		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(term)+"%")
+		f.and(` AND t.text LIKE ? ESCAPE '\'`, "%"+strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(term)+"%")
 	}
-	if len(phrases) == 0 {
-		return short, args
+	if len(phrases) > 0 {
+		f.and(` AND t.download_id IN (SELECT rowid FROM tgdl_transcripts_fts WHERE tgdl_transcripts_fts MATCH ?)`, strings.Join(phrases, " AND "))
 	}
-	return ` AND t.download_id IN (SELECT rowid FROM tgdl_transcripts_fts WHERE tgdl_transcripts_fts MATCH ?)` + short, append([]any{strings.Join(phrases, " AND ")}, args...)
+	return f
 }
 
-// foundPage returns one page of written and spoken hits, newest first, and
-// where the next starts.
-func (a *App) foundPage(ctx context.Context, kind, where string, args []any, spoken string, spokenArgs []any, limit int, terms []string) ([]foundMessage, string, error) {
+// foundPage returns one page of written, spoken and shown hits, newest
+// first, and where the next starts.
+func (a *App) foundPage(ctx context.Context, kind, where string, args []any, files []*fileSearch, limit int, terms []string) ([]foundMessage, string, error) {
 	written, err := a.foundMessages(ctx, kind, where, args, limit+1, terms)
 	if err != nil {
 		return nil, "", err
 	}
-	said, err := a.foundSpeech(ctx, spoken, spokenArgs, limit+1, terms)
-	if err != nil {
-		return nil, "", err
+	found := [][]foundMessage{written}
+	for _, f := range files {
+		hits, err := a.foundInFiles(ctx, f, limit+1, terms)
+		if err != nil {
+			return nil, "", err
+		}
+		found = append(found, hits)
 	}
 	list := make([]foundMessage, 0, limit)
-	for len(list) < limit && len(written)+len(said) > 0 {
-		if len(said) == 0 || len(written) > 0 && written[0].Date >= said[0].Date {
-			list, written = append(list, written[0]), written[1:]
-		} else {
-			list, said = append(list, said[0]), said[1:]
+	for {
+		newest := -1
+		for i, hits := range found {
+			if len(hits) > 0 && (newest < 0 || hits[0].sort > found[newest][0].sort) {
+				newest = i
+			}
 		}
-	}
-	if len(written)+len(said) == 0 {
-		return list, "", nil
+		if newest < 0 {
+			return list, "", nil
+		}
+		if len(list) == limit {
+			break
+		}
+		list, found[newest] = append(list, found[newest][0]), found[newest][1:]
 	}
 	last := list[len(list)-1]
 	next := strconv.FormatInt(last.sort, 10) + "_" + strconv.FormatInt(last.row, 10)
 	if last.Speech {
 		next += "_s"
+	} else if last.Picture {
+		next += "_p"
 	}
 	return list, next, nil
 }
@@ -333,18 +383,18 @@ func (a *App) foundMessages(ctx context.Context, kind, where string, args []any,
 	return list, rows.Err()
 }
 
-func (a *App) foundSpeech(ctx context.Context, where string, args []any, limit int, terms []string) ([]foundMessage, error) {
-	rows, err := a.db.Reader.QueryContext(ctx, `SELECT t.download_id,d.group_id,d.message_id,t.date,t.text,t.segments,COALESCE(d.file_name,''),COALESCE(d.file_type,''),COALESCE(d.group_name,''),COALESCE(d.file_size,0),
+func (a *App) foundInFiles(ctx context.Context, f *fileSearch, limit int, terms []string) ([]foundMessage, error) {
+	rows, err := a.db.Reader.QueryContext(ctx, `SELECT t.download_id,d.group_id,d.message_id,t.date,t.text,t.`+f.lines+`,COALESCE(d.file_name,''),COALESCE(d.file_type,''),COALESCE(d.group_name,''),COALESCE(d.file_size,0),
 			COALESCE(NULLIF(d.file_path,''),d.archive_path,''),COALESCE(m.sender_id,''),COALESCE(NULLIF(m.sender_name,''),m.post_author,''),m.message_id IS NOT NULL,m.deleted_at IS NOT NULL
-		FROM tgdl_transcripts t JOIN downloads d ON d.id=t.download_id LEFT JOIN tgdl_chat_messages m ON m.group_id=d.group_id AND m.message_id=d.message_id
-		WHERE `+where+` ORDER BY t.date DESC, t.download_id DESC LIMIT ?`, append(args, limit)...)
+		FROM `+f.table+` t JOIN downloads d ON d.id=t.download_id LEFT JOIN tgdl_chat_messages m ON m.group_id=d.group_id AND m.message_id=d.message_id
+		WHERE `+f.where+` ORDER BY t.date DESC, t.download_id DESC LIMIT ?`, append(append([]any{}, f.args...), limit)...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var list []foundMessage
 	for rows.Next() {
-		m := foundMessage{Speech: true}
+		m := foundMessage{Speech: f.lines == "segments", Picture: f.lines == "lines"}
 		var text, segments, fileType, groupName string
 		if err := rows.Scan(&m.row, &m.GroupID, &m.ID, &m.Date, &text, &segments, &m.MediaName, &fileType, &groupName, &m.Size, &m.Path, &m.SenderID, &m.SenderName, &m.Archive, &m.Deleted); err != nil {
 			return nil, err
@@ -355,7 +405,11 @@ func (a *App) foundSpeech(ctx context.Context, where string, args []any, limit i
 		if m.Path != "" && !strings.Contains(m.Path, "/") {
 			m.Path = galleryGroupFolder(groupName) + "/" + m.FileType + "/" + m.MediaName // as in the gallery
 		}
-		m.Snippet, m.At = spokenSnippet(text, segments, terms)
+		if m.Speech {
+			m.Snippet, m.At = spokenSnippet(text, segments, terms)
+		} else {
+			m.Snippet, m.At = shownSnippet(segments, terms)
+		}
 		list = append(list, m)
 	}
 	return list, rows.Err()
@@ -398,4 +452,45 @@ func spokenSnippet(text, raw string, terms []string) (string, int64) {
 		}
 	}
 	return searchSnippet(from.String(), terms), segments[hit].Start
+}
+
+// shownSnippet starts at the first line that shows a term, as it is or as it
+// was misread.
+func shownSnippet(raw string, terms []string) (string, int64) {
+	var lines []pictureLine
+	if json.Unmarshal([]byte(raw), &lines) != nil || len(lines) == 0 {
+		return "", 0
+	}
+	hit := -1
+	for i, line := range lines {
+		folded := ocr.Fold(line.Text)
+		for _, term := range terms {
+			if strings.Contains(strings.ToLower(line.Text), strings.ToLower(term)) {
+				hit = i
+				break
+			}
+			if fold := ocr.Fold(term); hit < 0 && fold != "" && strings.Contains(folded, fold) {
+				hit = i
+			}
+		}
+		if hit == i {
+			break
+		}
+	}
+	hit = max(0, hit)
+	var from strings.Builder
+	for _, line := range lines[hit:] {
+		if from.Len() > 0 {
+			from.WriteString(" · ")
+		}
+		from.WriteString(line.Text)
+		if from.Len() > 4*searchSnippetRunes {
+			break
+		}
+	}
+	at := int64(0)
+	if lines[hit].Start != nil {
+		at = *lines[hit].Start
+	}
+	return searchSnippet(from.String(), terms), at
 }

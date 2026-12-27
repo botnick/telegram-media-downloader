@@ -11553,6 +11553,35 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
     color: #f5b942;
     overflow-wrap: anywhere;
 }
+.sp-packs .cd-topic-name {
+    white-space: normal;
+}
+.tr-tabs {
+    display: flex;
+    flex: 1;
+    gap: 4px;
+    min-width: 0;
+}
+.tr-tab {
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #a8b6c2;
+}
+.tr-tab[aria-pressed='true'] {
+    background: rgb(255 255 255 / 0.12);
+    color: #fff;
+}
+.tr-mark {
+    position: fixed;
+    z-index: 30;
+    border: 2px solid #ffd54a;
+    border-radius: 6px;
+    box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.35);
+    pointer-events: none;
+}
 @media (min-width: 640px) {
     .viewer-info-actions {
         flex-wrap: wrap;

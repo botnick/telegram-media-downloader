@@ -160,6 +160,73 @@ test:
 	VZEROUPPER
 	RET
 
+// func eachAVX2(n int, w, x *float32, xs int, y *float32)
+TEXT ·eachAVX2(SB), NOSPLIT, $0-40
+	MOVQ n+0(FP), CX
+	MOVQ w+8(FP), SI
+	MOVQ x+16(FP), DI
+	MOVQ xs+24(FP), R11
+	MOVQ y+32(FP), DX
+	SHLQ $2, R11
+	VMOVUPS (DX), Y0
+	VMOVUPS 32(DX), Y1
+	JMP test
+loop:
+	FLOATS
+	VFMADD231PS (DI), Y8, Y0
+	VFMADD231PS 32(DI), Y9, Y1
+	ADDQ R11, DI
+	DECQ CX
+test:
+	TESTQ CX, CX
+	JGT loop
+	VMOVUPS Y0, (DX)
+	VMOVUPS Y1, 32(DX)
+	VZEROUPPER
+	RET
+
+// func eachSSE(n int, w, x *float32, xs int, y *float32)
+TEXT ·eachSSE(SB), NOSPLIT, $0-40
+	MOVQ n+0(FP), CX
+	MOVQ w+8(FP), SI
+	MOVQ x+16(FP), DI
+	MOVQ xs+24(FP), R11
+	MOVQ y+32(FP), DX
+	SHLQ $2, R11
+	MOVUPS (DX), X0
+	MOVUPS 16(DX), X1
+	MOVUPS 32(DX), X2
+	MOVUPS 48(DX), X3
+	JMP test
+loop:
+	MOVUPS (SI), X4
+	MOVUPS 16(SI), X5
+	MOVUPS 32(SI), X6
+	MOVUPS 48(SI), X7
+	MOVUPS (DI), X8
+	MOVUPS 16(DI), X9
+	MOVUPS 32(DI), X10
+	MOVUPS 48(DI), X11
+	MULPS X8, X4
+	MULPS X9, X5
+	MULPS X10, X6
+	MULPS X11, X7
+	ADDPS X4, X0
+	ADDPS X5, X1
+	ADDPS X6, X2
+	ADDPS X7, X3
+	ADDQ $64, SI
+	ADDQ R11, DI
+	DECQ CX
+test:
+	TESTQ CX, CX
+	JGT loop
+	MOVUPS X0, (DX)
+	MOVUPS X1, 16(DX)
+	MOVUPS X2, 32(DX)
+	MOVUPS X3, 48(DX)
+	RET
+
 #define SSEROW \
 	MOVSS (DI)(CX*4), X8 \
 	SHUFPS $0, X8, X8 \

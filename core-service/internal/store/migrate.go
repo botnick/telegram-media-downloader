@@ -637,6 +637,31 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("transcript schema: %w", err)
 		}
 	}
+	// Text in pictures and videos, one row per file. lines is [{t,b}] with the
+	// corners in thousandths of the picture, or [{t,s,e}] in milliseconds;
+	// text is all of it, and folded the same as a search compares it.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_picture_texts (
+			download_id INTEGER PRIMARY KEY NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,
+			status TEXT NOT NULL, date INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL DEFAULT '', folded TEXT NOT NULL DEFAULT '',
+			lines TEXT NOT NULL DEFAULT '[]', model TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL)`,
+		`CREATE INDEX IF NOT EXISTS idx_picture_texts_status ON tgdl_picture_texts(status, updated_at)`,
+		`CREATE VIRTUAL TABLE IF NOT EXISTS tgdl_picture_texts_fts USING fts5(text, folded, content='tgdl_picture_texts', content_rowid='download_id', tokenize='trigram')`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_picture_texts_ai AFTER INSERT ON tgdl_picture_texts BEGIN
+			INSERT INTO tgdl_picture_texts_fts(rowid, text, folded) VALUES (new.download_id, new.text, new.folded);
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_picture_texts_ad AFTER DELETE ON tgdl_picture_texts BEGIN
+			INSERT INTO tgdl_picture_texts_fts(tgdl_picture_texts_fts, rowid, text, folded) VALUES ('delete', old.download_id, old.text, old.folded);
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_picture_texts_au AFTER UPDATE OF text, folded ON tgdl_picture_texts BEGIN
+			INSERT INTO tgdl_picture_texts_fts(tgdl_picture_texts_fts, rowid, text, folded) VALUES ('delete', old.download_id, old.text, old.folded);
+			INSERT INTO tgdl_picture_texts_fts(rowid, text, folded) VALUES (new.download_id, new.text, new.folded);
+		END`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("picture text schema: %w", err)
+		}
+	}
 	var version int
 	// The old runtime placed stories in the message ID namespace. Relocate
 	// only positively identified story rows; keep row IDs, files and metadata.

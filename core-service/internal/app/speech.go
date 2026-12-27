@@ -143,6 +143,12 @@ func (s *speechService) saveLocked(ctx context.Context) error {
 	return err
 }
 
+func (s *speechService) busy() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.current != nil && s.state.Local != ""
+}
+
 func (s *speechService) poke() {
 	select {
 	case s.wake <- struct{}{}:

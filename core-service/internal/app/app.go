@@ -202,6 +202,7 @@ type App struct {
 	faces                *facesService
 	alerts               *alertService
 	speech               *speechService
+	pictureText          *pictureTextService
 }
 
 var wsUpgrader = websocket.Upgrader{
@@ -268,6 +269,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.faces = newFacesService(a)
 	a.alerts = newAlertService(a)
 	a.speech = newSpeechService(a)
+	a.pictureText = newPictureTextService(a)
 	a.downloadsDir = cfg.DownloadsDir
 	if a.downloadsDir == "" {
 		a.downloadsDir = filepath.Join(cfg.DataDir, "downloads")
@@ -381,6 +383,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerShareRoutes(mux, a)
 	registerAlertRoutes(mux, a)
 	registerSpeechRoutes(mux, a)
+	registerPictureTextRoutes(mux, a)
 	registerReadRoutes(mux, read, a.requireSession)
 	mux.HandleFunc("GET /ws", a.handleWebSocket)
 	mux.Handle("/", newStaticHandler(cfg.Static))
@@ -428,6 +431,9 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	}
 	if err := a.speech.load(ctx); err != nil && a.output != nil {
 		fmt.Fprintf(a.output, "Speech to text: %v\n", err)
+	}
+	if err := a.pictureText.load(ctx); err != nil && a.output != nil {
+		fmt.Fprintf(a.output, "Text in pictures: %v\n", err)
 	}
 	a.startAmbient()
 	a.resumeSeekbarBuild()

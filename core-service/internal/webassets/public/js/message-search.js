@@ -1,7 +1,8 @@
 // Search over the saved messages of every chat (#/search, admin only)
-// and over what is said in their videos and voice messages.
+// and over what is said in their videos and voice messages and shown in their
+// pictures.
 // GET /api/messages/search answers newest first; a written result opens its
-// conversation centred on the message, a spoken one the file at that second. The search lives in the address
+// conversation centred on the message, a spoken or shown one the file at that second. The search lives in the address
 // (?q=&chat=&from=&to=&show=), so Back returns to the same results.
 // show=edited and show=deleted list what changed on Telegram, also without a
 // word to look for.
@@ -90,17 +91,19 @@ export function highlight(text, terms) {
 }
 
 // Where a row leads without the viewer: its message, or its chat's media.
-const rowHref = (m) => (m.speech && !m.archive ? `#/viewer/${encodeURIComponent(m.groupId)}` : `#/messages/${encodeURIComponent(m.groupId)}?msg=${m.id}`);
+const rowHref = (m) => ((m.speech || m.picture) && !m.archive ? `#/viewer/${encodeURIComponent(m.groupId)}` : `#/messages/${encodeURIComponent(m.groupId)}?msg=${m.id}`);
 
 function rowHtml(m, index) {
     const chat = getGroupName(m.groupId);
     const sender = m.senderId === 'self' ? i18nT('messages.you', 'You') : m.senderName || '';
     const file = m.speech
         ? `<span class="ms-kind"><i class="ri-closed-captioning-line" aria-hidden="true"></i>${escapeHtml(i18nTf('search.spoken', { time: formatDuration(m.at / 1000 || 0) || '0:00' }, `Spoken at ${formatDuration(m.at / 1000 || 0) || '0:00'}`))} · ${escapeHtml(m.mediaName)}</span>`
+        : m.picture
+        ? `<span class="ms-kind"><i class="ri-character-recognition-line" aria-hidden="true"></i>${escapeHtml(m.fileType === 'videos' ? i18nTf('search.shown_at', { time: formatDuration(m.at / 1000 || 0) || '0:00' }, `On screen at ${formatDuration(m.at / 1000 || 0) || '0:00'}`) : i18nT('search.shown', 'In the picture'))} · ${escapeHtml(m.mediaName)}</span>`
         : m.mediaKind
         ? `<span class="ms-kind"><i class="${KIND_ICON[m.mediaKind] || 'ri-attachment-2'}" aria-hidden="true"></i>${escapeHtml(m.mediaName || (m.mediaKind === 'photo' ? i18nT('messages.kind.photo', 'Photo') : m.mediaKind === 'video' ? i18nT('messages.kind.video', 'Video') : i18nT('messages.kind.file', 'File')))}</span>`
         : '';
-    return `<li><a class="ms-row" href="${rowHref(m)}"${m.speech && m.path ? ` data-ms-file="${index}"` : ''}>
+    return `<li><a class="ms-row" href="${rowHref(m)}"${(m.speech || m.picture) && m.path ? ` data-ms-file="${index}"` : ''}>
         ${createAvatar({ id: m.groupId, name: chat, size: 'md' })}
         <span class="ms-main">
             <span class="ms-head"><span class="ms-chat">${escapeHtml(chat)}</span><time datetime="${new Date((m.changedAt || m.date) * 1000).toISOString()}" title="${escapeHtml(new Date((m.changedAt || m.date) * 1000).toLocaleString())}">${escapeHtml(when(m.changedAt || m.date))}</time></span>
@@ -217,7 +220,7 @@ async function run() {
     paint();
 }
 
-async function openSpoken(m) {
+async function openFile(m) {
     const file = {
         id: m.fileId,
         name: m.mediaName,
@@ -230,7 +233,8 @@ async function openSpoken(m) {
         groupId: m.groupId,
         groupName: getGroupName(m.groupId),
         messageId: m.archive ? m.id : 0,
-        startAt: (m.at || 0) / 1000,
+        startAt: m.picture && m.fileType !== 'videos' ? undefined : (m.at || 0) / 1000,
+        showText: m.picture ? 'shown' : 'said',
     };
     const Viewer = await import('./viewer.js');
     Viewer.openMediaViewerList([file], 0);
@@ -292,7 +296,7 @@ function wire() {
         const spoken = e.target.closest('[data-ms-file]');
         if (spoken && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
             e.preventDefault();
-            return void openSpoken(result.messages[Number(spoken.dataset.msFile)]);
+            return void openFile(result.messages[Number(spoken.dataset.msFile)]);
         }
         if (e.target.closest('[data-ms-more]')) return void more();
         if (e.target.closest('[data-ms-retry]')) return void run();

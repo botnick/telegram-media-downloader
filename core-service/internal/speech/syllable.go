@@ -1,15 +1,15 @@
 package speech
 
 import (
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/botnick/telegram-media-downloader/core-service/internal/neural"
 )
 
 // The model for Thai and English: PoopeyASR by Paxa Labs (CC BY-SA 4.0,
@@ -19,42 +19,42 @@ import (
 // file follows infer.py of that project (Apache 2.0).
 
 type block struct {
-	before, after        norm
-	qkv, out, wide, back linear
+	before, after        neural.Norm
+	qkv, out, wide, back neural.Linear
 	heads                int
 }
 
-func (b *block) apply(n workers, x []float32) []float32 {
-	d := len(b.before.weight)
+func (b *block) apply(n neural.Workers, x []float32) []float32 {
+	d := len(b.before.Weight)
 	rows := len(x) / d
-	qkv := b.qkv.apply(n, b.before.apply(x), rows)
-	memory, queries := newMemory(d, b.heads, rows), make([]float32, rows*d)
+	qkv := b.qkv.Apply(n, b.before.Apply(x), rows)
+	memory, queries := neural.NewMemory(d, b.heads, rows), make([]float32, rows*d)
 	for r := range rows {
 		row := qkv[r*3*d:]
 		copy(queries[r*d:][:d], row)
-		memory.add(row[d:2*d], row[2*d:3*d])
+		memory.Add(row[d:2*d], row[2*d:3*d])
 	}
-	y := b.out.apply(n, memory.attend(n, queries, rows), rows)
-	add(y, x)
-	wide := b.wide.apply(n, b.after.apply(y), rows)
-	gelu(n, wide)
-	add(y, b.back.apply(n, wide, rows))
+	y := b.out.Apply(n, memory.Attend(n, queries, rows), rows)
+	neural.Add(y, x)
+	wide := b.wide.Apply(n, b.after.Apply(y), rows)
+	neural.Gelu(n, wide)
+	neural.Add(y, b.back.Apply(n, wide, rows))
 	return y
 }
 
 // overTime is a convolution over rows in 16 groups of channels.
 type overTime struct {
-	groups      []linear
+	groups      []neural.Linear
 	size, ahead int // rows it reads, of them after the current one
 }
 
 // addTo is x + GELU(conv(x)).
-func (c *overTime) addTo(n workers, x []float32) {
-	width := c.groups[0].out
+func (c *overTime) addTo(n neural.Workers, x []float32) {
+	width := c.groups[0].Out
 	d := width * len(c.groups)
 	rows := len(x) / d
 	parts := make([][]float32, len(c.groups))
-	n.each(len(c.groups), func(g int) {
+	n.Each(len(c.groups), func(g int) {
 		in := make([]float32, rows*c.size*width)
 		for r := range rows {
 			for i := range c.size {
@@ -63,27 +63,27 @@ func (c *overTime) addTo(n workers, x []float32) {
 				}
 			}
 		}
-		parts[g] = c.groups[g].apply(1, in, rows)
-		gelu(1, parts[g])
+		parts[g] = c.groups[g].Apply(1, in, rows)
+		neural.Gelu(1, parts[g])
 	})
 	for g, part := range parts {
 		for r := range rows {
-			add(x[r*d+g*width:][:width], part[r*width:][:width])
+			neural.Add(x[r*d+g*width:][:width], part[r*width:][:width])
 		}
 	}
 }
 
 type syllables struct {
-	workers                      workers
+	workers                      neural.Workers
 	bands                        []band
 	letters                      []string
-	conv1, conv2                 linear
-	front                        linear
+	conv1, conv2                 neural.Linear
+	front                        neural.Linear
 	place, order                 overTime
 	frames, words, chars         []block
-	framesEnd, wordsEnd, charEnd norm
-	cuts                         []linear
-	pick, toWord, toChar, write  linear
+	framesEnd, wordsEnd, charEnd neural.Norm
+	cuts                         []neural.Linear
+	pick, toWord, toChar, write  neural.Linear
 	lengths, repeat              []float32
 }
 
@@ -95,109 +95,20 @@ const (
 	letterPlaces = 12
 )
 
-// tensors is a safetensors file.
-type tensors struct {
-	data    []byte
-	entries map[string]struct {
-		Type    string `json:"dtype"`
-		Shape   []int  `json:"shape"`
-		Offsets [2]int `json:"data_offsets"`
-	}
-	about map[string]string
-	err   error
-}
-
-func readTensors(path string) (*tensors, error) {
-	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the app's own model directory
-	if err != nil {
-		return nil, err
-	}
-	damaged := errors.New("the model file is damaged")
-	if len(raw) < 8 {
-		return nil, damaged
-	}
-	size := binary.LittleEndian.Uint64(raw)
-	if size > uint64(len(raw)-8) {
-		return nil, damaged
-	}
-	head, t := map[string]json.RawMessage{}, &tensors{data: raw[8+size:]}
-	if json.Unmarshal(raw[8:8+size], &head) != nil {
-		return nil, damaged
-	}
-	if about, ok := head["__metadata__"]; ok {
-		if json.Unmarshal(about, &t.about) != nil {
-			return nil, damaged
-		}
-		delete(head, "__metadata__")
-	}
-	rest, err := json.Marshal(head)
-	if err != nil || json.Unmarshal(rest, &t.entries) != nil {
-		return nil, damaged
-	}
-	return t, nil
-}
-
-func (t *tensors) bytes(name, kind string, size int, shape ...int) []byte {
-	entry, ok := t.entries[name]
-	want := size
-	for _, n := range shape {
-		want *= n
-	}
-	from, to := entry.Offsets[0], entry.Offsets[1]
-	if !ok || entry.Type != kind || from < 0 || to > len(t.data) || to-from != want {
-		if t.err == nil {
-			t.err = fmt.Errorf("the model file is damaged: %s", name)
-		}
-		return make([]byte, want)
-	}
-	return t.data[from:to]
-}
-
-func (t *tensors) floats(name string, shape ...int) []float32 {
-	raw := t.bytes(name, "F32", 4, shape...)
-	out := make([]float32, len(raw)/4)
-	for i := range out {
-		out[i] = math.Float32frombits(binary.LittleEndian.Uint32(raw[4*i:]))
-	}
-	return out
-}
-
-func (t *tensors) linear(name string, in, out int) linear {
-	l := linear{bias: t.floats(name+".bias", out)}
-	if t.entries[name+".weight"].Type != "I8" {
-		l.matrix = newMatrix(t.floats(name+".weight", out, in), in, out)
-		return l
-	}
-	raw := t.bytes(name+".weight", "I8", 1, out, in)
-	l.matrix = newByteMatrix(in, out, in)
-	copy(l.scales, t.floats(name+".weight_scale", out))
-	for o := range out {
-		at := o/lanes*in*lanes + o%lanes
-		for i, v := range raw[o*in : (o+1)*in] {
-			l.matrix.bytes[at+i*lanes] = int8(v) // #nosec G115 -- the bits of an int8
-		}
-	}
-	return l
-}
-
-func (t *tensors) norm(name string, d int) norm {
-	return norm{t.floats(name+".weight", d), t.floats(name+".bias", d)}
-}
-
-func (t *tensors) blocks(name string, count, d, heads int) []block {
+func blocksOf(t *neural.Tensors, name string, count, d, heads int) []block {
 	out := make([]block, count)
 	for i := range out {
 		at := fmt.Sprintf("%s.%d.", name, i)
-		out[i] = block{t.norm(at+"n1", d), t.norm(at+"n2", d), t.linear(at+"qkv", d, 3*d), t.linear(at+"o", d, d), t.linear(at+"f1", d, 4*d), t.linear(at+"f2", 4*d, d), heads}
+		out[i] = block{t.Norm(at+"n1", d), t.Norm(at+"n2", d), t.Linear(at+"qkv", d, 3*d), t.Linear(at+"o", d, d), t.Linear(at+"f1", d, 4*d), t.Linear(at+"f2", 4*d, d), heads}
 	}
 	return out
 }
 
 // overTime reads [channels][width of a group][size] weights.
-func (t *tensors) overTime(name string, d, size, ahead int) overTime {
+func overTimeOf(t *neural.Tensors, name string, d, size, ahead int) overTime {
 	const groups = 16
 	width := d / groups
-	weights, bias := t.floats(name+".weight", d, width, size), t.floats(name+".bias", d)
+	weights, bias := t.Floats(name+".weight", d, width, size), t.Floats(name+".bias", d)
 	c := overTime{size: size, ahead: ahead}
 	for g := range groups {
 		rows := make([]float32, width*width*size)
@@ -208,32 +119,32 @@ func (t *tensors) overTime(name string, d, size, ahead int) overTime {
 				}
 			}
 		}
-		c.groups = append(c.groups, linear{newMatrix(rows, width*size, width), bias[g*width : (g+1)*width]})
+		c.groups = append(c.groups, neural.Linear{Matrix: neural.NewMatrix(rows, width*size, width), Bias: bias[g*width : (g+1)*width]})
 	}
 	return c
 }
 
-func loadSyllables(path string, n workers) (*syllables, error) {
-	t, err := readTensors(path)
+func loadSyllables(path string, n neural.Workers) (*syllables, error) {
+	t, err := neural.ReadTensors(path)
 	if err != nil {
 		return nil, err
 	}
 	m := &syllables{workers: n, bands: slaneyBands(melBands)}
-	if json.Unmarshal([]byte(t.about["chars"]), &m.letters) != nil || len(m.letters) == 0 {
+	if json.Unmarshal([]byte(t.About["chars"]), &m.letters) != nil || len(m.letters) == 0 {
 		return nil, errors.New("the model file is damaged: letters")
 	}
 	const frame, word, char = 384, 512, 256
-	m.conv1 = linear{newMatrix(t.floats("c1.weight", convChannels, 9), 9, convChannels), t.floats("c1.bias", convChannels)}
-	m.conv2 = linear{newMatrix(t.floats("c2.weight", convChannels, convChannels*9), convChannels*9, convChannels), t.floats("c2.bias", convChannels)}
-	m.front = t.linear("proj", convChannels*melBands/4, frame)
-	m.place, m.order = t.overTime("pos", frame, 31, 0), t.overTime("bpos", word, 15, 7)
-	m.frames, m.words, m.chars = t.blocks("fblocks", 8, frame, 4), t.blocks("bblocks", 10, word, 8), t.blocks("cblocks", 2, char, 4)
-	m.framesEnd, m.wordsEnd, m.charEnd = t.norm("fnorm", frame), t.norm("bnorm", word), t.norm("cnorm", char)
-	m.cuts = []linear{t.linear("cut.l1", 2*frame, 1024), t.linear("cut.l2", 1024, 512), t.linear("cut.l3", 512, 2)}
-	m.pick, m.toWord, m.toChar = t.linear("q", frame, 4), t.linear("to_b", 4*frame, word), t.linear("cproj", word, char)
-	m.write = t.linear("ch", char, len(m.letters))
-	m.lengths, m.repeat = t.floats("dur.weight", mostFrames+1, word), t.floats("rep", letterPlaces, char)
-	return m, t.err
+	m.conv1 = neural.Linear{Matrix: neural.NewMatrix(t.Floats("c1.weight", convChannels, 9), 9, convChannels), Bias: t.Floats("c1.bias", convChannels)}
+	m.conv2 = neural.Linear{Matrix: neural.NewMatrix(t.Floats("c2.weight", convChannels, convChannels*9), convChannels*9, convChannels), Bias: t.Floats("c2.bias", convChannels)}
+	m.front = t.Linear("proj", convChannels*melBands/4, frame)
+	m.place, m.order = overTimeOf(t, "pos", frame, 31, 0), overTimeOf(t, "bpos", word, 15, 7)
+	m.frames, m.words, m.chars = blocksOf(t, "fblocks", 8, frame, 4), blocksOf(t, "bblocks", 10, word, 8), blocksOf(t, "cblocks", 2, char, 4)
+	m.framesEnd, m.wordsEnd, m.charEnd = t.Norm("fnorm", frame), t.Norm("bnorm", word), t.Norm("cnorm", char)
+	m.cuts = []neural.Linear{t.Linear("cut.l1", 2*frame, 1024), t.Linear("cut.l2", 1024, 512), t.Linear("cut.l3", 512, 2)}
+	m.pick, m.toWord, m.toChar = t.Linear("q", frame, 4), t.Linear("to_b", 4*frame, word), t.Linear("cproj", word, char)
+	m.write = t.Linear("ch", char, len(m.letters))
+	m.lengths, m.repeat = t.Floats("dur.weight", mostFrames+1, word), t.Floats("rep", letterPlaces, char)
+	return m, t.Err
 }
 
 func relu(x []float32) {
@@ -248,7 +159,7 @@ func (m *syllables) hear(mel []float32, count int) []float32 {
 	rows := len(mel) / melBands
 	// Halves time and pitch. One frame more, for the second convolution.
 	one := make([]float32, (count+1)*high*convChannels)
-	m.workers.each(count, func(t int) { // the last stays zero: past the sound
+	m.workers.Each(count, func(t int) { // the last stays zero: past the sound
 		in := make([]float32, high*9)
 		for b := range high {
 			for i := range 3 {
@@ -259,12 +170,12 @@ func (m *syllables) hear(mel []float32, count int) []float32 {
 				}
 			}
 		}
-		out := m.conv1.apply(1, in, high)
+		out := m.conv1.Apply(1, in, high)
 		relu(out)
 		copy(one[t*high*convChannels:], out)
 	})
 	flat := make([]float32, count*convChannels*half)
-	m.workers.each(count, func(t int) {
+	m.workers.Each(count, func(t int) {
 		in := make([]float32, half*convChannels*9)
 		for b := range half {
 			for i := range 3 {
@@ -279,7 +190,7 @@ func (m *syllables) hear(mel []float32, count int) []float32 {
 				}
 			}
 		}
-		out := m.conv2.apply(1, in, half)
+		out := m.conv2.Apply(1, in, half)
 		relu(out)
 		for b := range half {
 			for c := range convChannels {
@@ -287,7 +198,7 @@ func (m *syllables) hear(mel []float32, count int) []float32 {
 			}
 		}
 	})
-	return m.front.apply(m.workers, flat, count)
+	return m.front.Apply(m.workers, flat, count)
 }
 
 type syllable struct {
@@ -317,7 +228,7 @@ func (m *syllables) read(samples []float32) []syllable {
 	for i := range m.frames {
 		x = m.frames[i].apply(m.workers, x)
 	}
-	x = m.framesEnd.apply(x)
+	x = m.framesEnd.Apply(x)
 	spans := m.cut(x, count)
 	letters, slots := m.spell(x, spans)
 
@@ -347,9 +258,9 @@ func (m *syllables) cut(x []float32, count int) [][2]int {
 	}
 	for i, layer := range m.cuts {
 		if i > 0 {
-			gelu(m.workers, pairs)
+			neural.Gelu(m.workers, pairs)
 		}
-		pairs = layer.apply(m.workers, pairs, count)
+		pairs = layer.Apply(m.workers, pairs, count)
 	}
 	var spans [][2]int
 	from := 0
@@ -370,8 +281,8 @@ func (m *syllables) cut(x []float32, count int) [][2]int {
 // syllable the place is in.
 func (m *syllables) spell(x []float32, spans [][2]int) (letters, slots []int) {
 	const picks = 4
-	d := len(m.framesEnd.weight)
-	weights := m.pick.apply(m.workers, x, len(x)/d)
+	d := len(m.framesEnd.Weight)
+	weights := m.pick.Apply(m.workers, x, len(x)/d)
 	pooled := make([]float32, len(spans)*picks*d)
 	for s, span := range spans {
 		share := make([]float32, span[1]-span[0])
@@ -379,7 +290,7 @@ func (m *syllables) spell(x []float32, spans [][2]int) (letters, slots []int) {
 			for i := range share {
 				share[i] = weights[(span[0]+i)*picks+q]
 			}
-			softmax(share)
+			neural.Softmax(share)
 			to := pooled[(s*picks+q)*d:][:d]
 			for i, w := range share {
 				for c, v := range x[(span[0]+i)*d:][:d] {
@@ -388,29 +299,29 @@ func (m *syllables) spell(x []float32, spans [][2]int) (letters, slots []int) {
 			}
 		}
 	}
-	z := m.toWord.apply(m.workers, pooled, len(spans))
+	z := m.toWord.Apply(m.workers, pooled, len(spans))
 	wide := len(z) / len(spans)
 	for s, span := range spans {
-		add(z[s*wide:][:wide], m.lengths[min(span[1]-span[0], mostFrames)*wide:][:wide])
+		neural.Add(z[s*wide:][:wide], m.lengths[min(span[1]-span[0], mostFrames)*wide:][:wide])
 	}
 	m.order.addTo(m.workers, z)
 	for i := range m.words {
 		z = m.words[i].apply(m.workers, z)
 	}
-	base := m.toChar.apply(m.workers, m.wordsEnd.apply(z), len(spans))
+	base := m.toChar.Apply(m.workers, m.wordsEnd.Apply(z), len(spans))
 	narrow := len(base) / len(spans)
 	var p []float32
 	for s, span := range spans {
 		for place := range min(6+2*((span[1]-span[0])/12), letterPlaces) {
 			p = append(p, base[s*narrow:][:narrow]...)
-			add(p[len(p)-narrow:], m.repeat[place*narrow:][:narrow])
+			neural.Add(p[len(p)-narrow:], m.repeat[place*narrow:][:narrow])
 			slots = append(slots, s)
 		}
 	}
 	for i := range m.chars {
 		p = m.chars[i].apply(m.workers, p)
 	}
-	logits := m.write.apply(m.workers, m.charEnd.apply(p), len(slots))
+	logits := m.write.Apply(m.workers, m.charEnd.Apply(p), len(slots))
 	for i := range slots {
 		row, best := logits[i*len(m.letters):][:len(m.letters)], 0
 		for c, v := range row {
