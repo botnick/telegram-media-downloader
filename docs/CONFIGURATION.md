@@ -652,6 +652,34 @@ password still cannot get in.
   page, read the token from the server's log and tick the box that turns
   two-step sign-in off.
 
+### Passkeys
+
+A passkey signs you in with the fingerprint, face or PIN of your phone or
+computer, or with a security key, instead of the password.
+
+1. **Settings → Dashboard security → Passkeys → Add**.
+2. Enter a name for the device and the dashboard password, and with two-step
+   sign-in on also a code. The device then asks for your fingerprint, face or
+   PIN.
+3. From now on, press **Sign in with a passkey** on the sign-in page.
+
+![Passkeys in the security settings](screenshots/passkeys.webp)
+
+- **Address:** browsers offer passkeys over HTTPS at an address with a name
+  (`https://media.example.com`), and on `localhost`. At a bare IP or over HTTP
+  there is no button; use the password there.
+- A passkey belongs to the address it was made at. If you open the dashboard
+  at two addresses, make one for each.
+- It counts for both steps of [two-step sign-in](#two-step-sign-in): the device
+  is one, your fingerprint or PIN the other.
+- Turning two-step sign-in on keeps the passkeys you have. If somebody else may
+  have known the password, look at the list and remove what is not yours.
+- The password keeps working. Changing it leaves passkeys alone; resetting it
+  with a token from the server's log removes them all.
+- **Device lost:** remove its passkey here. To sign out where it is signed in
+  already, use *Revoke all sessions*.
+- Only a public key is stored on the server.
+
 ### Telegram alerts
 
 **Settings → Telegram bot** sends a Telegram message when something needs

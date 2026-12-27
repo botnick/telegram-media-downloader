@@ -56,6 +56,7 @@ A [person](CONFIGURATION.md#people) who sees chosen chats has a shorter list of 
 
 | Routes | Limit (per client IP) |
 |---|---|
+| `POST /api/login/passkey…` | 60 per 15 minutes |
 | `POST /api/login`, `/api/auth/change-password`, `/api/auth/reset/request`, `/api/auth/reset/confirm` (they share one bucket) | 10 per 15 minutes |
 | `POST /api/auth/setup` | 20 per 15 minutes |
 | `GET /share/{id}` | 60 per minute by default (adjustable in the share settings) |
@@ -175,7 +176,7 @@ API tokens cannot use these.
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/auth_check` | Public | `{configured, enabled, authenticated, role, person, setupRequired, guestEnabled}`. `person` is `{name, download, until}` for someone who sees chosen chats (their `role` reads `guest`), else `null`. |
+| `GET` | `/api/auth_check` | Public | `{configured, enabled, authenticated, role, person, passkey, setupRequired, guestEnabled}`. `passkey` says, to someone not signed in, whether there is one for this address. `person` is `{name, download, until}` for someone who sees chosen chats (their `role` reads `guest`), else `null`. |
 | `POST` | `/api/login` | Public | `{password, code?}` → sets the cookie and returns `{success, role}`. Wrong password: `401`. Two-step sign-in on and no `code`: `403` `TWO_STEP_REQUIRED`. Wrong code: `401` with `BAD_CODE` or `CODE_USED`; `429` `TOO_MANY_CODES` after 20 wrong codes in 15 minutes from all callers together. |
 | `POST` | `/api/logout` | Public | Revokes the current session (if any), closes its WebSockets and clears the cookie. |
 | `POST` | `/api/auth/setup` | Public, loopback only | First password, `{password}` (at least 8 characters). Refused through a proxy (`Forwarded`/`X-Forwarded-For` present) or from a non-loopback address. `409` once a password exists. |
@@ -186,6 +187,12 @@ API tokens cannot use these.
 | `POST` | `/api/auth/two-step/confirm` | Admin | `{code}` within 15 minutes, from the same session → `{recoveryCodes}`. Ends every other admin session. |
 | `POST` | `/api/auth/two-step/recovery-codes` | Admin | `{password, code}` → ten new `recoveryCodes`; the old ones stop working. |
 | `POST` | `/api/auth/two-step/off` | Admin | `{password, code}`. |
+| `GET` | `/api/auth/passkeys` | Admin | `{passkeys: [{id, name, host, created, lastUsed}], host}`; `host` is the address passkeys are made for here, empty where browsers have none. |
+| `POST` | `/api/auth/passkeys/start` | Admin | `{password, code}` (`code` with two-step sign-in on) → the options for `navigator.credentials.create`, binary fields in base64url. `400` with the `code` `NO_PASSKEYS_HERE` without HTTPS or at a bare IP. |
+| `POST` | `/api/auth/passkeys` | Admin | `{name, credential}` within 5 minutes, from the same session → `{id}`. |
+| `DELETE` | `/api/auth/passkeys/{id}` | Admin | Remove one. |
+| `POST` | `/api/login/passkey/start` | Public | The options for `navigator.credentials.get`. |
+| `POST` | `/api/login/passkey` | Public | `{credential}` within 5 minutes, once → the session cookie. `401` with the `code` `BAD_PASSKEY`. |
 | `POST` | `/api/auth/reset/request` | Public | Prints a single-use reset token, valid 10 minutes, to the **server log/stdout**. The answer holds only `twoStep`: whether two-step sign-in is on. |
 | `POST` | `/api/auth/reset/confirm` | Public | `{token, newPassword, twoStepOff?}` sets a new admin password. Two-step sign-in stays on unless `twoStepOff` is `true`. |
 | `POST` | `/api/maintenance/sessions/revoke-all` | Admin | Signs out every dashboard session. |

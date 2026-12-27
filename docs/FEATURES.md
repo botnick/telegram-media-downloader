@@ -342,6 +342,7 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   or everything but settings; removable one by one.
 - [Two-step sign-in](CONFIGURATION.md#two-step-sign-in): a code from an authenticator app after the
   password, with ten recovery codes.
+- [Passkeys](CONFIGURATION.md#passkeys): sign in with a fingerprint, face, PIN or security key.
 - Optional read-only **guest** password; changes are admin-only.
 - **[People](CONFIGURATION.md#people)** who see the files of chosen chats only, each with a link of
   their own, with or without downloading, until a day you choose.

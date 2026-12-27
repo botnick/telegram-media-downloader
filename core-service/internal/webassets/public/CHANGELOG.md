@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.66.0] — 2026-12-28
+### Added
+- **Sign in with a passkey.** The fingerprint, face or PIN of your phone or computer, or a security key, opens the dashboard without typing the password. Add one under **Settings → Dashboard security → Passkeys**; the sign-in page then has a button for it. It stands for both steps of two-step sign-in, so adding one asks for the password and, if that is on, a code. Browsers offer passkeys over HTTPS at an address with a name, and on `localhost`; the password keeps working everywhere.
+### Changed
+- Resetting the admin password with a token from the server's log also removes all passkeys.
+- Service worker cache version `v366000`.
+
 ## [3.65.0] — 2026-12-28
 ### Added
 - **Let other people look at chosen chats.** Under **Settings → People**, give someone a name, tick the chats whose files they may see, and send them the link you get. They open it, press **Sign in** and have the library with those chats only: lists, search, pictures, players and totals know nothing of the rest. You choose whether they may download files and until which day, and can change it, make a new link or remove them at any time; it applies at once, also where they are signed in.

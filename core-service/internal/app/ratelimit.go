@@ -101,6 +101,12 @@ func (l *rateLimiter) allowLocked(key string, now time.Time, limit int) (bool, i
 func clientKey(r *http.Request) string {
 	n := networkForRequest(r)
 	if n.client.IsValid() {
+		// One connection has a whole /64 of IPv6 addresses to ask from.
+		if ip := n.client.Unmap(); ip.Is6() {
+			if net, err := ip.Prefix(64); err == nil {
+				return net.String()
+			}
+		}
 		return n.client.String()
 	}
 	return "invalid-client"

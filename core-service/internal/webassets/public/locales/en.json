@@ -4083,5 +4083,19 @@
     "people.err.gone": "This person was removed in the meantime.",
     "people.err.many": "There are 200 people already. Remove one first.",
     "login.invited": "You are invited to look at some chats. Press the button to open them.",
-    "login.invite_over": "This link does not work any more. Ask for a new one."
+    "login.invite_over": "This link does not work any more. Ask for a new one.",
+    "passkey.title": "Passkeys",
+    "passkey.help": "Sign in with the fingerprint, face or PIN of your device. The password keeps working.",
+    "passkey.need": "Open this page over HTTPS at an address with a name to use them.",
+    "passkey.used": "last used {day}",
+    "passkey.made": "made {day}",
+    "passkey.add": "Add a passkey",
+    "passkey.lead": "Your device then asks for your fingerprint, face or PIN.",
+    "passkey.done": "Passkey added",
+    "passkey.remove_body": "It no longer opens the dashboard. Delete it on the device too, or it is still offered there.",
+    "passkey.err.there": "This device has a passkey for this address already.",
+    "passkey.err.stopped": "It was cancelled, or took too long.",
+    "passkey.err.many": "There are 20 passkeys already. Remove one first.",
+    "login.passkey": "Sign in with a passkey",
+    "login.err.passkey": "This passkey does not open this dashboard any more."
 }

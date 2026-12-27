@@ -269,6 +269,10 @@
                 <i class="ri-login-circle-line align-middle mr-1.5"></i><span data-i18n="login.submit">Sign in</span>
             </button>
 
+            <button type="button" class="tg-btn-secondary hidden" id="passkeyBtn">
+                <i class="ri-fingerprint-line align-middle mr-1.5"></i><span data-i18n="login.passkey">Sign in with a passkey</span>
+            </button>
+
             <div id="error" role="alert" aria-atomic="true" class="hidden text-sm text-center"
                 style="color: var(--tg-red); padding: 8px 12px; background: rgba(229,57,53,0.10); border-radius: 8px;">
                 Invalid password
@@ -349,6 +353,7 @@
             $('password').classList.add('hidden');
             $('codeStep').classList.remove('hidden');
             $('forgotBtn').classList.add('hidden');
+            $('passkeyBtn').classList.add('hidden');
             $('resetPanel').classList.add('hidden');
             $('recoveryBtn').classList.remove('hidden');
             $('recoveryBtn').textContent = recovery ? t('login.use_app', 'Use the app instead') : t('login.use_recovery', 'Use a recovery code');
@@ -372,6 +377,49 @@
             return data.error || t('login.wrong', 'Invalid password');
         }
 
+        // Only our own save page asks to be returned to.
+        function enter() {
+            const next = new URLSearchParams(location.search).get('next') || '';
+            window.location.href = /^\/save\?/.test(next) ? next : '/';
+        }
+
+        // A device with a passkey for this address signs in without password.
+        let passkey = null;
+        if (!invited)
+            Promise.all([import('/js/passkey.js'), fetch('/api/auth_check').then((r) => r.json())])
+                .then(([m, server]) => {
+                    if (!server.passkey || !m.supported()) return;
+                    passkey = m;
+                    $('passkeyBtn').classList.toggle('hidden', step !== 'password');
+                })
+                .catch(() => {});
+        $('passkeyBtn').addEventListener('click', async () => {
+            if (busy) return;
+            busy = $('passkeyBtn').disabled = true;
+            $('error').classList.add('hidden');
+            const post = async (path, body) => {
+                const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+                const data = await res.json();
+                if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status, code: data.code });
+                return data;
+            };
+            let message = '';
+            try {
+                const credential = await passkey.use(await post('/api/login/passkey/start', {}));
+                await post('/api/login/passkey', { credential });
+                return enter();
+            } catch (err) {
+                // Cancelled by the person: they know.
+                if (err.code === 'BAD_PASSKEY') message = t('login.err.passkey', 'This passkey does not open this dashboard any more.');
+                else if (err.code === 'NOT_STARTED') message = t('twostep.err.expired', 'This took too long. Please start again.');
+                else if (err.status === 429) message = t('login.err.many', 'Too many login attempts. Try again in 15 minutes.');
+                else if (err.name !== 'NotAllowedError' && err.name !== 'AbortError') message = err.status ? err.message : t('login.err.offline', 'Connection error');
+            }
+            busy = $('passkeyBtn').disabled = false;
+            $('error').textContent = message;
+            $('error').classList.toggle('hidden', !message);
+        });
+
         let busy = false;
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -394,9 +442,7 @@
                 });
                 const data = await res.json();
                 if (data.success) {
-                    // Only our own save page asks to be returned to.
-                    const next = new URLSearchParams(location.search).get('next') || '';
-                    window.location.href = /^\/save\?/.test(next) ? next : '/';
+                    enter();
                     return;
                 }
                 if (data.code === 'TWO_STEP_REQUIRED') {

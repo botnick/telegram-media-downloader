@@ -192,6 +192,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - scrypt password hashes, `HttpOnly` + `SameSite=Strict` cookies revoked on
   the server, login limited to 10 attempts per 15 minutes
 - Two-step sign-in with an authenticator app, and recovery codes
+- Passkeys: sign in with a fingerprint, face, PIN or security key
 - A key of its own for each program, limited to what it needs
 - Let someone see the files of chosen chats only, with a link of their own, until a day you choose
 - Read-only guest password; Telegram sessions encrypted at rest

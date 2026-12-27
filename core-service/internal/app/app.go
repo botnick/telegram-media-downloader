@@ -132,6 +132,7 @@ type App struct {
 	musicProbe           chan struct{} // room for one reader of tags
 	tokens               tokenStore
 	twoStepPending       *pendingTwoStep // guarded by configMu
+	passkeys             passkeyTries
 	handler              http.Handler
 	personRoutes         http.Handler // for people who see chosen chats only
 	configMu             sync.Mutex
@@ -431,6 +432,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	mux.Handle("/", static)
 	registerPublicAPIRoutes(mux, a)
 	registerPeopleRoutes(mux, a)
+	registerPasskeyRoutes(mux, a)
 	a.personRoutes = a.newPersonRoutes(static)
 
 	a.handler = a.transportPolicy(newCompressionPool(level).middleware(a.gateway(mux)))

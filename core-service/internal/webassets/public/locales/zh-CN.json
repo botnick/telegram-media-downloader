@@ -4083,5 +4083,19 @@
     "people.err.gone": "此人已被移除。",
     "people.err.many": "已有 200 人，请先移除一人。",
     "login.invited": "您受邀查看部分聊天，按下按钮即可打开。",
-    "login.invite_over": "此链接已失效，请索取新链接。"
+    "login.invite_over": "此链接已失效，请索取新链接。",
+    "passkey.title": "通行密钥",
+    "passkey.help": "用设备的指纹、面容或 PIN 登录。密码仍然有效。",
+    "passkey.need": "需通过 HTTPS 并使用域名打开本页才能使用。",
+    "passkey.used": "上次使用 {day}",
+    "passkey.made": "创建于 {day}",
+    "passkey.add": "添加通行密钥",
+    "passkey.lead": "随后设备会要求验证指纹、面容或 PIN。",
+    "passkey.done": "已添加通行密钥",
+    "passkey.remove_body": "它将无法再打开面板。请在设备上也删除，否则仍会被提示使用。",
+    "passkey.err.there": "此设备已有该地址的通行密钥。",
+    "passkey.err.stopped": "已取消或超时。",
+    "passkey.err.many": "已有 20 个通行密钥，请先移除一个。",
+    "login.passkey": "使用通行密钥登录",
+    "login.err.passkey": "此通行密钥已无法打开该面板。"
 }

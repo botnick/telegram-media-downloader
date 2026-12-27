@@ -34,7 +34,14 @@ func (a *App) handleAuthCheck(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, 200, map[string]any{"person": person, "configured": configured, "enabled": enabled, "authenticated": role != nil, "role": role, "setupRequired": !configured || !enabled, "guestEnabled": auth.GuestEnabled(config), "assistant": role == "admin" && a.assistant.copyState().on(), "pictureSearch": role != nil && a.pictureSearch.ready()})
+	// Whether the sign-in page offers it, at this address.
+	passkey := false
+	if host := passkeyHost(r); role == nil && host != "" {
+		if record, err := a.config.Passkeys(r.Context()); err == nil {
+			passkey = len(record.For(host)) > 0
+		}
+	}
+	writeJSON(w, 200, map[string]any{"passkey": passkey, "person": person, "configured": configured, "enabled": enabled, "authenticated": role != nil, "role": role, "setupRequired": !configured || !enabled, "guestEnabled": auth.GuestEnabled(config), "assistant": role == "admin" && a.assistant.copyState().on(), "pictureSearch": role != nil && a.pictureSearch.ready()})
 }
 
 func readAuthBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
@@ -394,6 +401,11 @@ func (a *App) handleResetConfirm(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, 500, "Internal error")
 			return
 		}
+	}
+	// Someone else may have made one.
+	if err := a.config.ForgetPasskeys(r.Context()); err != nil {
+		writeJSONError(w, 500, "Internal error")
+		return
 	}
 	web := ensureMap(config, "web")
 	web["passwordHash"] = hash.JSON()
