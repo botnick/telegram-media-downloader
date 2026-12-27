@@ -21,6 +21,7 @@ func registerMessageArchiveRoutes(mux *http.ServeMux, a *App) {
 	admin := func(h http.HandlerFunc) http.Handler { return a.requireAdmin(h) }
 	mux.Handle("GET /api/chats/{id}/messages", admin(a.handleArchivedMessages))
 	mux.Handle("GET /api/chats/{id}/messages/export", admin(a.handleArchivedExport))
+	mux.Handle("GET /api/chats/{id}/messages/{message}/edits", admin(a.handleMessageEdits))
 	mux.Handle("GET /api/messages/search", admin(a.handleMessageSearch))
 	registerMessageMediaRoutes(mux, a) // #147 per-message media actions
 }
@@ -54,9 +55,21 @@ type archivedView struct {
 	Deleted    bool            `json:"deleted,omitempty"`
 	DeletedAt  int64           `json:"deletedAt,omitempty"`
 	Media      []archivedMedia `json:"media,omitempty"`
+	// Edits counts the earlier texts that are saved; Earlier is only filled
+	// for exports and GET …/edits.
+	Edits   int            `json:"edits,omitempty"`
+	Earlier []archivedText `json:"earlier,omitempty"`
 	// TelegramLink is the message's t.me address; empty for chats that have
 	// none (basic groups, private chats). Set by the conversation view only.
 	TelegramLink string `json:"telegramLink,omitempty"`
+}
+
+// archivedText is what a message said until it was edited.
+type archivedText struct {
+	Date       int64           `json:"date"`
+	ReplacedAt int64           `json:"replacedAt"`
+	Text       string          `json:"text"`
+	Entities   json.RawMessage `json:"entities,omitempty"`
 }
 
 type archivedReply struct {
@@ -286,6 +299,24 @@ func (a *App) attachArchiveDetails(ctx context.Context, groupID string, list []a
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	edits, err := a.db.Reader.QueryContext(ctx, `SELECT message_id,COUNT(*) FROM tgdl_message_edits WHERE group_id=? AND message_id IN (`+strings.Join(marks, ",")+`) GROUP BY message_id`, ids...)
+	if err != nil {
+		return err
+	}
+	for edits.Next() {
+		var messageID, n int
+		if err := edits.Scan(&messageID, &n); err != nil {
+			edits.Close()
+			return err
+		}
+		if i, ok := index[messageID]; ok {
+			list[i].Edits = n
+		}
+	}
+	edits.Close()
+	if err := edits.Err(); err != nil {
+		return err
+	}
 	if len(replies) == 0 {
 		return nil
 	}
@@ -411,6 +442,58 @@ func (a *App) handleArchivedMessages(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// earlierTexts are the texts a message had before its edits, oldest first.
+func (a *App) earlierTexts(ctx context.Context, groupID string, messageID int) ([]archivedText, error) {
+	rows, err := a.db.Reader.QueryContext(ctx, `SELECT date,replaced_at,text,COALESCE(entities,'') FROM tgdl_message_edits WHERE group_id=? AND message_id=? ORDER BY id`, groupID, messageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []archivedText{}
+	for rows.Next() {
+		var v archivedText
+		var entities string
+		if err := rows.Scan(&v.Date, &v.ReplacedAt, &v.Text, &entities); err != nil {
+			return nil, err
+		}
+		if entities != "" {
+			v.Entities = json.RawMessage(entities)
+		}
+		list = append(list, v)
+	}
+	return list, rows.Err()
+}
+
+// handleMessageEdits answers with every text a message had, oldest first; the
+// last one is what it says now.
+func (a *App) handleMessageEdits(w http.ResponseWriter, r *http.Request) {
+	groupID := strings.TrimSpace(r.PathValue("id"))
+	id, err := strconv.Atoi(r.PathValue("message"))
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "no such message")
+		return
+	}
+	list, err := a.archivedQuery(r.Context(), `group_id=? AND message_id=?`, []any{groupID, id}, `ASC`, 1)
+	if err == nil && len(list) == 0 {
+		writeJSONError(w, http.StatusNotFound, "no such message")
+		return
+	}
+	var texts []archivedText
+	if err == nil {
+		texts, err = a.earlierTexts(r.Context(), groupID, id)
+	}
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "message archive query failed")
+		return
+	}
+	now := list[0]
+	date := now.EditDate
+	if date == 0 {
+		date = now.Date
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"texts": append(texts, archivedText{Date: date, Text: now.Text, Entities: now.Entities})})
+}
+
 // handleArchivedExport streams the whole archive of a chat as JSON or as one
 // self-contained HTML page (text only; media are listed by name and path
 // inside the downloads folder).
@@ -453,7 +536,7 @@ func (a *App) handleArchivedExport(w http.ResponseWriter, r *http.Request) {
 body{font:15px/1.45 system-ui,sans-serif;max-width:820px;margin:0 auto;padding:16px;background:#f4f6f8;color:#1c1f23}
 .m{background:#fff;border-radius:10px;padding:8px 12px;margin:6px 0;box-shadow:0 1px 2px #0001}.m.svc{background:none;box-shadow:none;text-align:center;color:#667;font-size:13px}
 .h{font-size:12px;color:#667;margin-bottom:2px}.n{font-weight:600;color:#2a6ebb}.t{white-space:pre-wrap;word-wrap:break-word}.del{opacity:.7;border-left:3px solid #d55}
-.f,.r{font-size:12px;color:#556;border-left:2px solid #9bd;padding-left:6px;margin:2px 0}.media{font-size:12px;color:#365}code{background:#eef}
+.f,.r{font-size:12px;color:#556;border-left:2px solid #9bd;padding-left:6px;margin:2px 0}.media{font-size:12px;color:#365}.e{font-size:13px;color:#556;margin-top:4px}code{background:#eef}
 </style></head><body><h1>%s</h1><p>%s</p>`, html.EscapeString(chatName), html.EscapeString(chatName), html.EscapeString("Exported "+time.Now().UTC().Format("2006-01-02 15:04 UTC")))
 	}
 	writeHead()
@@ -476,6 +559,11 @@ body{font:15px/1.45 system-ui,sans-serif;max-width:820px;margin:0 auto;padding:1
 			break
 		}
 		for _, v := range list {
+			if v.Edits > 0 {
+				if v.Earlier, err = a.earlierTexts(ctx, groupID, v.ID); err != nil {
+					a.logf("message export: %v", err)
+				}
+			}
 			if format == "json" {
 				b, _ := json.Marshal(v)
 				if !first {
@@ -562,6 +650,13 @@ func archivedHTML(v archivedView) string {
 	}
 	if v.Text != "" {
 		fmt.Fprintf(&b, `<div class="t">%s</div>`, html.EscapeString(v.Text))
+	}
+	if len(v.Earlier) > 0 {
+		fmt.Fprintf(&b, `<details class="e"><summary>Earlier texts (%d)</summary>`, len(v.Earlier))
+		for _, old := range v.Earlier {
+			fmt.Fprintf(&b, `<div class="h">until %s</div><div class="t">%s</div>`, html.EscapeString(time.Unix(old.ReplacedAt, 0).UTC().Format("2006-01-02 15:04")), html.EscapeString(old.Text))
+		}
+		b.WriteString(`</details>`)
 	}
 	for _, m := range v.Media {
 		fmt.Fprintf(&b, `<div class="media">📎 %s <code>%s</code></div>`, html.EscapeString(m.Name), html.EscapeString(m.FullPath))

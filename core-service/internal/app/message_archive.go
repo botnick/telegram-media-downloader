@@ -346,14 +346,17 @@ func nullNum[T int | int64](v T) any {
 
 // storeArchived inserts or updates one message. An edit replaces text,
 // formatting and media; the first date, deletion mark and known sender name
-// are kept.
+// are kept, and a trigger files the text from before under
+// tgdl_message_edits. A copy older than the stored one (a history page that
+// was read before the edit came in) changes no text.
 func storeArchived(ctx context.Context, db execer, r archivedMessage, now int64) error {
 	_, err := db.ExecContext(ctx, `INSERT INTO tgdl_chat_messages(group_id,message_id,account_id,channel_id,date,edit_date,sender_id,sender_name,post_author,text,entities,reply_to,topic_id,forward,grouped_id,service,media_kind,media_name,archived_at)
 		VALUES(?,?,?,?,?,?,?,COALESCE(?,(SELECT sender_name FROM tgdl_chat_messages WHERE group_id=? AND sender_id=? AND sender_name IS NOT NULL ORDER BY date DESC LIMIT 1)),?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(group_id,message_id) DO UPDATE SET
-			edit_date=COALESCE(excluded.edit_date,edit_date), sender_id=COALESCE(excluded.sender_id,sender_id),
+			edit_date=NULLIF(MAX(COALESCE(excluded.edit_date,0),COALESCE(edit_date,0)),0), sender_id=COALESCE(excluded.sender_id,sender_id),
 			sender_name=COALESCE(excluded.sender_name,sender_name), post_author=COALESCE(excluded.post_author,post_author),
-			text=excluded.text, entities=excluded.entities, reply_to=COALESCE(excluded.reply_to,reply_to), topic_id=COALESCE(excluded.topic_id,topic_id),
+			text=CASE WHEN COALESCE(excluded.edit_date,0)<COALESCE(edit_date,0) THEN text ELSE excluded.text END,
+			entities=CASE WHEN COALESCE(excluded.edit_date,0)<COALESCE(edit_date,0) THEN entities ELSE excluded.entities END, reply_to=COALESCE(excluded.reply_to,reply_to), topic_id=COALESCE(excluded.topic_id,topic_id),
 			forward=COALESCE(excluded.forward,forward), grouped_id=COALESCE(excluded.grouped_id,grouped_id), service=COALESCE(excluded.service,service),
 			media_kind=COALESCE(excluded.media_kind,media_kind), media_name=COALESCE(excluded.media_name,media_name)`,
 		r.groupID, r.messageID, r.accountID, r.channelID, r.date, nullNum(r.editDate), nullText(r.senderID), nullText(r.senderName), r.groupID, r.senderID,

@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -206,5 +208,108 @@ func TestMessageArchiveLinksDownloadedMedia(t *testing.T) {
 	}
 	if g := got[7]; g.Storage != "missing" {
 		t.Fatalf("removed file %+v", g)
+	}
+}
+
+func TestEditedMessagesKeepTheirTexts(t *testing.T) {
+	a, token := archiveTestApp(t, true)
+	ctx := context.Background()
+	store := func(id, edited int, text string) {
+		m := archiveMsg(id, 1000+id, text)
+		if edited > 0 {
+			m.EditDate = edited
+			m.Flags.Set(15)
+		}
+		a.archiveMessages(ctx, "acct1", []tg.MessageClass{m}, newArchiveNames(nil, nil))
+	}
+	store(1, 0, "price is 100 baht")
+	store(2, 0, "never edited")
+	store(1, 2000, "price is 200 baht")
+	store(1, 2000, "price is 200 baht") // the same edit again
+	store(1, 0, "price is 100 baht")    // a history page from before the edit
+	store(1, 3000, "sold")
+	store(3, 0, "")
+	store(3, 2500, "a caption came later")
+
+	texts := func(id int) string {
+		_, body := archiveGet(t, a, token, fmt.Sprintf("/api/chats/%s/messages/%d/edits", archiveGroup, id))
+		return body
+	}
+	if got := strings.TrimSpace(texts(1)); got != `{"texts":[{"date":1001,"replacedAt":2000,"text":"price is 100 baht"},{"date":2000,"replacedAt":3000,"text":"price is 200 baht"},{"date":3000,"replacedAt":0,"text":"sold"}]}` {
+		t.Error(got)
+	}
+	if got := texts(3); strings.Count(got, `"text"`) != 1 {
+		t.Error("an empty text was kept", got)
+	}
+	if code, _ := archiveGet(t, a, token, "/api/chats/"+archiveGroup+"/messages/99/edits"); code != 404 {
+		t.Error(code)
+	}
+	_, list := archiveGet(t, a, token, "/api/chats/"+archiveGroup+"/messages")
+	if strings.Count(list, `"edits":2`) != 1 || strings.Count(list, `"edits"`) != 1 {
+		t.Error(list)
+	}
+	for format, want := range map[string]string{"json": `"earlier":[{"date":1001`, "html": "Earlier texts (2)"} {
+		if _, body := archiveGet(t, a, token, "/api/chats/"+archiveGroup+"/messages/export?format="+format); !strings.Contains(body, want) {
+			t.Error(format, body)
+		}
+	}
+
+	// The search lists changes, newest change first, and finds words that are gone.
+	store(5, 0, "first")
+	store(5, 2100, "second")
+	a.markArchivedDeleted(ctx, "acct1", archiveChannel, []int{2})
+	search := func(query string) (ids []int, body string) {
+		code, body := archiveGet(t, a, token, "/api/messages/search?"+query)
+		var got struct {
+			Messages []foundMessage
+			Next     string
+			Total    int
+		}
+		if err := json.Unmarshal([]byte(body), &got); code != 200 || err != nil {
+			t.Fatal(code, body)
+		}
+		for _, m := range got.Messages {
+			ids = append(ids, m.ID)
+		}
+		return ids, body
+	}
+	if ids, body := search("show=edited"); !slices.Equal(ids, []int{1, 5}) || !strings.Contains(body, `"earlier":"price is 200 baht"`) || !strings.Contains(body, `"changedAt":3000`) || !strings.Contains(body, `"total":2`) {
+		t.Error(ids, body)
+	}
+	if ids, body := search("show=edited&limit=1"); !slices.Equal(ids, []int{1}) || !strings.Contains(body, `"next":"3000_`) {
+		t.Error(ids, body)
+	} else {
+		next := body[strings.Index(body, `"next":"`)+8:]
+		if ids, _ := search("show=edited&limit=1&before=" + next[:strings.Index(next, `"`)]); !slices.Equal(ids, []int{5}) {
+			t.Error("second page", ids)
+		}
+	}
+	if ids, _ := search("show=edited&q=100+baht"); !slices.Equal(ids, []int{1}) {
+		t.Error("a word that was edited away", ids)
+	}
+	if ids, _ := search("show=deleted"); !slices.Equal(ids, []int{2}) {
+		t.Error("deleted", ids)
+	}
+	for _, bad := range []string{"", "show=else", "show=edited&q=a"} {
+		if code, _ := archiveGet(t, a, token, "/api/messages/search?"+bad); code != 400 {
+			t.Errorf("%q = %d", bad, code)
+		}
+	}
+
+	// A bot that edits all day keeps the original and the latest 49.
+	for i := range 80 {
+		store(1, 4000+i, fmt.Sprintf("price %d", i))
+	}
+	got := texts(1)
+	if strings.Count(got, `"text"`) != 51 || !strings.Contains(got, "100 baht") || !strings.Contains(got, `"price 78"`) || strings.Contains(got, `"price 20"`) {
+		t.Error(got)
+	}
+	if _, err := a.db.Writer.Exec(`DELETE FROM tgdl_chat_messages`); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	_ = a.db.Reader.QueryRow(`SELECT COUNT(*) FROM tgdl_message_edits`).Scan(&left)
+	if left != 0 {
+		t.Errorf("%d texts outlive their message", left)
 	}
 }

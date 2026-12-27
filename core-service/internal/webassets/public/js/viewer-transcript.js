@@ -11,6 +11,7 @@ import { state } from './store.js';
 import { isPeerRow } from './media-url.js';
 import { escapeHtml, formatDuration, showToast } from './utils.js';
 import { confirmSheet } from './sheet.js';
+import { captionLines, setCaptions } from './viewer-captions.js';
 import { t as i18nT, tf as i18nTf, onLanguageChange } from './i18n.js';
 
 const OPEN_KEY = 'viewer-transcript';
@@ -85,7 +86,17 @@ function panel() {
     return el;
 }
 
+// Captions follow the text the panel has, open or not.
+let captioned = null;
+function caption() {
+    const segments = file?.kind === 'video' && data?.status === 'done' ? data.segments : null;
+    if (segments === captioned) return;
+    captioned = segments;
+    setCaptions(segments);
+}
+
 function paint() {
+    caption();
     const el = panel();
     const show = open && !!file;
     el.hidden = !show;
@@ -216,7 +227,7 @@ async function onClick(e) {
         }
     } else if (what === 'srt') {
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([toSrt(data.segments)], { type: 'application/x-subrip' }));
+        a.href = URL.createObjectURL(new Blob([toSrt(captionLines(data.segments))], { type: 'application/x-subrip' }));
         a.download = `${(file.name || 'file').replace(/\.[^.]+$/, '')}.srt`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);

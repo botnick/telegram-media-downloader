@@ -128,7 +128,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   already gone on Telegram count as left and are removed from the app.
 - **Message archive** (per chat, off by default): saves the text of every
   message with senders, replies, forwards, topics and service messages,
-  keeps messages deleted on Telegram, and shows them as a conversation you
+  keeps messages deleted on Telegram and the texts from before an edit, and
+  shows them as a conversation you
   can read offline, search and export to HTML or JSON. One search looks
   through the saved messages of every chat and the spoken words of their
   videos and voice messages.
@@ -170,7 +171,7 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 Details and setup: [AI: faces, NSFW and previews](AI.md).
 
 - **[Speech to text](CONFIGURATION.md#speech-to-text)**: text of videos and
-  voice messages beside the player, in the search and as subtitles. The
+  voice messages beside the player, as captions on the video, in the search and as subtitles. The
   built-in engine needs no graphics card and sends no sound anywhere. It can
   also run [on a faster computer](CONFIGURATION.md#speech-engine-on-another-computer)
   that several dashboards share. Any other server or cloud service with the

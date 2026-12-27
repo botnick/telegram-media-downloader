@@ -473,6 +473,30 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("message archive schema: %w", err)
 		}
 	}
+	// Earlier texts of edited messages. date is when a text was written, both
+	// in unix seconds. Bots that edit one message for days keep the original
+	// and the latest 49.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_message_edits (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, group_id TEXT NOT NULL, message_id INTEGER NOT NULL,
+			date INTEGER NOT NULL, replaced_at INTEGER NOT NULL, text TEXT NOT NULL, entities TEXT)`,
+		`CREATE INDEX IF NOT EXISTS idx_message_edits ON tgdl_message_edits(group_id, message_id, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_chat_messages_deleted ON tgdl_chat_messages(deleted_at) WHERE deleted_at IS NOT NULL`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_message_edits_keep AFTER UPDATE OF text ON tgdl_chat_messages WHEN old.text<>new.text AND old.text<>'' BEGIN
+			INSERT INTO tgdl_message_edits(group_id, message_id, date, replaced_at, text, entities)
+				VALUES (old.group_id, old.message_id, COALESCE(old.edit_date, old.date), COALESCE(new.edit_date, CAST(strftime('%s','now') AS INTEGER)), old.text, old.entities);
+			DELETE FROM tgdl_message_edits WHERE group_id=old.group_id AND message_id=old.message_id
+				AND id>(SELECT MIN(id) FROM tgdl_message_edits WHERE group_id=old.group_id AND message_id=old.message_id)
+				AND id<=(SELECT id FROM tgdl_message_edits WHERE group_id=old.group_id AND message_id=old.message_id ORDER BY id DESC LIMIT 1 OFFSET 49);
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_message_edits_drop AFTER DELETE ON tgdl_chat_messages BEGIN
+			DELETE FROM tgdl_message_edits WHERE group_id=old.group_id AND message_id=old.message_id;
+		END`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("message edits schema: %w", err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS archive_locations (
 		id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL)`); err != nil {
 		return 0, err

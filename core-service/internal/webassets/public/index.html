@@ -4723,6 +4723,9 @@
 
                 <video id="modal-video" class="max-w-full max-h-full object-contain w-full h-full relative z-0" playsinline></video>
 
+                <!-- What is said, over the picture (js/viewer-captions.js). -->
+                <div id="video-captions" class="vc-box" dir="auto" hidden></div>
+
                 <!-- Double-tap seek overlays (YouTube-style visual feedback). -->
                 <div id="video-seek-back-overlay"
                     class="absolute left-0 top-0 w-1/2 h-full flex items-center justify-center z-[15] pointer-events-none opacity-0 transition-opacity duration-200">
@@ -4903,7 +4906,12 @@
                         <!-- Spacer pushes the right cluster all the way over. -->
                         <div class="flex-1"></div>
 
-                        <!-- Right cluster: speed / PiP / fullscreen -->
+                        <!-- Right cluster: captions / speed / PiP / fullscreen -->
+                        <button id="video-captions-btn" type="button" hidden aria-pressed="false"
+                            class="vc-btn text-white/85 hover:text-white w-9 h-9 flex items-center justify-center rounded hover:bg-white/10 shrink-0"
+                            data-i18n-title="viewer.video.captions" data-i18n-aria-label="viewer.video.captions" title="Captions (C)" aria-label="Captions (C)">
+                            <i class="ri-closed-captioning-line text-lg" aria-hidden="true"></i>
+                        </button>
                         <button id="video-settings-btn"
                             class="text-white/85 hover:text-white w-10 h-9 flex items-center justify-center text-sm font-medium rounded hover:bg-white/10 shrink-0"
                             data-i18n-title="viewer.video.speed" title="Speed">1×</button>

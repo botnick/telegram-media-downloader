@@ -2,7 +2,9 @@
 // and over what is said in their videos and voice messages.
 // GET /api/messages/search answers newest first; a written result opens its
 // conversation centred on the message, a spoken one the file at that second. The search lives in the address
-// (?q=&chat=&from=&to=), so Back returns to the same results.
+// (?q=&chat=&from=&to=&show=), so Back returns to the same results.
+// show=edited and show=deleted list what changed on Telegram, also without a
+// word to look for.
 
 import { api } from './api.js';
 import { escapeHtml, createAvatar, formatBytes, formatDuration } from './utils.js';
@@ -25,7 +27,9 @@ const KIND_ICON = {
     contact: 'ri-contacts-line',
 };
 
-let form = { q: '', chat: '', from: '', to: '' };
+const SHOWS = ['', 'edited', 'deleted'];
+
+let form = { q: '', chat: '', from: '', to: '', show: '' };
 let result = null; // { key, messages, chats, total, terms, next, archived }
 let failed = '';
 let loading = false;
@@ -37,9 +41,10 @@ let scrollTop = 0;
 const area = () => document.getElementById('content-area');
 const root = () => document.getElementById('page-search');
 const visible = () => !!root() && !root().classList.contains('hidden');
-const keyOf = (f) => JSON.stringify([f.q, f.chat, f.from, f.to]);
+const keyOf = (f) => JSON.stringify([f.q, f.chat, f.from, f.to, f.show]);
 // A word or a phrase long enough to look for.
-const searchable = (q) => q.split(/[\s"]+/).some((w) => Array.from(w).length >= MIN_CHARS);
+const longEnough = (q) => q.split(/[\s"]+/).some((w) => Array.from(w).length >= MIN_CHARS);
+const searchable = (f) => longEnough(f.q) || (!!f.show && !f.q);
 
 /** The address of a search, for links from elsewhere. */
 export function searchHref(f) {
@@ -60,6 +65,7 @@ function requestUrl(before = '') {
     if (form.chat) params.set('chat', form.chat);
     if (form.from) params.set('from', daySeconds(form.from));
     if (form.to) params.set('to', daySeconds(form.to, 1)); // that day included
+    if (form.show) params.set('show', form.show);
     if (before) params.set('before', before);
     return `/api/messages/search?${params}`;
 }
@@ -97,7 +103,8 @@ function rowHtml(m, index) {
     return `<li><a class="ms-row" href="${rowHref(m)}"${m.speech && m.path ? ` data-ms-file="${index}"` : ''}>
         ${createAvatar({ id: m.groupId, name: chat, size: 'md' })}
         <span class="ms-main">
-            <span class="ms-head"><span class="ms-chat">${escapeHtml(chat)}</span><time datetime="${new Date(m.date * 1000).toISOString()}" title="${escapeHtml(new Date(m.date * 1000).toLocaleString())}">${escapeHtml(when(m.date))}</time></span>
+            <span class="ms-head"><span class="ms-chat">${escapeHtml(chat)}</span><time datetime="${new Date((m.changedAt || m.date) * 1000).toISOString()}" title="${escapeHtml(new Date((m.changedAt || m.date) * 1000).toLocaleString())}">${escapeHtml(when(m.changedAt || m.date))}</time></span>
+            ${m.earlier ? `<span class="ms-text ms-was"><del>${highlight(m.earlier, result.terms)}</del></span>` : ''}
             <span class="ms-text">${sender && sender !== chat ? `<span class="ms-sender">${highlight(sender, result.terms)}:</span> ` : ''}${highlight(m.snippet, result.terms)}</span>
             ${file || m.deleted ? `<span class="ms-foot">${file}${m.deleted ? `<span class="cv-deleted"><i class="ri-delete-bin-line" aria-hidden="true"></i> ${escapeHtml(i18nT('messages.deleted', 'deleted on Telegram'))}</span>` : ''}</span>` : ''}
         </span>
@@ -113,11 +120,16 @@ function resultsHtml() {
     if (failed) {
         return `${note('ri-error-warning-line', failed)}<div class="ms-more"><button type="button" class="tg-btn-secondary text-sm px-4 py-2" data-ms-retry>${escapeHtml(i18nT('tools.run.retry', 'Retry'))}</button></div>`;
     }
-    if (!searchable(form.q)) {
+    if (!searchable(form)) {
         return note('ri-search-line', i18nT('search.hint', 'Type at least 2 characters. Words match in any order; put a phrase in "quotes" to match it exactly.'));
     }
     if (!result) return `<p class="ms-loading">${escapeHtml(i18nT('common.loading', 'Loading…'))}</p>`;
     if (!result.messages.length) {
+        if (form.show && !form.q && result.archived !== false) {
+            return form.show === 'edited'
+                ? note('ri-history-line', i18nT('search.no_edited', 'No edits are saved here. From version 3.31 on, the text from before an edit is kept in chats with “Save all messages” on.'))
+                : note('ri-delete-bin-line', i18nT('search.no_deleted', 'None of the saved messages was deleted on Telegram.'));
+        }
         return result.archived === false
             ? note('ri-chat-off-line', i18nT('search.no_archive', 'No messages are saved yet. Turn on “Save all messages” in a chat’s settings; a history backfill adds its older messages.'))
             : note('ri-search-eye-line', i18nT('messages.no_results', 'No messages match.'));
@@ -143,7 +155,7 @@ function paint() {
     el.querySelector('[data-ms-chat]').innerHTML = chatOptions();
     el.querySelector('[data-ms-clear]').hidden = !form.q;
     let count = '';
-    if (result && !failed && searchable(form.q)) {
+    if (result && !failed && searchable(form)) {
         const n = form.chat ? (result.chats || []).find((c) => c.groupId === form.chat)?.count || 0 : result.total;
         count = n ? i18nTf('search.count', { n: n.toLocaleString() }, `Messages found: ${n}`) : '';
     }
@@ -164,13 +176,18 @@ function build() {
             </div>
             <div class="ms-filters">
                 <label class="ms-filter ms-filter-chat"><span>${escapeHtml(i18nT('search.chat', 'Chat'))}</span><select name="chat" class="tg-input" data-ms-chat></select></label>
+                <label class="ms-filter ms-filter-show"><span>${escapeHtml(i18nT('search.show', 'Show'))}</span><select name="show" class="tg-input">
+                    <option value="">${escapeHtml(i18nT('search.show_all', 'Every message'))}</option>
+                    <option value="edited">${escapeHtml(i18nT('search.show_edited', 'Edited'))}</option>
+                    <option value="deleted">${escapeHtml(i18nT('search.show_deleted', 'Deleted on Telegram'))}</option>
+                </select></label>
                 <label class="ms-filter"><span>${escapeHtml(i18nT('search.from', 'From'))}</span><input type="date" name="from" class="tg-input"></label>
                 <label class="ms-filter"><span>${escapeHtml(i18nT('search.to', 'To'))}</span><input type="date" name="to" class="tg-input"></label>
             </div>
         </form>
         <p class="ms-count" role="status" data-ms-count></p>
         <div data-ms-results></div>`;
-    for (const name of ['q', 'from', 'to']) el.querySelector(`[name="${name}"]`).value = form[name];
+    for (const name of ['q', 'from', 'to', 'show']) el.querySelector(`[name="${name}"]`).value = form[name];
 }
 
 async function run() {
@@ -178,7 +195,7 @@ async function run() {
     const id = ++seq;
     failed = '';
     moreFailed = false;
-    if (!searchable(form.q)) {
+    if (!searchable(form)) {
         result = null;
         loading = false;
         return paint();
@@ -262,7 +279,7 @@ function wire() {
         if (result?.key !== keyOf(form) || failed) changed({ wait: TYPE_DELAY_MS });
     });
     el.addEventListener('change', (e) => {
-        if (!['chat', 'from', 'to'].includes(e.target.name)) return;
+        if (!['chat', 'from', 'to', 'show'].includes(e.target.name)) return;
         form[e.target.name] = e.target.value;
         changed();
     });
@@ -300,6 +317,7 @@ export function showMessageSearch() {
         chat: String(query.chat || ''),
         from: DAY.test(query.from || '') ? query.from : '',
         to: DAY.test(query.to || '') ? query.to : '',
+        show: SHOWS.includes(query.show) ? query.show : '',
     };
     const same = result?.key === keyOf(next);
     form = next;

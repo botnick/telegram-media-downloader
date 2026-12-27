@@ -34,6 +34,10 @@ type foundMessage struct {
 	FileID     int64  `json:"fileId,omitempty"` // a downloaded photo or video
 	FileType   string `json:"fileType,omitempty"`
 	Deleted    bool   `json:"deleted,omitempty"`
+	// With show=edited or show=deleted: when that was, and what an edited
+	// message said before.
+	ChangedAt int64  `json:"changedAt,omitempty"`
+	Earlier   string `json:"earlier,omitempty"`
 	// Set when the words are spoken in the file, not written.
 	Speech  bool   `json:"speech,omitempty"`
 	At      int64  `json:"at,omitempty"`      // milliseconds into the file
@@ -41,6 +45,35 @@ type foundMessage struct {
 	Size    int64  `json:"size,omitempty"`    // bytes
 	Archive bool   `json:"archive,omitempty"` // the message itself is saved too
 	row     int64
+	sort    int64
+}
+
+// searchShow is what a search is limited to. order is the date the results
+// are sorted by.
+type searchShow struct{ order, where string }
+
+// The newest change first: what was edited or deleted lately is what somebody
+// looks for here, not the newest message.
+var searchShows = map[string]searchShow{
+	"": {order: `date`},
+	"edited": {
+		order: `(SELECT MAX(e.replaced_at) FROM tgdl_message_edits e WHERE e.group_id=tgdl_chat_messages.group_id AND e.message_id=tgdl_chat_messages.message_id)`,
+		where: ` AND (group_id,message_id) IN (SELECT group_id,message_id FROM tgdl_message_edits)`,
+	},
+	"deleted": {order: `(deleted_at/1000)`, where: ` AND deleted_at IS NOT NULL`},
+}
+
+// editedSearchWhere also finds words that were edited away. The edited
+// messages are few enough to look through.
+func editedSearchWhere(terms []string) (string, []any) {
+	where, args := "", []any{}
+	for _, term := range terms {
+		like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(term) + "%"
+		where += ` AND (text LIKE ? ESCAPE '\' OR sender_name LIKE ? ESCAPE '\' OR EXISTS(SELECT 1 FROM tgdl_message_edits e
+			WHERE e.group_id=tgdl_chat_messages.group_id AND e.message_id=tgdl_chat_messages.message_id AND e.text LIKE ? ESCAPE '\'))`
+		args = append(args, like, like, like)
+	}
+	return where, args
 }
 
 type foundChat struct {
@@ -109,15 +142,28 @@ func (a *App) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 	for _, term := range terms {
 		longest = max(longest, utf8.RuneCountInString(term))
 	}
-	if longest < searchMinRunes || len(q) > 1000 {
+	kind := query.Get("show")
+	show, ok := searchShows[kind]
+	if !ok {
+		writeJSONError(w, http.StatusBadRequest, "show must be edited or deleted")
+		return
+	}
+	// Changes can be listed without a word to look for.
+	if longest < searchMinRunes && (kind == "" || q != "") || len(q) > 1000 {
 		writeJSONError(w, http.StatusBadRequest, "search for 2 to 300 characters")
 		return
 	}
 	limit := archiveQueryInt(r, "limit", 40, 1, 100)
 	search, args := archiveSearchWhere(q)
-	where := `service IS NULL` + search
+	if kind == "edited" {
+		search, args = editedSearchWhere(terms)
+	}
+	where := `service IS NULL` + show.where + search
 	spokenSearch, spokenArgs := spokenSearchWhere(terms)
 	spoken := `t.text<>''` + spokenSearch
+	if kind != "" {
+		spoken += ` AND 0`
+	}
 	for _, bound := range []struct{ key, sql string }{{"from", " AND date>=?"}, {"to", " AND date<?"}} {
 		value := query.Get(bound.key)
 		if value == "" {
@@ -164,7 +210,7 @@ func (a *App) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "before is not a page of this search")
 			return
 		}
-		where += ` AND (date, rowid) < (?, ?)`
+		where += ` AND (` + show.order + `, rowid) < (?, ?)`
 		spoken += ` AND (t.date, t.download_id) < (?, ?)`
 		if isSpoken {
 			args, spokenArgs = append(args, at, 0), append(spokenArgs, at, id)
@@ -178,7 +224,7 @@ func (a *App) handleMessageSearch(w http.ResponseWriter, r *http.Request) {
 		spoken += ` AND d.group_id=?`
 		spokenArgs = append(spokenArgs, chat)
 	}
-	found, next, err := a.foundPage(r.Context(), where, args, spoken, spokenArgs, limit, terms)
+	found, next, err := a.foundPage(r.Context(), kind, where, args, spoken, spokenArgs, limit, terms)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "message search failed")
 		return
@@ -228,8 +274,8 @@ func spokenSearchWhere(terms []string) (string, []any) {
 
 // foundPage returns one page of written and spoken hits, newest first, and
 // where the next starts.
-func (a *App) foundPage(ctx context.Context, where string, args []any, spoken string, spokenArgs []any, limit int, terms []string) ([]foundMessage, string, error) {
-	written, err := a.foundMessages(ctx, where, args, limit+1, terms)
+func (a *App) foundPage(ctx context.Context, kind, where string, args []any, spoken string, spokenArgs []any, limit int, terms []string) ([]foundMessage, string, error) {
+	written, err := a.foundMessages(ctx, kind, where, args, limit+1, terms)
 	if err != nil {
 		return nil, "", err
 	}
@@ -249,20 +295,21 @@ func (a *App) foundPage(ctx context.Context, where string, args []any, spoken st
 		return list, "", nil
 	}
 	last := list[len(list)-1]
-	next := strconv.FormatInt(last.Date, 10) + "_" + strconv.FormatInt(last.row, 10)
+	next := strconv.FormatInt(last.sort, 10) + "_" + strconv.FormatInt(last.row, 10)
 	if last.Speech {
 		next += "_s"
 	}
 	return list, next, nil
 }
 
-func (a *App) foundMessages(ctx context.Context, where string, args []any, limit int, terms []string) ([]foundMessage, error) {
-	rows, err := a.db.Reader.QueryContext(ctx, `SELECT m.at,m.group_id,m.message_id,m.date,m.sender_id,m.sender_name,m.text,m.media_kind,m.media_name,m.deleted,COALESCE(d.id,0),COALESCE(d.file_type,'')
-		FROM (SELECT rowid AS at,group_id,message_id,date,COALESCE(sender_id,'') AS sender_id,COALESCE(NULLIF(sender_name,''),post_author,'') AS sender_name,text,
+func (a *App) foundMessages(ctx context.Context, kind, where string, args []any, limit int, terms []string) ([]foundMessage, error) {
+	rows, err := a.db.Reader.QueryContext(ctx, `SELECT m.at,m.group_id,m.message_id,m.date,m.sender_id,m.sender_name,m.text,m.media_kind,m.media_name,m.deleted,COALESCE(d.id,0),COALESCE(d.file_type,''),m.sort,
+			CASE WHEN ? THEN COALESCE((SELECT e.text FROM tgdl_message_edits e WHERE e.group_id=m.group_id AND e.message_id=m.message_id ORDER BY e.id DESC LIMIT 1),'') ELSE '' END
+		FROM (SELECT rowid AS at,`+searchShows[kind].order+` AS sort,group_id,message_id,date,COALESCE(sender_id,'') AS sender_id,COALESCE(NULLIF(sender_name,''),post_author,'') AS sender_name,text,
 			COALESCE(media_kind,'') AS media_kind,COALESCE(media_name,'') AS media_name,deleted_at IS NOT NULL AS deleted
-			FROM tgdl_chat_messages WHERE `+where+` ORDER BY date DESC, rowid DESC LIMIT ?) m
+			FROM tgdl_chat_messages WHERE `+where+` ORDER BY sort DESC, rowid DESC LIMIT ?) m
 		LEFT JOIN downloads d ON d.group_id=m.group_id AND d.message_id=m.message_id AND d.file_path<>'' AND d.file_type IN ('photo','video')
-		ORDER BY m.date DESC, m.at DESC`, append(args, limit)...)
+		ORDER BY m.sort DESC, m.at DESC`, append(append([]any{kind == "edited"}, args...), limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -270,14 +317,17 @@ func (a *App) foundMessages(ctx context.Context, where string, args []any, limit
 	var list []foundMessage
 	for rows.Next() {
 		var m foundMessage
-		var text, fileType string
-		if err := rows.Scan(&m.row, &m.GroupID, &m.ID, &m.Date, &m.SenderID, &m.SenderName, &text, &m.MediaKind, &m.MediaName, &m.Deleted, &m.FileID, &fileType); err != nil {
+		var text, fileType, earlier string
+		if err := rows.Scan(&m.row, &m.GroupID, &m.ID, &m.Date, &m.SenderID, &m.SenderName, &text, &m.MediaKind, &m.MediaName, &m.Deleted, &m.FileID, &fileType, &m.sort, &earlier); err != nil {
 			return nil, err
 		}
 		if m.FileID > 0 {
 			m.FileType = galleryFolder(fileType)
 		}
 		m.Snippet = searchSnippet(text, terms)
+		if kind != "" {
+			m.ChangedAt, m.Earlier = m.sort, searchSnippet(earlier, terms)
+		}
 		list = append(list, m)
 	}
 	return list, rows.Err()
@@ -299,6 +349,7 @@ func (a *App) foundSpeech(ctx context.Context, where string, args []any, limit i
 		if err := rows.Scan(&m.row, &m.GroupID, &m.ID, &m.Date, &text, &segments, &m.MediaName, &fileType, &groupName, &m.Size, &m.Path, &m.SenderID, &m.SenderName, &m.Archive, &m.Deleted); err != nil {
 			return nil, err
 		}
+		m.sort = m.Date
 		m.FileID, m.FileType, m.MediaKind = m.row, galleryFolder(fileType), fileType
 		m.Path = strings.ReplaceAll(m.Path, "\\", "/")
 		if m.Path != "" && !strings.Contains(m.Path, "/") {

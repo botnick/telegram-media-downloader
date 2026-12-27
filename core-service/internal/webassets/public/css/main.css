@@ -10943,7 +10943,7 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
 }
 .ms-filters {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 148px 148px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) 140px 140px;
     gap: 10px;
 }
 .ms-filter {
@@ -11034,6 +11034,10 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
     background: color-mix(in srgb, #ffc53d 42%, transparent);
     color: inherit;
 }
+.ms-was {
+    color: var(--tg-textSecondary);
+    -webkit-line-clamp: 2;
+}
 .ms-foot {
     display: flex;
     flex-wrap: wrap;
@@ -11094,13 +11098,14 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
 .ms-note > i {
     font-size: 34px;
 }
-@media (max-width: 639.98px) {
+/* Chat and what to show, then the two dates. */
+@media (max-width: 1099.98px) {
     .ms-filters {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        row-gap: 8px;
     }
-    .ms-filter-chat {
-        grid-column: 1 / -1;
-    }
+}
+@media (max-width: 639.98px) {
     .ms-filter > .tg-input {
         height: 44px;
         font-size: 16px;
@@ -11188,6 +11193,87 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
 .sp-link {
     color: var(--tg-blue);
     text-decoration: underline;
+}
+
+/* Captions over the video (js/viewer-captions.js) */
+.vc-box {
+    position: absolute;
+    right: 0;
+    bottom: 14px;
+    left: 0;
+    z-index: 15;
+    padding: 0 5%;
+    font-size: clamp(15px, 2.1vw, 26px);
+    line-height: 1.55;
+    text-align: center;
+    pointer-events: none;
+    transition: bottom 0.2s;
+}
+.vc-box[hidden],
+.vc-btn[hidden] {
+    display: none;
+}
+.vc-box > span {
+    padding: 3px 9px;
+    border-radius: 5px;
+    background: rgb(0 0 0 / 0.72);
+    color: #fff;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+/* Above the controls while they are there. */
+#video-container.has-controls .vc-box {
+    bottom: 92px;
+}
+.vc-btn[aria-pressed='true'] {
+    box-shadow: inset 0 -3px 0 var(--tg-blue);
+}
+@media (prefers-reduced-motion: reduce) {
+    .vc-box {
+        transition: none;
+    }
+}
+
+/* Earlier texts of an edited message (js/message-edits.js) */
+.cv-edited {
+    padding: 4px 2px;
+    margin: -4px -2px;
+    color: inherit;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+}
+.me-list {
+    display: grid;
+    gap: 14px;
+}
+.me-head {
+    font-size: 12px;
+    color: var(--tg-textSecondary);
+}
+.me-head strong {
+    margin-right: 6px;
+    color: var(--tg-text);
+}
+.me-text {
+    margin-top: 4px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--tg-bg);
+    font-size: 14px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.me-text ins {
+    border-radius: 3px;
+    background: color-mix(in srgb, #2fb344 28%, transparent);
+    text-decoration: none;
+}
+.me-text del {
+    border-radius: 3px;
+    background: color-mix(in srgb, #e5484d 24%, transparent);
 }
 
 /* Spoken text beside the player (js/viewer-transcript.js) */

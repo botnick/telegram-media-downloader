@@ -77,6 +77,12 @@ const SHORTCUTS = [
         k: 'shortcuts.fullscreen',
         def: '(in viewer) toggle fullscreen',
     },
+    {
+        id: 'captions',
+        keys: 'c',
+        k: 'shortcuts.captions',
+        def: '(in viewer) captions on or off',
+    },
 ];
 
 /**
@@ -254,7 +260,7 @@ function _runAction(id) {
         dispatchG('s');
         return;
     }
-    // play_pause / prev_next / fullscreen are owned by viewer.js; the
+    // play_pause / prev_next / fullscreen / captions are owned by viewer.js; the
     // override system here is the source of truth for the mapping but
     // the viewer wires its own keydown listener for in-modal keys.
 }

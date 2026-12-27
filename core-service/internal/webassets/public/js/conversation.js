@@ -8,6 +8,7 @@ import { escapeHtml, showToast, formatBytes } from './utils.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { navigate, getActiveRoute } from './router.js';
 import { getThumbUrl } from './media-url.js';
+import { showEdits } from './message-edits.js';
 import { telegramTarget, telegramMenuItems, queueTelegramDownload } from './media-actions.js';
 import { openActionMenu, closeTileMenu, actionMenuOwner } from './gallery-tile-menu.js';
 
@@ -285,7 +286,11 @@ function bubbleHtml(m, showTopic, run = { first: true, last: true, avatars: fals
         : '';
     const topic = showTopic && m.topicId && run.first ? `<span class="cv-topic">#${escapeHtml(topicName(m.topicId))}</span>` : '';
     const meta = [
-        m.editDate ? escapeHtml(i18nT('messages.edited', 'edited')) : '',
+        m.edits
+            ? `<button type="button" class="cv-edited" data-cv-edits="${m.editsOf || m.id}" title="${escapeHtml(i18nT('edits.title', 'Earlier texts'))}">${escapeHtml(i18nT('messages.edited', 'edited'))}</button>`
+            : m.editDate
+              ? escapeHtml(i18nT('messages.edited', 'edited'))
+              : '',
         `<a class="cv-time" href="#m${m.id}" title="${escapeHtml(new Date(m.date * 1000).toLocaleString())} · #${m.id}">${fmtTime(m.date)}</a>`,
     ]
         .filter(Boolean)
@@ -360,6 +365,9 @@ function mergeAlbums(list) {
             if (m.text && !prev.text) {
                 prev.text = m.text;
                 prev.entities = m.entities;
+                prev.editDate = m.editDate;
+                prev.edits = m.edits;
+                prev.editsOf = m.id;
             }
             prev.deleted = prev.deleted || m.deleted;
             prev.parts = [...(prev.parts || []), m.id];
@@ -507,6 +515,11 @@ function pageMenuItems() {
             icon: 'ri-search-eye-line',
             label: i18nT('messages.search_all', 'Search all chats'),
             run: () => navigate(`#/search${cur.q ? `?q=${encodeURIComponent(cur.q)}` : ''}`),
+        },
+        {
+            icon: 'ri-history-line',
+            label: i18nT('messages.changes', 'Edited and deleted messages'),
+            run: () => navigate(`#/search?show=edited&chat=${encodeURIComponent(cur.groupId)}`),
         },
         { icon: 'ri-file-code-line', label: i18nT('messages.export.html', 'Export as a web page (HTML)'), run: () => download('html') },
         { icon: 'ri-braces-line', label: i18nT('messages.export.json', 'Export as JSON'), run: () => download('json') },
@@ -921,6 +934,8 @@ function wire() {
         }
         const open = t.closest('[data-cv-open]');
         if (open && !open.disabled) return void openMedia(open.dataset.cvOpen);
+        const edits = t.closest('[data-cv-edits]');
+        if (edits) return void showEdits(cur.groupId, edits.dataset.cvEdits);
         const jump = t.closest('[data-cv-jump]');
         if (jump) return void jumpTo(jump.dataset.cvJump);
         const spoiler = t.closest('.cv-spoiler');

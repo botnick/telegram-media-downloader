@@ -99,7 +99,11 @@ not only its media. It is off by default.
 - **What is saved:** text with formatting, sender, date, replies,
   forwards (*Forwarded from*), forum topic, albums, service messages (joins,
   pins, title changes and so on) and the name of media that was not
-  downloaded. Edits replace the text and record the edit date.
+  downloaded.
+- **Edited messages:** the text from before an edit is kept, from version
+  3.31 on. Tap *edited* on a message to read every version, with what each
+  edit took away and added. A message that is edited all day keeps its
+  first text and the latest 49.
 - **Deleted messages:** when a message is deleted on Telegram it stays in
   the archive, marked *deleted on Telegram*.
 - **When it is saved:** new and edited messages while the monitor runs, and
@@ -120,7 +124,11 @@ not only its media. It is off by default.
   once, newest first, with filters for chat and date. Words match in any
   order, in the text or the sender's name; `"quotes"` match a phrase
   exactly. The search inside a conversation follows the same rules.
-- **Export:** HTML (one readable page) or JSON, oldest message first.
+  **Show → Edited** or **Deleted on Telegram** lists what changed, the
+  newest change first, also without a search word. With *Edited* the
+  search finds words that are no longer in the message.
+- **Export:** HTML (one readable page) or JSON, oldest message first, with
+  the earlier texts of edited messages.
 - **Access:** admin only. Guests cannot read the archive.
 - **Removing it:** turning the switch off stops saving; messages already
   saved stay. *Delete chat* (purge) removes them with the chat's other
@@ -322,6 +330,9 @@ about as long as the recording, or longer.
   here; **Stop** ends that at any time.
 - **Skip files longer than** (default 120 minutes, `0` = no limit) applies
   to both. In the viewer, **Text → Make text from speech** does any file.
+- **Captions:** the captions button in the player, or the **C** key, shows
+  the spoken words over the video. Long lines are cut to fit two lines, also
+  in the downloaded `.srt`. The choice is remembered in the browser.
 - One file is worked on at a time. When the engine is down or busy the work
   waits, up to 30 minutes between tries.
 - Some engines give no times. The text then comes in pieces of up to 20

@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.31.0] — 2026-12-27
+### Added
+- **Captions over the video.** Videos with [text from speech](https://github.com/botnick/telegram-media-downloader/blob/main/docs/CONFIGURATION.md#speech-to-text) show the spoken words on the picture: the captions button in the player, or the **C** key. Long lines are cut to fit two lines, also in Thai, Chinese and Japanese. The player remembers the choice.
+- **Earlier texts of edited messages.** In chats with **Save all messages** on, the text from before an edit on Telegram is now kept. Tap **edited** on a message to read every version, with what was taken away and added marked. Edits from before this version cannot be recovered.
+- **What was edited or deleted, across every chat.** **Search messages** has a new filter, **Show**: *Edited* and *Deleted on Telegram* list the changes, the latest first, also without a search word. The search among edited messages finds words that are gone from the message now. A chat's **⋮** menu opens the list for that chat.
+- `GET /api/chats/{id}/messages/{message}/edits`, `show` for `GET /api/messages/search`; exports contain the earlier texts.
+### Changed
+- Subtitles downloaded as `.srt` have shorter lines.
+- Service worker cache version `v331000`.
+### Fixed
+- A history backfill that read a message just before it was edited could put the old text back.
+
 ## [3.30.0] — 2026-12-27
 ### Added
 - **The speech engine can run on another computer.** A NAS or a small server leaves speech to text to a faster machine. **Settings → Speech to text → Choose the engine → Another computer** shows one Docker command with a key in it; run it there and enter the address. Without Docker, run `tgdl-server speech-server`. It is the same program and the same engine, so nothing else has to be installed.

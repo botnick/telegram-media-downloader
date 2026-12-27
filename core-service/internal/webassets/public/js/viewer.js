@@ -7,6 +7,7 @@ import { api } from './api.js';
 import { pushOverlay, popOverlay } from './overlay-history.js';
 import { ws } from './ws.js';
 import { syncTranscript, closeTranscript } from './viewer-transcript.js';
+import { toggleCaptions } from './viewer-captions.js';
 import { renderTextInto, renderCodeInto, renderMarkdownInto, langFromExt } from './viewer-text.js';
 import { renderArchiveInto } from './viewer-archive.js';
 import { mountTgs } from './tgs.js';
@@ -1864,6 +1865,9 @@ class VideoPlayer {
             case 'F':
                 this.toggleFullscreen();
                 return true;
+            case 'c':
+            case 'C':
+                return !(e.ctrlKey || e.metaKey) && toggleCaptions();
             case ',':
             case '<':
                 this._setSpeed(Math.max(0.25, +(v.playbackRate - 0.25).toFixed(2)));
@@ -2394,6 +2398,7 @@ class VideoPlayer {
 
     _showControls(force = false) {
         this.controls.style.opacity = '1';
+        this.container.classList.add('has-controls'); // captions make room
         this.container.style.cursor = '';
         if (!force && SUPPORTS_HOVER && !this.video.paused) {
             this._scheduleHide();
@@ -2420,6 +2425,7 @@ class VideoPlayer {
             // Don't hide while the speed menu is open.
             if (!this.speedMenu.classList.contains('hidden')) return;
             this.controls.style.opacity = '0';
+            this.container.classList.remove('has-controls');
             this.container.style.cursor = 'none';
         }, delay);
     }
