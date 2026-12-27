@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.38.0] — 2026-12-27
+### Added
+- **Send it to your bot.** Forward a post to the bot that sends your alerts, or send it a t.me link or a file, and it is in your library a moment later. Nothing to open but Telegram.
+  - Your connected accounts do the downloading, so files larger than a bot may handle work too. One post or link of an album brings the whole album.
+  - The bot answers with the number of files and the chat, and changes the answer when they are saved. What you already have is not downloaded again.
+  - Posts from chats your accounts are not in, or without a source, are taken from your own message to the bot. For that, send them from an account that is connected to the dashboard.
+  - Only the chat the bot was connected to is listened to. Messages sent while the server was off are handled when it is back, for as long as Telegram keeps them (24 hours).
+  - Switch it on under **Settings → Telegram bot → Save what I send to the bot**. It is on for bots connected from now on, and off for one connected before, in case another program reads its messages. It does not work in groups.
+### Changed
+- **Settings → Telegram alerts** is now **Telegram bot**.
+- `/api/alerts` has `save`, `canSave` and `saveError`.
+- Service worker cache version `v338000`.
+
 ## [3.37.0] — 2026-12-27
 ### Added
 - **Albums.** Select files in the library and press **Album** to put them in one, or use **Add to album** in a file's ⋮ menu. A file can be in several albums; nothing is copied or moved. Albums are in the sidebar, on a phone under **⋮ → Albums**.

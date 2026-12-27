@@ -66,6 +66,10 @@ type alertState struct {
 	LastDaily   string           `json:"lastDaily"`
 	LastSentAt  int64            `json:"lastSentAt"`
 	LastError   string           `json:"lastError"`
+
+	Save      bool   `json:"save"`      // download what the owner sends to the bot
+	SaveSince int64  `json:"saveSince"` // unix seconds; older messages are not for that
+	SaveError string `json:"saveError"`
 }
 
 func (s *alertState) linked() bool { return s.Token != "" && s.ChatID != 0 }
@@ -89,6 +93,9 @@ type alertService struct {
 	loginAt   time.Time
 	signedOut map[string]bool
 	downSince time.Time
+	saveWake  chan struct{}      // the settings of saving changed
+	stopPoll  context.CancelFunc // ends the wait for messages
+	saveCheck time.Duration      // between looks at files on their way
 
 	// The engine's side, replaced in tests.
 	engineStatus func(context.Context) (map[string]any, error)
@@ -105,7 +112,7 @@ type alertLink struct {
 
 func newAlertService(a *App) *alertService {
 	return &alertService{
-		app: a, wake: make(chan struct{}, 1), base: botAPIBase(), now: time.Now, signedOut: map[string]bool{}, state: defaultAlertState(),
+		app: a, wake: make(chan struct{}, 1), saveWake: make(chan struct{}, 1), saveCheck: 3 * time.Second, base: botAPIBase(), now: time.Now, signedOut: map[string]bool{}, state: defaultAlertState(),
 		engineStatus: func(ctx context.Context) (map[string]any, error) { return a.monitor.Status(ctx) },
 		checkLogins:  func(ctx context.Context) map[string]bool { return a.monitor.CheckLogins(ctx) },
 		savedIDs: func() (map[string]bool, error) {

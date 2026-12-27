@@ -29,6 +29,7 @@ func (s *alertService) viewLocked() map[string]any {
 		"linked": s.state.linked(), "botUsername": s.state.BotUsername, "chatName": s.state.ChatName,
 		"enabled": s.state.Enabled, "events": maps.Clone(s.state.Events), "diskGB": s.state.DiskGB,
 		"dailyTime": s.state.DailyTime, "timezone": s.state.Timezone, "lang": s.state.Lang,
+		"save": s.state.Save, "saveError": s.state.SaveError, "canSave": s.state.ChatID > 0,
 		"lastSentAt": s.state.LastSentAt, "lastError": s.state.LastError, "waiting": len(s.state.Outbox),
 	}
 }
@@ -47,6 +48,7 @@ type alertSettings struct {
 	DailyTime *string         `json:"dailyTime"`
 	Timezone  *string         `json:"timezone"`
 	Lang      *string         `json:"lang"`
+	Save      *bool           `json:"save"`
 }
 
 func (p alertSettings) problem() string {
@@ -115,6 +117,9 @@ func (s *alertService) handleSave(w http.ResponseWriter, r *http.Request) {
 	if s.state.DailyTime != before.DailyTime || s.state.Timezone != before.Timezone {
 		s.restartDailyLocked()
 	}
+	if patch.Save != nil {
+		s.setSaveLocked(*patch.Save)
+	}
 	if !s.state.Enabled {
 		s.state.Outbox, s.state.LastError = nil, ""
 	}
@@ -135,6 +140,7 @@ func (s *alertService) handleRemove(w http.ResponseWriter, r *http.Request) {
 	s.state.Token, s.state.BotUsername, s.state.ChatID, s.state.ChatName = "", "", 0, ""
 	s.state.Active, s.state.BackupSeen, s.state.Outbox = map[string]int64{}, map[string]int64{}, nil
 	s.state.LastError, s.state.LastSentAt = "", 0
+	s.setSaveLocked(false)
 	if err := s.saveLocked(r.Context()); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "alert settings could not be saved")
 		return
@@ -195,6 +201,7 @@ func (s *alertService) handleBot(w http.ResponseWriter, r *http.Request) {
 	link := &alertLink{token: token, username: bot.Username, code: hex.EncodeToString(random[:]), expires: s.now().Add(alertLinkFor)}
 	s.mu.Lock()
 	s.pending = link
+	s.pokeSaveLocked() // two readers of one bot would take each other's messages
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"username": bot.Username, "link": "https://t.me/" + bot.Username + "?start=" + link.code})
 }
@@ -263,6 +270,7 @@ func (s *alertService) handleLink(w http.ResponseWriter, r *http.Request) {
 	patch.apply(&s.state)
 	s.state.Token, s.state.BotUsername, s.state.ChatID, s.state.ChatName = sealed, link.username, chat.ID, chat.DisplayName()
 	s.state.Enabled = true
+	s.setSaveLocked(chat.ID > 0)
 	// A new receiver hears about everything that is wrong right now.
 	s.state.Active, s.state.BackupSeen, s.state.Outbox = map[string]int64{}, map[string]int64{}, nil
 	s.state.BackupSince, s.state.LastError = s.now().UnixMilli(), ""

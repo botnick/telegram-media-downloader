@@ -58,9 +58,9 @@ function render() {
     if (!card) return;
     const heading = `<h3 class="text-tg-text font-medium mb-2 flex items-center gap-2">
             <i class="ri-notification-3-line text-tg-blue" aria-hidden="true"></i>
-            <span>${escapeHtml(i18nT('alerts.title', 'Telegram alerts'))}</span>
+            <span>${escapeHtml(i18nT('alerts.title', 'Telegram bot'))}</span>
         </h3>
-        <p class="text-xs text-tg-textSecondary mb-3">${escapeHtml(i18nT('alerts.subtitle', 'Get a Telegram message when something needs you, even with this page closed.'))}</p>`;
+        <p class="text-xs text-tg-textSecondary mb-3">${escapeHtml(i18nT('alerts.subtitle', 'Your own bot tells you when something needs you, and saves what you send to it.'))}</p>`;
     if (!status) {
         card.innerHTML =
             heading +
@@ -95,6 +95,15 @@ function render() {
                 <button type="button" class="tg-btn-secondary text-xs px-3 py-1.5" data-al-test>${escapeHtml(i18nT('alerts.test', 'Send a test'))}</button>
                 <button type="button" class="tg-btn-secondary text-xs px-3 py-1.5" data-al-remove>${escapeHtml(i18nT('alerts.disconnect', 'Disconnect'))}</button>
             </div>
+        </div>
+        <div class="al-save">
+            <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-al-save ${status.save ? 'checked' : ''} ${status.canSave ? '' : 'disabled'} aria-describedby="al-save-help"><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name">${escapeHtml(i18nT('alerts.save', 'Save what I send to the bot'))}</span></label>
+            <p class="cd-help" id="al-save-help">${escapeHtml(
+                status.canSave
+                    ? i18nTf('alerts.save_help', { bot }, `Forward a post to ${bot}, or send it a t.me link or a file. Your accounts download it, and the bot says when it is done.`)
+                    : i18nT('alerts.save_group', 'Only works when the bot is connected to your own chat, not to a group.'),
+            )}</p>
+            ${status.saveError ? `<div class="fb-banner fb-banner--error" role="alert"><i class="ri-error-warning-line" aria-hidden="true"></i><div class="min-w-0"><div>${escapeHtml(i18nT('alerts.save_problem', 'The bot’s messages cannot be read right now. Is another program using this bot?'))}</div><div class="text-xs">${escapeHtml(status.saveError)}</div></div></div>` : ''}
         </div>
         <label class="cd-topic-option"><input type="checkbox" class="cd-checkbox-input" data-al-enabled ${status.enabled ? 'checked' : ''}><span class="cd-checkbox-control" aria-hidden="true"><i class="ri-check-line"></i></span><span class="cd-topic-name">${escapeHtml(i18nT('alerts.enabled', 'Send alerts'))}</span></label>
         <fieldset class="al-events" ${off}>
@@ -140,9 +149,11 @@ function renderKeepingFocus() {
             ? `[data-al-event="${el.dataset.alEvent}"]`
             : 'alEnabled' in el.dataset
               ? '[data-al-enabled]'
-              : 'alTest' in el.dataset
-                ? '[data-al-test]'
-                : '';
+              : 'alSave' in el.dataset
+                ? '[data-al-save]'
+                : 'alTest' in el.dataset
+                  ? '[data-al-test]'
+                  : '';
     render();
     if (selector) card.querySelector(selector)?.focus({ preventScroll: true });
 }
@@ -160,6 +171,7 @@ async function save(patch) {
 function onChange(e) {
     const el = e.target;
     if ('alEnabled' in el.dataset) save({ enabled: el.checked });
+    else if ('alSave' in el.dataset) save({ save: el.checked });
     else if (el.dataset.alEvent) save({ events: { [el.dataset.alEvent]: el.checked } });
     else if (el.id === 'al-disk') {
         const value = Number(el.value);

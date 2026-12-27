@@ -270,7 +270,7 @@ everything already in the library counts as seen.
 
 ### Telegram alerts
 
-**Settings → Telegram alerts** sends a Telegram message when something needs
+**Settings → Telegram bot** sends a Telegram message when something needs
 you, even while no dashboard is open. The messages come from a bot of your
 own: an account's messages to itself never ring, and an account that was
 signed out cannot send any.
@@ -298,6 +298,22 @@ when monitoring runs again. Messages that cannot be
 delivered are tried again for 24 hours. The token is stored encrypted.
 Chat names, account names and error texts are part of the messages and pass
 through Telegram's servers, like any bot message.
+
+#### Saving through the bot
+
+With **Save what I send to the bot** on, forward a post to the bot or send it
+a t.me link or a file. The connected accounts download it like a link pasted
+in the dashboard: into the folder of the chat it comes from, a whole album for
+one of its posts. The bot answers and edits its answer when the files are
+there.
+
+- A forwarded channel post is read from the channel when one of your accounts
+  can open it. Otherwise, and for posts without a source and your own files,
+  it is taken from your chat with the bot; that needs the sending account to
+  be connected here. These files are filed under the bot's name.
+- Only the chat that was connected is listened to, and only a private one.
+- It is on for newly connected bots. For a bot connected before 3.38.0 it
+  is off until you switch it on. A bot cannot be read by two programs.
 
 ### Speech to text
 

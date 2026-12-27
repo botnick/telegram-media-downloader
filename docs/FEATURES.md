@@ -180,6 +180,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   login.
 - Installable **PWA**, dark and light theme, **English, Thai, Indonesian
   and Simplified Chinese**.
+- **[Send it to your bot](CONFIGURATION.md#saving-through-the-bot)**: forward a
+  post, a t.me link or a file to your own bot and it is downloaded.
 - **[Telegram alerts](CONFIGURATION.md#telegram-alerts)**: a message from your
   own bot when the disk is almost full, an account was signed out, monitoring
   is down or files could not be backed up, and a daily summary.

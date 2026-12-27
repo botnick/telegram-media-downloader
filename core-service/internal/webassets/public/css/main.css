@@ -12599,3 +12599,14 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
         min-height: 40px;
     }
 }
+
+/* Saving through the bot sits between the bot and its alerts. */
+.al-save {
+    margin-bottom: 12px;
+}
+.al-save .cd-help {
+    margin: 2px 0 0 32px;
+}
+.al-save .fb-banner {
+    margin-top: 8px;
+}

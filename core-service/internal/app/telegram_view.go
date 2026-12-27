@@ -575,25 +575,54 @@ func (a *App) handleTelegramDownload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	done, ok := a.beginMaintenance()
-	if !ok {
+	picked, err := a.queuePicked(r.Context(), groupID, func(session *engine.MessageSession, dialog telegram.Dialog) ([]*telegram.RefreshedMessage, error) {
+		return session.ReadBatch(dialog, ids)
+	})
+	if errors.Is(err, errShuttingDown) {
 		writeJSONError(w, http.StatusServiceUnavailable, "Server is shutting down")
 		return
 	}
+	if err != nil {
+		a.writeViewError(w, r, err)
+		return
+	}
+	gone := []int64{}
+	for _, id := range ids {
+		if !slices.Contains(picked.present, int64(id)) && !slices.Contains(picked.queued, int64(id)) {
+			gone = append(gone, int64(id))
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "queued": picked.queued, "added": picked.added, "present": picked.present, "gone": gone})
+}
+
+var errShuttingDown = errors.New("Server is shutting down")
+
+// pickedFiles is what became of messages somebody asked to download.
+type pickedFiles struct {
+	groupID, name   string
+	present, queued []int64 // already in the library; downloading or waiting
+	added           int     // of those, new in the queue
+}
+
+// queuePicked puts the messages read returns in the download queue, with the
+// first account that can read the chat (an ID or an @username).
+func (a *App) queuePicked(ctx context.Context, chat string, read func(*engine.MessageSession, telegram.Dialog) ([]*telegram.RefreshedMessage, error)) (pickedFiles, error) {
+	picked := pickedFiles{present: []int64{}, queued: []int64{}}
+	done, ok := a.beginMaintenance()
+	if !ok {
+		return picked, errShuttingDown
+	}
 	defer done()
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	defer context.AfterFunc(a.ctx, cancel)()
 	epoch, err := a.urlPurgeCheckpoint()
 	if err != nil {
-		writeJSONError(w, http.StatusConflict, err.Error())
-		return
+		return picked, err
 	}
 	defer a.startHistoryDrain(true)
-	present, queued, gone := []int64{}, []int64{}, []int64{}
-	accepted := 0
-	err = a.withView(ctx, groupID, func(session *engine.MessageSession, dialog telegram.Dialog) error {
-		messages, err := session.ReadBatch(dialog, ids)
+	err = a.withView(ctx, chat, func(session *engine.MessageSession, dialog telegram.Dialog) error {
+		messages, err := read(session, dialog)
 		if err != nil {
 			return err
 		}
@@ -601,30 +630,30 @@ func (a *App) handleTelegramDownload(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		found := map[int]*telegram.RefreshedMessage{}
+		found := map[int64]*telegram.RefreshedMessage{}
 		var items []viewItem
 		for _, m := range messages {
-			if item, ok := newViewItem(groupID, "", m.Message); ok {
-				found[m.Message.ID] = m
+			if item, ok := newViewItem(dialog.ID, "", m.Message); ok {
+				found[item.MessageID] = m
 				items = append(items, item)
 			}
 		}
-		if err := a.markHave(ctx, viewGroupID(cfg, groupID), items); err != nil {
+		picked.groupID, picked.name = viewGroupID(cfg, dialog.ID), dialog.Name
+		if name := toString(urlGroup(cfg, dialog.ID)["name"]); name != "" {
+			picked.name = name
+		}
+		if err := a.markHave(ctx, picked.groupID, items); err != nil {
 			return err
 		}
+		picked.present, picked.queued = []int64{}, []int64{}
 		var wanted []*telegram.RefreshedMessage
 		for _, item := range items {
 			if item.Have == haveHere {
-				present = append(present, item.MessageID)
+				picked.present = append(picked.present, item.MessageID)
 				continue
 			}
-			queued = append(queued, item.MessageID)
-			wanted = append(wanted, found[int(item.MessageID)])
-		}
-		for _, id := range ids {
-			if found[id] == nil {
-				gone = append(gone, int64(id))
-			}
+			picked.queued = append(picked.queued, item.MessageID)
+			wanted = append(wanted, found[item.MessageID])
 		}
 		if len(wanted) == 0 {
 			return nil
@@ -634,14 +663,13 @@ func (a *App) handleTelegramDownload(w http.ResponseWriter, r *http.Request) {
 		if fresh := wanted[0].Dialog; fresh != nil && fresh.ID == dialog.ID {
 			dialog.Name, dialog.Username = fresh.Name, fresh.Username
 		}
-		_, accepted, err = a.queueExplicitMessages(ctx, session, dialog, wanted, epoch)
+		var name string
+		if name, picked.added, err = a.queueExplicitMessages(ctx, session, dialog, wanted, epoch); name != "" {
+			picked.name = name
+		}
 		return err
 	})
-	if err != nil {
-		a.writeViewError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "queued": queued, "added": accepted, "present": present, "gone": gone})
+	return picked, err
 }
 
 func pickedMessages(w http.ResponseWriter, r *http.Request) (groupID string, ids []int, ok bool) {

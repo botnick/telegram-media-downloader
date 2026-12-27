@@ -80,6 +80,75 @@ func (c Client) Send(ctx context.Context, chatID int64, text string) error {
 	}, nil)
 }
 
+// Reply answers a message and returns the answer's ID, for Edit.
+func (c Client) Reply(ctx context.Context, chatID, to int64, text string) (int64, error) {
+	var sent struct {
+		ID int64 `json:"message_id"`
+	}
+	err := c.call(ctx, "sendMessage", map[string]any{
+		"chat_id": chatID, "text": text, "link_preview_options": map[string]any{"is_disabled": true},
+		"reply_parameters": map[string]any{"message_id": to, "allow_sending_without_reply": true},
+	}, &sent)
+	return sent.ID, err
+}
+
+func (c Client) Edit(ctx context.Context, chatID, message int64, text string) error {
+	return c.call(ctx, "editMessageText", map[string]any{
+		"chat_id": chatID, "message_id": message, "text": text, "link_preview_options": map[string]any{"is_disabled": true},
+	}, nil)
+}
+
+// Update is a message somebody sent to the bot.
+type Update struct {
+	ID      int64    `json:"update_id"`
+	Message *Message `json:"message"`
+}
+
+type Message struct {
+	ID       int64    `json:"message_id"`
+	Date     int64    `json:"date"`
+	Chat     Chat     `json:"chat"`
+	Text     string   `json:"text"`
+	Entities []Entity `json:"entities"`
+	AlbumID  string   `json:"media_group_id"`
+	Origin   *struct {
+		Type      string `json:"type"`
+		Chat      Chat   `json:"chat"`
+		MessageID int64  `json:"message_id"`
+	} `json:"forward_origin"`
+
+	Photo     json.RawMessage `json:"photo"`
+	Video     json.RawMessage `json:"video"`
+	Document  json.RawMessage `json:"document"`
+	Audio     json.RawMessage `json:"audio"`
+	Voice     json.RawMessage `json:"voice"`
+	VideoNote json.RawMessage `json:"video_note"`
+	Animation json.RawMessage `json:"animation"`
+	Sticker   json.RawMessage `json:"sticker"`
+}
+
+// Entity is a link hidden behind a word.
+type Entity struct {
+	URL string `json:"url"`
+}
+
+func (m Message) HasMedia() bool {
+	for _, media := range []json.RawMessage{m.Photo, m.Video, m.Document, m.Audio, m.Voice, m.VideoNote, m.Animation, m.Sticker} {
+		if len(media) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Updates waits up to wait for messages from offset on; asking for an offset
+// tells Telegram that everything before it was handled.
+func (c Client) Updates(ctx context.Context, offset int64, wait time.Duration) ([]Update, error) {
+	var updates []Update
+	err := c.call(ctx, "getUpdates", map[string]any{"offset": offset, "limit": 100, "timeout": int(wait / time.Second), "allowed_updates": []string{"message"}}, &updates)
+	return updates, err
+}
+
 // FindStart returns the chat that sent "/start <code>", or nil when nobody
 // has yet. Only the newest updates are read.
 func (c Client) FindStart(ctx context.Context, code string) (*Chat, error) {
