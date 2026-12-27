@@ -9,6 +9,7 @@ import { ws } from './ws.js';
 import { syncTranscript, closeTranscript } from './viewer-transcript.js';
 import { toggleCaptions } from './viewer-captions.js';
 import { captionInto } from './albums.js';
+import { translateOne, translationOf } from './translate.js';
 import { left as leftAudio, show as showAudio } from './player.js';
 import { followPlayback, isFinished, resumeAllowed } from './watch.js';
 import { canHaveCopy, forgetCopy, getCopy, knownCopy } from './playable.js';
@@ -936,11 +937,43 @@ export function openMediaViewer(index) {
     _renderReviewToolbar(file, index);
 }
 
+// Under the words: their translation and back.
+function _syncTranslate(el, file, caption) {
+    const btn = document.getElementById('modal-translate');
+    if (!btn) return;
+    btn.classList.toggle('hidden', !(state.role === 'admin' && state.assistant && file.id && !isPeerRow(file) && /\p{L}/u.test(caption)));
+    btn.disabled = false;
+    const label = (on) => (btn.textContent = on ? i18nT('tr.show_original', 'Show original') : i18nT('tr.message', 'Translate'));
+    label(false);
+    let on = false;
+    const current = () => state.files?.[state.currentFileIndex]?.id === file.id;
+    const show = () => {
+        const text = on && translationOf('file', file.id, caption)?.text;
+        captionInto(el, text || caption, closeMediaViewer);
+    };
+    btn.onclick = async (e) => {
+        e.stopPropagation();
+        on = !on;
+        if (on) {
+            btn.disabled = true;
+            btn.textContent = i18nT('tr.busy', 'translating…');
+            const done = await translateOne('file', { id: Number(file.id), text: caption }, () => current() && show());
+            if (!current()) return;
+            btn.disabled = false;
+            on = done;
+        }
+        label(on);
+        show();
+    };
+}
+
 // The words of the file's post: two lines, a tap opens the rest.
 function _syncPostText(file) {
     const el = document.getElementById('modal-post-text');
     if (!el) return;
-    captionInto(el, (file.caption || '').trim(), closeMediaViewer);
+    const caption = (file.caption || '').trim();
+    captionInto(el, caption, closeMediaViewer);
+    _syncTranslate(el, file, caption);
     el.classList.toggle('hidden', !el.textContent);
     el.setAttribute('aria-expanded', 'false');
     el.scrollTop = 0;

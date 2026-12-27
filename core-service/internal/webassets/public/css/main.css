@@ -10006,6 +10006,65 @@ html.theme-light .cv-date input {
     color: var(--tg-text);
 }
 
+/* A translated chat: into which language, and the way back. */
+.cv-page.is-translated .cv-toolbar {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding-bottom: 4px;
+}
+.cv-tr {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 40px;
+    padding-inline-start: 14px;
+    color: var(--tg-textSecondary);
+    font-size: 14px;
+}
+.cv-tr > i {
+    font-size: 18px;
+}
+.cv-tr-lang {
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 40px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--tg-text);
+    text-overflow: ellipsis;
+}
+.cv-tr-lang option {
+    background: var(--tg-panel);
+}
+.cv-tr:has(.cv-tr-problem) {
+    flex-wrap: wrap;
+    padding-top: 4px;
+}
+.cv-tr-problem {
+    flex: 1 1 calc(100% - 40px);
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.4;
+}
+.cv-tr-btn {
+    flex: none;
+    min-height: 40px;
+    padding: 0 10px;
+    border-radius: 8px;
+    color: var(--tg-blue);
+    font-weight: 500;
+}
+.cv-tr-btn[data-cv-tr-off] {
+    margin-inline-start: auto;
+}
+.cv-page.is-translated .cv-day {
+    top: calc(103px - var(--cv-pad) + 8px);
+}
+
 /* Labels between messages: count, days, service messages. */
 .cv-summary,
 .cv-more,
@@ -11035,6 +11094,20 @@ html.theme-light .tile-menu [role="menuitem"]:focus-visible {
     line-height: 1.45;
     color: rgb(255 255 255 / 0.88);
     user-select: text;
+}
+.viewer-translate {
+    min-height: 32px;
+    padding: 0 8px;
+    margin-inline-start: -8px;
+    border-radius: 8px;
+    color: #7cc0f7;
+    font-size: 13px;
+}
+.viewer-translate.hidden {
+    display: none;
+}
+.viewer-translate:disabled {
+    color: rgb(255 255 255 / 0.7);
 }
 .viewer-post-text.hidden {
     display: none;

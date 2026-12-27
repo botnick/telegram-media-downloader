@@ -23,6 +23,7 @@ func registerAssistantRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("DELETE /api/assistant/services/{id}", a.requireAdmin(http.HandlerFunc(s.handleDisconnect)))
 	mux.Handle("POST /api/assistant/ask", a.requireAdmin(http.HandlerFunc(s.handleAsk)))
 	mux.Handle("POST /api/assistant/summary", a.requireAdmin(http.HandlerFunc(s.handleSummary)))
+	mux.Handle("POST /api/assistant/translate", a.requireAdmin(http.HandlerFunc(s.handleTranslate)))
 }
 
 func assistantHost(address string) string {

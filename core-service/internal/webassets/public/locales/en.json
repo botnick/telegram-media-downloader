@@ -3974,5 +3974,17 @@
     "psearch.like_none": "Nothing like it",
     "psearch.like_empty": "No other file shows something like it. Files are found once the server has looked at them.",
     "psearch.section": "By what they show",
-    "psearch.not_yet": "The server has not looked at this video yet."
+    "psearch.not_yet": "The server has not looked at this video yet.",
+    "tr.chat": "Translate chat",
+    "tr.message": "Translate",
+    "tr.off": "Show originals",
+    "tr.show_original": "Show original",
+    "tr.show": "Show translation",
+    "tr.original": "original",
+    "tr.translation": "translation",
+    "tr.busy": "translating…",
+    "tr.into": "Translate into",
+    "tr.again": "Try again",
+    "tr.same": "Nothing to translate into {language}.",
+    "tr.failed": "The model could not translate this."
 }

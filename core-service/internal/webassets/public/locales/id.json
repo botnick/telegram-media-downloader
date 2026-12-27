@@ -3974,5 +3974,17 @@
     "psearch.like_none": "Tidak ada yang mirip",
     "psearch.like_empty": "Tidak ada file lain yang menampilkan hal serupa. File ditemukan setelah server melihatnya.",
     "psearch.section": "Dari isi gambarnya",
-    "psearch.not_yet": "Server belum melihat video ini."
+    "psearch.not_yet": "Server belum melihat video ini.",
+    "tr.chat": "Terjemahkan obrolan",
+    "tr.message": "Terjemahkan",
+    "tr.off": "Tampilkan asli",
+    "tr.show_original": "Tampilkan asli",
+    "tr.show": "Tampilkan terjemahan",
+    "tr.original": "asli",
+    "tr.translation": "terjemahan",
+    "tr.busy": "menerjemahkan…",
+    "tr.into": "Terjemahkan ke",
+    "tr.again": "Coba lagi",
+    "tr.same": "Tidak ada yang perlu diterjemahkan ke {language}.",
+    "tr.failed": "Model tidak bisa menerjemahkan ini."
 }

@@ -872,6 +872,14 @@ saved messages and files. Nothing is sent anywhere until you connect one.
   days or the last 200 messages, again with a number for each source. Spoken
   text and text in pictures count too, if you have those switched on. At most
   3,000 messages are read; if even those are too many, the newest.
+- **Translate**: *Translate chat* in the menu of a conversation shows it in the
+  language of the page, or in another of 36 you choose above the messages. Only
+  what you scroll to is translated, up to 20 messages with one request, and each
+  translation is kept, so it is made once. *original* under a message shows what
+  was written. The menu of one message and the words under a file in the viewer
+  have *Translate*, too. This browser remembers which chats you read translated.
+
+  ![A chat in Thai and English, read in Spanish](screenshots/translate.webp)
 
 Both work on [saved messages](#message-archive), and on captions, file names, spoken text
 and text in pictures.

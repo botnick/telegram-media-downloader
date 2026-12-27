@@ -235,7 +235,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   browser (extension or userscript), and from the share menu of Android.
 - **[AI](CONFIGURATION.md#ai)**: ask your messages and files a question in any
   language and get an answer with links to where it comes from, or catch up on
-  a chat you missed. With a model that runs on your server, or services with a
+  a chat you missed. Read whole chats, single messages and captions in your own
+  language. With a model that runs on your server, or services with a
   free allowance (Google, OpenRouter, Groq, Z.ai, Cloudflare), or your own Ollama. The
   Telegram bot answers questions, too.
 - **[Search by picture](CONFIGURATION.md#search-by-picture)**: describe a photo

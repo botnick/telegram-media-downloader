@@ -12,6 +12,8 @@ import { getThumbUrl } from './media-url.js';
 import { showEdits } from './message-edits.js';
 import { telegramTarget, telegramMenuItems, queueTelegramDownload } from './media-actions.js';
 import { openActionMenu, closeTileMenu, actionMenuOwner } from './gallery-tile-menu.js';
+import { assistantReady } from './assistant.js';
+import { chatTranslated, setChatTranslated, targetLang, setTargetLang, languageChoices, translationOf, translateOne, screenTranslator } from './translate.js';
 
 let cur = null; // { groupId, name, messages, hasOlder, hasNewer, total, deleted, enabled, topics, q, topic, firstDate, lastDate }
 let busy = false; // a page fetch (older / newer / jump) is in flight
@@ -269,6 +271,163 @@ function mediaHtml(m) {
     return `<div class="cv-media${visual ? ' is-visual' : ''}" data-n="${Math.min(parts.length, 9)}">${parts.join('')}</div>`;
 }
 
+// The message whose text a bubble shows: in an album, the part that has one.
+const textId = (m) => m.editsOf || m.id;
+
+// Messages whose original a person asked to see again, and those translated
+// one by one outside of a translated chat.
+const flipped = new Set();
+const single = new Set();
+
+// The translation that belongs to a bubble now, also while its original shows.
+function translationFor(m) {
+    if (!m.text || !(cur.translated || single.has(textId(m)))) return null;
+    const one = translationOf(cur.groupId, textId(m), m.text);
+    return one && (one.busy || one.text) ? one : null;
+}
+
+function translatedHtml(m, text) {
+    const html = linkify(escapeHtml(text));
+    // Where the hidden words went is not known, so all of it stays hidden.
+    return (Array.isArray(m.entities) ? m.entities : []).some((e) => e?.t === 'spoiler') ? `<span class="cv-spoiler" tabindex="0">${html}</span>` : html;
+}
+
+function bodyHtml(m) {
+    const shown = translationFor(m);
+    const text = shown?.text && !flipped.has(textId(m)) ? translatedHtml(m, shown.text) : renderText(m.text, m.entities);
+    const meta = [
+        m.edits
+            ? `<button type="button" class="cv-edited" data-cv-edits="${m.editsOf || m.id}" title="${escapeHtml(i18nT('edits.title', 'Earlier texts'))}">${escapeHtml(i18nT('messages.edited', 'edited'))}</button>`
+            : m.editDate
+              ? escapeHtml(i18nT('messages.edited', 'edited'))
+              : '',
+        shown
+            ? `<button type="button" class="cv-edited" data-cv-tr="${textId(m)}">${escapeHtml(shown.busy ? i18nT('tr.busy', 'translating…') : flipped.has(textId(m)) ? i18nT('tr.translation', 'translation') : i18nT('tr.original', 'original'))}</button>`
+            : '',
+        `<a class="cv-time" href="#m${m.id}" title="${escapeHtml(new Date(m.date * 1000).toLocaleString())} · #${m.id}">${fmtTime(m.date)}</a>`,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+    return `<div class="cv-body">${m.text ? `<span class="cv-text" dir="auto">${text}</span>` : ''}<span class="cv-meta">${
+        m.deleted
+            ? `<span class="cv-deleted" title="${escapeHtml(i18nT('messages.deleted_help', 'Deleted on Telegram; kept in your archive.'))}"><i class="ri-delete-bin-line" aria-hidden="true"></i> ${escapeHtml(i18nT('messages.deleted', 'deleted on Telegram'))}</span> · `
+            : ''
+    }${meta}</span></div>`;
+}
+
+// ---- Translation (js/translate.js) ---------------------------------------
+
+let translator = null; // of the chat, while it is translated
+let viewObserver = null;
+const inView = new Set(); // ids of the bubbles on screen
+
+const bubbles = () => mergeAlbums(cur?.messages || []);
+
+let repaint = new Set();
+function translationChanged(id) {
+    if (!repaint.size) requestAnimationFrame(paintTranslations);
+    repaint.add(Number(id));
+}
+function paintTranslations() {
+    const ids = repaint;
+    repaint = new Set();
+    if (!cur) return;
+    const area = document.getElementById('content-area');
+    const atEnd = area && area.scrollHeight - area.scrollTop - area.clientHeight < 40;
+    for (const m of bubbles()) {
+        if (!ids.has(textId(m))) continue;
+        const body = msgEl(m.id)?.querySelector('.cv-body');
+        if (body) body.outerHTML = bodyHtml(m);
+    }
+    if (atEnd) area.scrollTop = area.scrollHeight;
+}
+
+function stopTranslator() {
+    translator?.stop();
+    translator = null;
+    viewObserver?.disconnect();
+    viewObserver = null;
+    inView.clear();
+}
+
+// Follows what is on screen while the chat is translated.
+function watchView() {
+    viewObserver?.disconnect();
+    viewObserver = null;
+    inView.clear();
+    if (!cur.translated) return stopTranslator();
+    const chat = cur.groupId;
+    translator ||= screenTranslator(chat, {
+        wanted: () =>
+            cur?.groupId === chat
+                ? bubbles()
+                      .filter((m) => m.text && inView.has(String(m.id)))
+                      .map((m) => ({ id: textId(m), text: m.text }))
+                      .reverse()
+                : [],
+        changed: translationChanged,
+        problem: (text) => {
+            if (cur?.groupId !== chat) return;
+            cur.trProblem = text;
+            const bar = root().querySelector('[data-cv-tr-bar]');
+            if (bar) bar.outerHTML = translateBarHtml();
+        },
+    });
+    viewObserver = new IntersectionObserver(
+        (entries) => {
+            for (const e of entries) {
+                if (e.isIntersecting) inView.add(e.target.dataset.id);
+                else inView.delete(e.target.dataset.id);
+            }
+            translator?.poke();
+        },
+        { root: document.getElementById('content-area'), rootMargin: '200px 0px' },
+    );
+    for (const el of root().querySelectorAll('.cv-msg')) viewObserver.observe(el);
+}
+
+function translateChat(on) {
+    if (on && !assistantReady(i18nT('tr.chat', 'Translate chat'))) return;
+    setChatTranslated(cur.groupId, on);
+    cur.translated = on;
+    cur.trProblem = '';
+    flipped.clear();
+    single.clear();
+    stopTranslator();
+    render0();
+}
+
+function flipText(id) {
+    if (!flipped.delete(id)) flipped.add(id);
+    translationChanged(id);
+}
+
+async function translateMessage(id) {
+    if (!assistantReady(i18nT('tr.message', 'Translate'))) return;
+    const m = bubbles().find((one) => one.id === id);
+    if (!m?.text) return;
+    single.add(textId(m));
+    flipped.delete(textId(m));
+    await translateOne(cur.groupId, { id: textId(m), text: m.text }, translationChanged);
+    translationChanged(textId(m));
+}
+
+function translateBarHtml() {
+    if (!cur.translated) return '';
+    const now = targetLang();
+    return `<div class="cv-tr" data-cv-tr-bar>
+        <i class="ri-translate-2" aria-hidden="true"></i>
+        ${
+            cur.trProblem
+                ? `<span class="cv-tr-problem" role="alert">${escapeHtml(cur.trProblem)}</span><button type="button" class="cv-tr-btn" data-cv-tr-again>${escapeHtml(i18nT('tr.again', 'Try again'))}</button>`
+                : `<select class="cv-tr-lang" data-cv-tr-lang aria-label="${escapeHtml(i18nT('tr.into', 'Translate into'))}">${languageChoices()
+                      .map(([code, label]) => `<option value="${escapeHtml(code)}"${code === now ? ' selected' : ''}>${escapeHtml(label)}</option>`)
+                      .join('')}</select>`
+        }
+        <button type="button" class="cv-tr-btn" data-cv-tr-off>${escapeHtml(i18nT('tr.off', 'Show originals'))}</button>
+    </div>`;
+}
+
 // `run` places the message in a run of messages by one sender: {first, last,
 // avatars}. The name opens the run and the avatar closes it.
 function bubbleHtml(m, showTopic, run = { first: true, last: true, avatars: false }) {
@@ -286,16 +445,6 @@ function bubbleHtml(m, showTopic, run = { first: true, last: true, avatars: fals
            </button>`
         : '';
     const topic = showTopic && m.topicId && run.first ? `<span class="cv-topic">#${escapeHtml(topicName(m.topicId))}</span>` : '';
-    const meta = [
-        m.edits
-            ? `<button type="button" class="cv-edited" data-cv-edits="${m.editsOf || m.id}" title="${escapeHtml(i18nT('edits.title', 'Earlier texts'))}">${escapeHtml(i18nT('messages.edited', 'edited'))}</button>`
-            : m.editDate
-              ? escapeHtml(i18nT('messages.edited', 'edited'))
-              : '',
-        `<a class="cv-time" href="#m${m.id}" title="${escapeHtml(new Date(m.date * 1000).toLocaleString())} · #${m.id}">${fmtTime(m.date)}</a>`,
-    ]
-        .filter(Boolean)
-        .join(' · ');
     const more = `<button type="button" class="cv-more-btn" data-cv-actions="${m.id}" data-action-menu aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(i18nT('media_actions.message_menu', 'Message actions'))}" aria-label="${escapeHtml(i18nT('media_actions.message_menu', 'Message actions'))}"><i class="ri-more-2-fill" aria-hidden="true"></i></button>`;
     // Album parts merged into this bubble stay reachable by their own id
     // (reply targets, jump anchors).
@@ -324,11 +473,7 @@ function bubbleHtml(m, showTopic, run = { first: true, last: true, avatars: fals
         <div class="cv-bubble">
             ${head}${fwd}${reply}
             ${media}
-            <div class="cv-body">${m.text ? `<span class="cv-text">${renderText(m.text, m.entities)}</span>` : ''}<span class="cv-meta">${
-                m.deleted
-                    ? `<span class="cv-deleted" title="${escapeHtml(i18nT('messages.deleted_help', 'Deleted on Telegram; kept in your archive.'))}"><i class="ri-delete-bin-line" aria-hidden="true"></i> ${escapeHtml(i18nT('messages.deleted', 'deleted on Telegram'))}</span> · `
-                    : ''
-            }${meta}</span></div>
+            ${bodyHtml(m)}
         </div>
         ${more}
     </div>`;
@@ -434,6 +579,8 @@ function render() {
         : '';
     const topics = cur.topics || [];
     el.classList.add('cv-page');
+    cur.translated = chatTranslated(cur.groupId);
+    el.classList.toggle('is-translated', cur.translated);
     el.innerHTML = `
         <div class="cv-toolbar">
             <form class="cv-search" data-cv-search role="search">
@@ -455,6 +602,7 @@ function render() {
             }
             ${state.role === 'admin' ? `<button type="button" class="cv-icon-btn cv-menu-btn" data-cv-catch title="${escapeHtml(i18nT('ai.catch_up', 'Catch up'))}" aria-label="${escapeHtml(i18nT('ai.catch_up', 'Catch up'))}"><i class="ri-sparkling-2-line" aria-hidden="true"></i></button>` : ''}
             <button type="button" class="cv-icon-btn cv-menu-btn" data-cv-menu data-action-menu aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(i18nT('messages.menu', 'Jump and export'))}" aria-label="${escapeHtml(i18nT('messages.menu', 'Jump and export'))}"><i class="ri-more-2-fill" aria-hidden="true"></i></button>
+            ${translateBarHtml()}
         </div>
         ${summary ? `<p class="cv-summary"><span>${escapeHtml(summary)}</span></p>` : ''}
         ${
@@ -480,6 +628,7 @@ function render() {
         </div>
         <div class="cv-bottom"><button type="button" class="cv-newest" data-cv-newest title="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}" aria-label="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}"><i class="ri-arrow-down-s-line" aria-hidden="true"></i></button></div>`;
     watchNewer();
+    watchView();
     syncNewestButton();
 }
 
@@ -523,6 +672,15 @@ function pageMenuItems() {
             label: i18nT('messages.changes', 'Edited and deleted messages'),
             run: () => navigate(`#/search?show=edited&chat=${encodeURIComponent(cur.groupId)}`),
         },
+        ...(state.role === 'admin'
+            ? [
+                  {
+                      icon: 'ri-translate-2',
+                      label: cur.translated ? i18nT('tr.off', 'Show originals') : i18nT('tr.chat', 'Translate chat'),
+                      run: () => translateChat(!cur.translated),
+                  },
+              ]
+            : []),
         { icon: 'ri-file-code-line', label: i18nT('messages.export.html', 'Export as a web page (HTML)'), run: () => download('html') },
         { icon: 'ri-braces-line', label: i18nT('messages.export.json', 'Export as JSON'), run: () => download('json') },
     ];
@@ -851,6 +1009,12 @@ function messageMenuItems(bubbleId) {
     if (!bubble) return [];
     const head = telegramMenuItems(messageTarget(bubble.id)).filter((it) => it.icon === 'ri-telegram-line' || it.icon === 'ri-links-line');
     const items = [...head];
+    if (state.role === 'admin' && bubble.text) {
+        const id = textId(bubble);
+        const shown = translationFor(bubble);
+        if (!shown) items.push({ icon: 'ri-translate-2', label: i18nT('tr.message', 'Translate'), run: () => translateMessage(bubble.id) });
+        else if (!shown.busy) items.push({ icon: 'ri-translate-2', label: flipped.has(id) ? i18nT('tr.show', 'Show translation') : i18nT('tr.show_original', 'Show original'), run: () => flipText(id) });
+    }
     const files = bubble.media || [];
     const many = files.length + (bubble.pending || []).length > 1;
     const gid = cur.groupId;
@@ -941,6 +1105,10 @@ function wire() {
         }
         const open = t.closest('[data-cv-open]');
         if (open && !open.disabled) return void openMedia(open.dataset.cvOpen);
+        const tr = t.closest('[data-cv-tr]');
+        if (tr) return void flipText(Number(tr.dataset.cvTr));
+        if (t.closest('[data-cv-tr-off]')) return void translateChat(false);
+        if (t.closest('[data-cv-tr-again]')) return void translator?.again();
         const edits = t.closest('[data-cv-edits]');
         if (edits) return void showEdits(cur.groupId, edits.dataset.cvEdits);
         const jump = t.closest('[data-cv-jump]');
@@ -962,6 +1130,10 @@ function wire() {
     });
     el.addEventListener('change', (e) => {
         if (cur && e.target.matches('[data-cv-date]')) return void jumpToDate(e.target.value);
+        if (cur && e.target.matches('[data-cv-tr-lang]')) {
+            setTargetLang(e.target.value);
+            return void translateChat(true);
+        }
         if (!cur || !e.target.matches('[data-cv-topic]')) return;
         cur.topic = e.target.value ? Number(e.target.value) : 0;
         refresh();
@@ -973,6 +1145,9 @@ export async function showConversation({ groupId, name }) {
     wire();
     if (!cur || cur.groupId !== String(groupId)) {
         cur = { groupId: String(groupId), name, messages: [], hasOlder: false, hasNewer: false, total: 0, deleted: 0, enabled: false, topics: [], q: '', topic: 0, firstDate: 0, lastDate: 0, dateValue: '' };
+        flipped.clear();
+        single.clear();
+        stopTranslator();
     }
     // Deep link: #/messages/<groupId>?msg=<messageId> opens centred on it.
     const msg = Number(getActiveRoute()?.query?.msg || 0);

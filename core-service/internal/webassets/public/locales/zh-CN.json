@@ -3974,5 +3974,17 @@
     "psearch.like_none": "没有类似的内容",
     "psearch.like_empty": "没有其他文件显示类似内容。服务器查看过文件后才能找到它们。",
     "psearch.section": "根据画面内容",
-    "psearch.not_yet": "服务器尚未查看此视频。"
+    "psearch.not_yet": "服务器尚未查看此视频。",
+    "tr.chat": "翻译整个聊天",
+    "tr.message": "翻译",
+    "tr.off": "显示原文",
+    "tr.show_original": "显示原文",
+    "tr.show": "显示译文",
+    "tr.original": "原文",
+    "tr.translation": "译文",
+    "tr.busy": "正在翻译…",
+    "tr.into": "翻译成",
+    "tr.again": "重试",
+    "tr.same": "没有需要翻译成{language}的内容。",
+    "tr.failed": "模型无法翻译这条内容。"
 }

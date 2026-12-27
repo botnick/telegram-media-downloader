@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.60.0] — 2026-12-28
+### Added
+- **Translate a chat.** Open the menu of a conversation and choose *Translate chat*: what is on the screen is translated into the language of the page, or any other of 36, while you scroll. *original* under a message shows what was written. The menu of a single message has *Translate*, too, and so have the words under a photo or video in the viewer. Uses the model under **Settings → AI**, also the one that runs on your own server.
+- Every translation is kept, so it is made and paid for once. An edited message is translated again; when a message is deleted from the library its translations go with it.
+### Changed
+- Service worker cache version `v360000`.
+
 ## [3.59.0] — 2026-12-28
 ### Added
 - **The bot answers questions.** End a text to the bot with a question mark, or write it after `/ask`, and it answers from your saved messages, with a link to each message and a button for each file. Needs a model under **Settings → AI**. **Ask AI** under the files the bot found does the same.

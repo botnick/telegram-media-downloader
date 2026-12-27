@@ -643,6 +643,25 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("message edits schema: %w", err)
 		}
 	}
+	// Translated messages, and captions with the group 'file' and the ID of the
+	// file. source is a hash of the text it was made from; an empty text means
+	// that one is in the language already.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_translations (
+			group_id TEXT NOT NULL, message_id INTEGER NOT NULL, lang TEXT NOT NULL, source TEXT NOT NULL,
+			text TEXT NOT NULL, model TEXT NOT NULL, created_at INTEGER NOT NULL,
+			PRIMARY KEY(group_id, message_id, lang)) WITHOUT ROWID`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_translations_message AFTER DELETE ON tgdl_chat_messages BEGIN
+			DELETE FROM tgdl_translations WHERE group_id=old.group_id AND message_id=old.message_id;
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_translations_file AFTER DELETE ON downloads BEGIN
+			DELETE FROM tgdl_translations WHERE group_id='file' AND message_id=old.id;
+		END`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("translations schema: %w", err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS archive_locations (
 		id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL)`); err != nil {
 		return 0, err

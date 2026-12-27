@@ -222,6 +222,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
     <td align="center"><b>Catch up</b> — what a chat said while you were away</td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/translate.webp" alt="A chat in Thai and English, read in Spanish"></td>
+    <td><img src="docs/screenshots/bot-answers.webp" alt="Questions to the bot and its answers with links to the messages"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Translate</b> — read any chat in your own language, the original one tap away</td>
+    <td align="center"><b>Ask the bot a question</b> — the same answers, in Telegram</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/search-by-picture.webp" alt="The search a road through the forest and the photos it finds"></td>
     <td><img src="docs/screenshots/more-like-this.webp" alt="Photos that show the same kind of thing as one of them"></td>
   </tr>

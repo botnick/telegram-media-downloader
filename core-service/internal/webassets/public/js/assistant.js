@@ -11,9 +11,9 @@ import { t as i18nT, tf as i18nTf } from './i18n.js';
 export const zoneName = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 // Small models know a language better by its name than by its code.
-const languageName = () => {
+export const languageName = (code = document.documentElement.lang || 'en') => {
     try {
-        return new Intl.DisplayNames(['en'], { type: 'language' }).of(document.documentElement.lang || 'en');
+        return new Intl.DisplayNames(['en'], { type: 'language' }).of(code);
     } catch {
         return 'English';
     }
@@ -23,7 +23,7 @@ const languageName = () => {
  * Asks and hands every event of the answer to `on`. Resolves when it is over;
  * rejects with a text for the person.
  */
-async function stream(url, body, on, signal) {
+export async function stream(url, body, on, signal) {
     let res;
     try {
         res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
@@ -103,6 +103,19 @@ export const connectHtml = () =>
 
 export const openAISettings = () => navigate('#/settings/card-assistant');
 
+/** Says so in a sheet when no model is connected; true when one is. */
+export function assistantReady(title) {
+    if (state.assistant) return true;
+    const root = document.createElement('div');
+    root.innerHTML = connectHtml();
+    const sheet = openSheet({ title, content: root, size: 'lg' });
+    root.querySelector('[data-ai-settings]').addEventListener('click', () => {
+        sheet.close();
+        openAISettings();
+    });
+    return false;
+}
+
 const waiting = (text) => `<p class="ai-wait"><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span>${escapeHtml(text)}</p>`;
 
 /**
@@ -157,17 +170,10 @@ const SINCE = [
 ];
 
 export function openCatchUp({ groupId, name, topic = 0 }) {
+    if (!assistantReady(i18nT('ai.catch_up', 'Catch up'))) return;
     const root = document.createElement('div');
     let stop = new AbortController();
     const sheet = openSheet({ title: i18nT('ai.catch_up', 'Catch up'), content: root, size: 'lg', onClose: () => stop.abort() });
-    if (!state.assistant) {
-        root.innerHTML = connectHtml();
-        root.querySelector('[data-ai-settings]').addEventListener('click', () => {
-            sheet.close();
-            openAISettings();
-        });
-        return;
-    }
     root.innerHTML = `
         <p class="ai-chat">${escapeHtml(name)}</p>
         <div class="ai-since" role="group" aria-label="${escapeHtml(i18nT('ai.since', 'Since'))}">${SINCE.map(([id, label]) => `<button type="button" class="ai-chip" data-ai-since="${id}" aria-pressed="false">${escapeHtml(label())}</button>`).join('')}</div>
