@@ -24,13 +24,17 @@ func (a *App) handleAuthCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	web, _ := config["web"].(map[string]any)
 	configured, enabled := auth.IsConfigured(config), webBoolValue(web, "enabled", true)
-	var role any
+	var role, person any
 	if configured && enabled {
 		if sess, err := a.sessionFromRequest(r); err == nil {
 			role = sess.Role
+			if p := sess.Person; p != nil {
+				// The page shows them what it shows a guest, or less.
+				role, person = "guest", map[string]any{"name": p.Name, "download": p.Download, "until": p.Until}
+			}
 		}
 	}
-	writeJSON(w, 200, map[string]any{"configured": configured, "enabled": enabled, "authenticated": role != nil, "role": role, "setupRequired": !configured || !enabled, "guestEnabled": auth.GuestEnabled(config), "assistant": role == "admin" && a.assistant.copyState().on(), "pictureSearch": role != nil && a.pictureSearch.ready()})
+	writeJSON(w, 200, map[string]any{"person": person, "configured": configured, "enabled": enabled, "authenticated": role != nil, "role": role, "setupRequired": !configured || !enabled, "guestEnabled": auth.GuestEnabled(config), "assistant": role == "admin" && a.assistant.copyState().on(), "pictureSearch": role != nil && a.pictureSearch.ready()})
 }
 
 func readAuthBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
@@ -59,6 +63,9 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// based on a password verified before that change.
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
+	if done := a.personLogin(w, r, password); done {
+		return
+	}
 	role, configured, err := a.config.Login(r.Context(), password)
 	if err != nil {
 		writeJSONError(w, 500, "Internal error")
@@ -146,6 +153,10 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) issueSession(w http.ResponseWriter, r *http.Request, role string) bool {
+	return a.startSession(w, r, func(ttl time.Duration) (string, error) { return a.sessions.CreateWithTTL(r.Context(), role, ttl) })
+}
+
+func (a *App) startSession(w http.ResponseWriter, r *http.Request, create func(time.Duration) (string, error)) bool {
 	config, err := a.config.Load(r.Context())
 	if err != nil {
 		writeJSONError(w, 500, "Internal error")
@@ -162,7 +173,7 @@ func (a *App) issueSession(w http.ResponseWriter, r *http.Request, role string) 
 	if ok && days >= 1 && days <= 365 {
 		ttl = time.Duration(days * float64(24*time.Hour))
 	}
-	token, err := a.sessions.CreateWithTTL(r.Context(), role, ttl)
+	token, err := create(ttl)
 	if err != nil {
 		writeJSONError(w, 500, "Internal error")
 		return false

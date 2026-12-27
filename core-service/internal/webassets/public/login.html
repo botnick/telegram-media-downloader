@@ -320,7 +320,19 @@
             t = m.t;
             document.title = `${t('login.submit', 'Sign in')} — Telegram Downloader`;
             if (step === 'code') showCode(recovery);
+            else if (invited) invitedLead();
         }).catch(() => {});
+
+        // A link made in Settings → People has the code to sign in with behind
+        // the #. It is taken out of the address, so it stays in no history.
+        const invited = /^#[a-z0-9]{4}(-[a-z0-9]{4}){3}$/.test(location.hash);
+        const invitedLead = () => ($('loginLead').textContent = t('login.invited', 'You are invited to look at some chats. Press the button to open them.'));
+        if (invited) {
+            $('password').value = location.hash.slice(1);
+            history.replaceState(null, '', location.pathname);
+            invitedLead();
+            $('forgotBtn').classList.add('hidden');
+        }
 
         // 'password', then 'code' when two-step sign-in is on. The server
         // checks both together, so the password is kept until then.
@@ -354,6 +366,7 @@
         };
         function problemText(res, data) {
             if (problems[data.code]) return problems[data.code]();
+            if (res.status === 401 && invited) return t('login.invite_over', 'This link does not work any more. Ask for a new one.');
             if (res.status === 401) return t('login.wrong', 'Invalid password');
             if (res.status === 429) return t('login.err.many', 'Too many login attempts. Try again in 15 minutes.');
             return data.error || t('login.wrong', 'Invalid password');

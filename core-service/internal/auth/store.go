@@ -17,6 +17,7 @@ type Session struct {
 	Role      string
 	IssuedAt  int64
 	ExpiresAt int64
+	Person    *Person // with RolePerson
 }
 
 type SessionStore struct {
@@ -37,18 +38,25 @@ func (s *SessionStore) CreateWithTTL(ctx context.Context, role string, ttl time.
 	if role != "admin" && role != "guest" {
 		return "", errors.New("invalid session role")
 	}
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
+	token, err := newToken()
+	if err != nil {
 		return "", err
 	}
-	token := hex.EncodeToString(b)
 	now := time.Now().UnixMilli()
 	if ttl <= 0 {
 		return "", errors.New("invalid session lifetime")
 	}
 	expiry := now + ttl.Milliseconds()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO web_sessions(token, role, issued_at, expires_at, last_seen) VALUES(?,?,?,?,?)`, token, role, now, expiry, now)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO web_sessions(token, role, issued_at, expires_at, last_seen) VALUES(?,?,?,?,?)`, token, role, now, expiry, now)
 	return token, err
+}
+
+func newToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }
 
 func (s *SessionStore) Validate(ctx context.Context, token string) (Session, error) {
@@ -59,7 +67,7 @@ func (s *SessionStore) Validate(ctx context.Context, token string) (Session, err
 	var out Session
 	err := s.db.QueryRowContext(ctx, `SELECT token, role, issued_at, expires_at FROM web_sessions WHERE token = ? AND expires_at > ?`, token, time.Now().UnixMilli()).Scan(&out.Token, &out.Role, &out.IssuedAt, &out.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Session{}, errors.New("invalid session")
+		return s.validatePerson(ctx, token)
 	}
 	if err != nil {
 		return Session{}, err
@@ -78,7 +86,11 @@ func (s *SessionStore) Renew(ctx context.Context, sess Session) (time.Duration, 
 	if ttl <= 0 || sess.ExpiresAt-now >= ttl/4 {
 		return 0, nil
 	}
-	result, err := s.db.ExecContext(ctx, `UPDATE web_sessions SET issued_at=?, expires_at=?, last_seen=? WHERE token=? AND expires_at=? AND expires_at>?`, now, now+ttl, now, sess.Token, sess.ExpiresAt, now)
+	table := "web_sessions SET last_seen=?1,"
+	if sess.Role == RolePerson {
+		table = "tgdl_person_sessions SET"
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE `+table+` issued_at=?1, expires_at=?2 WHERE token=?3 AND expires_at=?4 AND expires_at>?1`, now, now+ttl, sess.Token, sess.ExpiresAt)
 	if err != nil {
 		return 0, err
 	}
@@ -98,12 +110,12 @@ func (s *SessionStore) Revoke(ctx context.Context, token string) error {
 	if token == "" {
 		return nil
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM web_sessions WHERE token = ?`, token)
+	_, err := s.db.ExecContext(ctx, `DELETE FROM web_sessions WHERE token = ?1; DELETE FROM tgdl_person_sessions WHERE token = ?1`, token)
 	return err
 }
 
 func (s *SessionStore) RevokeAll(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM web_sessions`)
+	_, err := s.db.ExecContext(ctx, `DELETE FROM web_sessions; DELETE FROM tgdl_person_sessions`)
 	return err
 }
 

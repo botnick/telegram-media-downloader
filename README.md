@@ -193,6 +193,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
   the server, login limited to 10 attempts per 15 minutes
 - Two-step sign-in with an authenticator app, and recovery codes
 - A key of its own for each program, limited to what it needs
+- Let someone see the files of chosen chats only, with a link of their own, until a day you choose
 - Read-only guest password; Telegram sessions encrypted at rest
 - Icons, fonts and viewers come from your own server, not from public sites
 - CSP and security headers; `TRUST_PROXY` for reverse proxies

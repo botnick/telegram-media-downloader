@@ -70,8 +70,8 @@ function _apply(config) {
 export function loadDashboardPrefs({ force = false } = {}) {
     if (_loading && !force) return _loading;
     if (_loaded && !force) return Promise.resolve();
-    const p = api
-        .get('/api/config')
+    // Who sees chosen chats only may not read the settings: the usual ones.
+    const p = (document.body.dataset.person ? Promise.resolve({}) : api.get('/api/config'))
         .then(_apply)
         .catch(() => {
             if (!_loaded) _apply({});

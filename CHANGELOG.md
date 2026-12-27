@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.65.0] — 2026-12-28
+### Added
+- **Let other people look at chosen chats.** Under **Settings → People**, give someone a name, tick the chats whose files they may see, and send them the link you get. They open it, press **Sign in** and have the library with those chats only: lists, search, pictures, players and totals know nothing of the rest. You choose whether they may download files and until which day, and can change it, make a new link or remove them at any time; it applies at once, also where they are signed in.
+### Changed
+- *Revoke all sessions* and resetting the admin password sign these people out as well.
+- The read-only guest is no longer shown the tip about selecting files, nor *Admin only* when opening the settings.
+- Service worker cache version `v365000`.
+
 ## [3.64.0] — 2026-12-28
 ### Added
 - **Bring in chats exported by Telegram Desktop.** Under **Chats → Add chat or link → Telegram Desktop export**, choose the folder of an export, of one chat or of the whole account. You see which chats are in it and how much is new, then their messages and files come in, also for chats that were deleted or that you left. They can be read, searched and asked like any other chat. What you have already is not changed, so a newer export of the same chat only adds what is missing. An export that another account made of a chat you have too becomes a chat of its own.

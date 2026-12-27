@@ -135,7 +135,7 @@ func tokenAllowed(scope string, r *http.Request) bool {
 		if isAuthRoute(p) || p == "/api/logout" || mutatingMethod(r.Method) && p == "/api/config" {
 			return false
 		}
-		for _, pre := range []string{"/api/auth/", "/api/tokens", "/api/webhooks", "/api/maintenance/session", "/api/accounts/auth"} {
+		for _, pre := range []string{"/api/auth/", "/api/tokens", "/api/people", "/api/webhooks", "/api/maintenance/session", "/api/accounts/auth"} {
 			if strings.HasPrefix(p, pre) {
 				return false
 			}

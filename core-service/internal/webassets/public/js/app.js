@@ -448,10 +448,13 @@ async function init() {
         state.role = ac?.role || 'admin';
         state.assistant = !!ac?.assistant;
         state.pictureSearch = !!ac?.pictureSearch;
+        // Somebody who sees chosen chats only: a guest with fewer rooms.
+        state.person = ac?.person || null;
     } catch {
         state.role = 'admin';
     }
-    initFileToken();
+    if (state.person) document.body.dataset.person = state.person.download ? 'download' : 'look';
+    else initFileToken();
     // Dashboard prefs (#143: start page, chat view, custom sidebar
     // folders, new-chat defaults). Fetched now so the start page is
     // known by the time the router starts.
@@ -495,10 +498,10 @@ async function init() {
     const rolePill = document.getElementById('role-pill');
     if (rolePill) {
         if (state.role === 'guest') {
-            rolePill.textContent = 'Guest';
+            rolePill.textContent = state.person?.name || 'Guest';
             rolePill.classList.remove('hidden', 'role-admin');
             rolePill.classList.add('role-guest');
-            rolePill.dataset.i18n = 'header.role.guest';
+            if (!state.person) rolePill.dataset.i18n = 'header.role.guest';
         } else {
             rolePill.classList.add('hidden');
         }
@@ -3788,6 +3791,7 @@ function _maybeShowSelectHint() {
     const touch = window.matchMedia?.('(pointer: coarse)').matches;
     const show =
         touch &&
+        state.role === 'admin' && // guests have nothing to do with a selection
         state.currentPage === 'viewer' &&
         !state.selectMode &&
         _selectableFiles().length > 1;

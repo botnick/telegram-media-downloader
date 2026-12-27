@@ -720,7 +720,7 @@ export function openMediaViewer(index) {
     // Federated rows (file.peer_id !== 'self') get the cluster-proxy
     // form `/files/<peerSidePath>?inline=1&peer=<peerId>`; see media-url.js.
     const url = getMediaUrl(file);
-    const downloadUrl = getDownloadUrl(file) || url;
+    const downloadUrl = getDownloadUrl(file) || (document.body.dataset.person === 'look' ? '' : url);
 
     // Reset every preview container before swapping the new one in. Image +
     // video are first-class so we keep direct refs around for the existing
@@ -1018,10 +1018,14 @@ function _showFallback(file, downloadUrl) {
             <i class="ri-file-line text-6xl text-tg-textSecondary mb-4 inline-block"></i>
             <p class="text-tg-text mb-2 font-medium">${_escape(file.name || title)}</p>
             <p class="text-sm text-tg-textSecondary mb-5">${_escape(msg)}</p>
-            <a href="${_escape(downloadUrl)}" download
+            ${
+                downloadUrl
+                    ? `<a href="${_escape(downloadUrl)}" download
                 class="inline-flex items-center gap-2 px-5 py-2.5 bg-tg-blue hover:bg-tg-darkBlue rounded-lg text-sm text-white font-medium transition">
                 <i class="ri-download-line"></i> <span>${_escape(dlLabel)}</span>
-            </a>
+            </a>`
+                    : ''
+            }
         </div>
     `;
 }

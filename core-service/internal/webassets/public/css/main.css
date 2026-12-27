@@ -3370,6 +3370,12 @@ html.theme-light .chat-row .account-chip {
 body[data-role="guest"] [data-admin-only] {
     display: none !important;
 }
+/* Somebody who sees chosen chats only (Settings → People), and may look but
+   not download. */
+body[data-person] [data-not-person],
+body[data-person="look"] #modal-download {
+    display: none !important;
+}
 /* Onboarding banner is admin-flow only ("paste creds → add account
    → enable group" — every step is a write a guest can't do).
    `initOnboarding` already returns early for guest, this rule is
@@ -3427,6 +3433,13 @@ body[data-page="viewer"] #select-mode-btn {
 .role-pill.role-admin {
     background: rgba(42, 171, 238, 0.15);
     color: var(--tg-blue, #2aabee);
+}
+body[data-person] .role-pill {
+    display: block;
+    max-width: 8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .role-pill.role-guest {
     background: rgba(139, 155, 170, 0.18);
@@ -13505,11 +13518,19 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
     color: var(--tg-text);
     cursor: pointer;
 }
+.hk-chats label[hidden] {
+    display: none;
+}
 .hk-chats input {
     flex-shrink: 0;
     width: 18px;
     height: 18px;
     accent-color: var(--tg-blue);
+}
+.pe-more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 .hk-ok {
     font-size: 14px;

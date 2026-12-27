@@ -73,7 +73,7 @@ func (s ConfigStore) SaveRevoking(ctx context.Context, config map[string]any, ro
 		return err
 	}
 	if role == "all" {
-		_, err = tx.ExecContext(ctx, `DELETE FROM web_sessions`)
+		_, err = tx.ExecContext(ctx, `DELETE FROM web_sessions; DELETE FROM tgdl_person_sessions`)
 	} else if role != "" {
 		_, err = tx.ExecContext(ctx, `DELETE FROM web_sessions WHERE role=?`, role)
 	}

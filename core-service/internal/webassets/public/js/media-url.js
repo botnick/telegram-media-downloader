@@ -100,8 +100,10 @@ export function getMediaUrl(file, opts = {}) {
 /**
  * Convenience wrapper for the explicit "download this file" flow (no
  * inline=1). Same routing as getMediaUrl, just without the inline flag.
+ * null for somebody who may look only.
  */
 export function getDownloadUrl(file) {
+    if (document.body.dataset.person === 'look') return null;
     return getMediaUrl(file, { inline: false });
 }
 

@@ -33,7 +33,7 @@ change passwords or settings, add Telegram accounts or make other tokens.
 
 - `POST /api/login` with `{"password": "..."}` sets the **`tg_dl_session`** cookie (`HttpOnly`, `SameSite=Strict`, path `/`; `Secure` only when `TGDL_SECURE_COOKIES=1`). Send that cookie on every later request.
 - With [two-step sign-in](CONFIGURATION.md#two-step-sign-in) on, the admin password alone answers `403 {"code": "TWO_STEP_REQUIRED"}`. Send both together: `{"password": "...", "code": "123456"}`; `code` is from the app or a recovery code.
-- The password decides the role: the admin password gives **`admin`**, the optional guest password gives **`guest`**.
+- The password decides the role: the admin password gives **`admin`**, the optional guest password gives **`guest`**. The code of a [person](#people) in place of a password signs in as that person.
 - Sessions are stored server-side. They last 7 days by default (`TGDL_SESSION_TTL_DAYS`, or the dashboard's session-length setting, 1–365 days) and are renewed as they are used. Logging out, changing a password, turning guest access off or *Revoke all sessions* deletes them on the server and closes their WebSockets.
 - Until a dashboard password exists (or while the dashboard is disabled), `/api/*`, `/v1/*` and WebSocket requests get `503 {"setupRequired": true}` and pages redirect to `/setup-needed.html`. Set the first password with `tgdl-server setup --password-stdin` (see [Deploy](DEPLOY.md)).
 
@@ -49,6 +49,8 @@ change passwords or settings, add Telegram accounts or make other tokens.
 Without a valid session, API calls get `401 {"error":"Unauthorized"}` and pages redirect to `/login.html`.
 
 Guest sessions are **read-only and allowlisted**. Before any route runs, a guest may only make `GET` requests under `/api/auth_check`, `/api/version`, `/api/downloads`, `/api/groups`, `/api/stats`, `/api/thumbs`, `/api/seekbar/sprite`, `/api/seekbar/meta`, `/api/music`, `/api/playable`, `/api/timeline`, `/api/on-this-day`, `/api/monitor/status` and `/api/files/token`, plus `POST /api/logout`. Guests may also open `/files/…`, `/photos/…` and the WebSocket. Every other API call is admin-only for guests, including some routes whose handler only asks for "a session", such as `/api/config`, `/api/jobs`, `/api/dialogs`, `/api/ai/*` and `/api/update/status`. The tables below mark those as **Admin**.
+
+A [person](CONFIGURATION.md#people) who sees chosen chats has a shorter list of their own: `GET` on `/api/downloads`, `/api/downloads/all`, `/api/downloads/search`, `/api/downloads/{chat}`, `/api/timeline`, `/api/on-this-day`, `/api/music`, `/api/stats`, `/api/groups` (without settings), `/api/groups/{id}/stats`, `files` and `photo`, the thumbnail, seekbar, playable copy, lyrics, transcript and picture text of a file, `/files/…` and `/photos/…`. The answers are about their chats only, and a file or chat that is not theirs is `404`, as if it did not exist. Without permission to download, `/files/…` needs `inline=1` (`403 {"code": "NO_DOWNLOAD"}`). Everything else is `403`. Their WebSocket connects and stays silent.
 
 ### Rate limits
 
@@ -173,7 +175,7 @@ API tokens cannot use these.
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/auth_check` | Public | `{configured, enabled, authenticated, role, setupRequired, guestEnabled}`. |
+| `GET` | `/api/auth_check` | Public | `{configured, enabled, authenticated, role, person, setupRequired, guestEnabled}`. `person` is `{name, download, until}` for someone who sees chosen chats (their `role` reads `guest`), else `null`. |
 | `POST` | `/api/login` | Public | `{password, code?}` → sets the cookie and returns `{success, role}`. Wrong password: `401`. Two-step sign-in on and no `code`: `403` `TWO_STEP_REQUIRED`. Wrong code: `401` with `BAD_CODE` or `CODE_USED`; `429` `TOO_MANY_CODES` after 20 wrong codes in 15 minutes from all callers together. |
 | `POST` | `/api/logout` | Public | Revokes the current session (if any), closes its WebSockets and clears the cookie. |
 | `POST` | `/api/auth/setup` | Public, loopback only | First password, `{password}` (at least 8 characters). Refused through a proxy (`Forwarded`/`X-Forwarded-For` present) or from a non-loopback address. `409` once a password exists. |
@@ -188,6 +190,18 @@ API tokens cannot use these.
 | `POST` | `/api/auth/reset/confirm` | Public | `{token, newPassword, twoStepOff?}` sets a new admin password. Two-step sign-in stays on unless `twoStepOff` is `true`. |
 | `POST` | `/api/maintenance/sessions/revoke-all` | Admin | Signs out every dashboard session. |
 | `POST` | `/api/maintenance/session/export` | Admin | Export one account's saved Telegram session. Requires `{confirm: true, password, accountId}` and re-checks the admin password. |
+
+#### People
+
+API tokens cannot use these. See [People](CONFIGURATION.md#people).
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| `GET` | `/api/people` | Admin | `{people: [{id, name, chats, download, until, created, lastSeen}]}`, times in milliseconds, `until` `0` for no end. |
+| `POST` | `/api/people` | Admin | `{name, chats: [chat ID], download, until}` → `{id, code}`. The code is not shown again; the link for it is `/login.html#<code>`. `400` with a `code`: `NAME`, `CHATS`, `UNTIL`; `409` `TOO_MANY` beyond 200. |
+| `PUT` | `/api/people/{id}` | Admin | The same fields, all of them. Applies at once. |
+| `POST` | `/api/people/{id}/code` | Admin | `{code}`: a new one. The old one stops working and the person is signed out. |
+| `DELETE` | `/api/people/{id}` | Admin | Remove the person and sign them out. |
 
 ## Telegram accounts
 

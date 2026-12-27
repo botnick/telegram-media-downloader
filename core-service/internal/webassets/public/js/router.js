@@ -57,6 +57,8 @@ const GUEST_SETTINGS_SECTIONS = new Set(['video-player', 'appearance']);
 
 function isAdminRoute(path) {
     if (ADMIN_ROUTE_PREFIXES.some((p) => path === p || path.startsWith(p + '/'))) return true;
+    // Albums hold files of every chat; somebody who sees chosen chats has none.
+    if (/^\/albums?(\/|$)/.test(path) && document.body.dataset.person) return true;
     if (path.startsWith('/settings/')) {
         const section = path.slice('/settings/'.length).split('/')[0];
         return !GUEST_SETTINGS_SECTIONS.has(section);

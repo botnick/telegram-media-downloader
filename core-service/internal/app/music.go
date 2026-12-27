@@ -52,6 +52,9 @@ func (a *App) handleMusic(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "ids must be numbers")
 			return
 		}
+		if !a.mayRead(r.Context(), id) {
+			continue
+		}
 		facts, err := a.musicFacts(r.Context(), id)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue

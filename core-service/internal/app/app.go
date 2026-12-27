@@ -133,6 +133,7 @@ type App struct {
 	tokens               tokenStore
 	twoStepPending       *pendingTwoStep // guarded by configMu
 	handler              http.Handler
+	personRoutes         http.Handler // for people who see chosen chats only
 	configMu             sync.Mutex
 	dedupMu              sync.Mutex
 	dedupWG              sync.WaitGroup
@@ -426,8 +427,11 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerPictureSearchRoutes(mux, a)
 	registerReadRoutes(mux, read, a.requireSession)
 	mux.HandleFunc("GET /ws", a.handleWebSocket)
-	mux.Handle("/", newStaticHandler(cfg.Static))
+	static := newStaticHandler(cfg.Static)
+	mux.Handle("/", static)
 	registerPublicAPIRoutes(mux, a)
+	registerPeopleRoutes(mux, a)
+	a.personRoutes = a.newPersonRoutes(static)
 
 	a.handler = a.transportPolicy(newCompressionPool(level).middleware(a.gateway(mux)))
 	stored, err := a.config.Load(ctx)

@@ -410,7 +410,8 @@ type groupAggregate struct {
 
 // Archived entries count: they are still in the library.
 func (a *App) groupAggregates(r *http.Request) ([]groupAggregate, error) {
-	rows, err := a.db.Reader.QueryContext(r.Context(), `SELECT CAST(group_id AS TEXT), COALESCE(MAX(NULLIF(group_name,'')), CAST(group_id AS TEXT)), COUNT(CASE WHEN (file_path IS NOT NULL AND file_path<>'') OR archive_location IS NOT NULL THEN 1 END), COALESCE(SUM(CASE WHEN (file_path IS NOT NULL AND file_path<>'') OR archive_location IS NOT NULL THEN file_size ELSE 0 END),0) FROM downloads GROUP BY group_id ORDER BY group_id`)
+	theirs, args := onlyTheirs(r.Context(), "group_id")
+	rows, err := a.db.Reader.QueryContext(r.Context(), `SELECT CAST(group_id AS TEXT), COALESCE(MAX(NULLIF(group_name,'')), CAST(group_id AS TEXT)), COUNT(CASE WHEN (file_path IS NOT NULL AND file_path<>'') OR archive_location IS NOT NULL THEN 1 END), COALESCE(SUM(CASE WHEN (file_path IS NOT NULL AND file_path<>'') OR archive_location IS NOT NULL THEN file_size ELSE 0 END),0) FROM downloads WHERE 1=1`+theirs+` GROUP BY group_id ORDER BY group_id`, args...)
 	if err != nil {
 		return nil, err
 	}

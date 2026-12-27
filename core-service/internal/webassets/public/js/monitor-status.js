@@ -26,7 +26,8 @@ function notify() {
 }
 
 async function refresh() {
-    if (inFlight) return;
+    // Who sees chosen chats only is not told what the server does.
+    if (inFlight || document.body.dataset.person) return;
     inFlight = true;
     try {
         latest = await api.get('/api/monitor/status');

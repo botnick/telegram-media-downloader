@@ -139,6 +139,9 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	}
 	q.gone = q.gone || truthy(r.URL.Query().Get("gone"))
 	q.tags = append(q.tags, r.URL.Query().Get("tag"))
+	if personOf(r.Context()) != nil && (q.album != 0 || q.like != 0 && !a.mayRead(r.Context(), q.like)) {
+		return nil, 0, errNoAlbum // albums are not theirs to see, nor is that file
+	}
 	if err := a.narrowToAlbum(r.Context(), &q); err != nil {
 		return nil, 0, err
 	}
@@ -168,6 +171,8 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	defer tx.Rollback()
 
 	where, args := galleryNarrowing(q)
+	theirs, theirsArgs := onlyTheirs(r.Context(), "d.group_id")
+	where, args = where+theirs, append(args, theirsArgs...)
 	collected := q.like != 0 || q.album != 0 || q.none || q.gone || q.file != 0
 	for _, tag := range q.tags {
 		if tag = foldTag(tag); tag == "" {

@@ -159,7 +159,9 @@ func (h *Hub) BroadcastBatch(events []Event) {
 }
 func allowed(role string, roles []string) bool {
 	if len(roles) == 0 {
-		return true
+		// Events name chats and files. Somebody who sees only some of the chats
+		// gets none that is not meant for them.
+		return role != "person"
 	}
 	for _, r := range roles {
 		if r == role {

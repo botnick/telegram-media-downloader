@@ -157,6 +157,9 @@ export async function loadSettings() {
             import('./connections.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] browser and apps', e));
+            import('./people.js')
+                .then((m) => m.init())
+                .catch((e) => console.warn('[settings] people', e));
             import('./two-step.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] two-step sign-in', e));
@@ -3728,6 +3731,7 @@ export function renderPowerStatus(st) {
 }
 
 async function loadPowerStatus() {
+    if (document.body.dataset.role === 'guest') return;
     try {
         renderPowerStatus(await api.get('/api/power/status'));
     } catch {

@@ -784,6 +784,18 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("trash schema: %w", err)
 		}
 	}
+	// People who see chosen chats only, and where they are signed in.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_people (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, code TEXT NOT NULL UNIQUE, chats TEXT NOT NULL, download INTEGER NOT NULL DEFAULT 1,
+			until INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL DEFAULT 0)`,
+		`CREATE TABLE IF NOT EXISTS tgdl_person_sessions (token TEXT PRIMARY KEY, person_id INTEGER NOT NULL, issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)`,
+		`CREATE INDEX IF NOT EXISTS idx_person_sessions ON tgdl_person_sessions(person_id)`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("people schema: %w", err)
+		}
+	}
 	var version int
 	// The old runtime placed stories in the message ID namespace. Relocate
 	// only positively identified story rows; keep row IDs, files and metadata.

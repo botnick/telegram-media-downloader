@@ -169,7 +169,7 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   to a collapsed *Backup completed* section at the bottom of the sidebar.
 - **[Import a Telegram Desktop export](CONFIGURATION.md#import-a-telegram-desktop-export)**:
   messages and files of chats you exported, even ones that are gone, become
-  chats you can read, search and ask here Both formats, JSON and web pages
+  chats you can read, search and ask here. Both formats, JSON and web pages
   (HTML), can be read.
 - **Import an existing collection**: match a folder of files downloaded
   earlier (by any app) to the chat's messages by message ID, name and size,
@@ -343,6 +343,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
 - [Two-step sign-in](CONFIGURATION.md#two-step-sign-in): a code from an authenticator app after the
   password, with ten recovery codes.
 - Optional read-only **guest** password; changes are admin-only.
+- **[People](CONFIGURATION.md#people)** who see the files of chosen chats only, each with a link of
+  their own, with or without downloading, until a day you choose.
 - Telegram sessions encrypted at rest with a key in `data/secret.key`.
 - The dashboard loads nothing from other sites: icons, fonts and viewers come
   from your server, so it also works without internet access. (A font you

@@ -221,7 +221,7 @@
                         <p id="all-media-count" class="text-[11px] text-tg-textSecondary" data-i18n="sidebar.all_media_sub">View all files</p>
                     </div>
                 </div>
-                <a href="#/albums" class="flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-tg-hover transition-colors">
+                <a href="#/albums" data-not-person class="flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-tg-hover transition-colors">
                     <div class="tg-avatar tg-avatar-3 w-9 h-9 text-base flex-shrink-0 rounded-lg">
                         <i class="ri-folder-image-fill" aria-hidden="true"></i>
                     </div>
@@ -473,7 +473,7 @@
                             <i class="ri-more-2-fill text-xl text-tg-textSecondary" aria-hidden="true"></i>
                         </button>
                         <div id="header-overflow-menu" class="view-mode-menu" role="menu" aria-labelledby="header-overflow-btn">
-                            <button type="button" data-overflow="albums" role="menuitem">
+                            <button type="button" data-overflow="albums" data-not-person role="menuitem">
                                 <i class="ri-folder-image-line"></i>
                                 <span class="vm-label" data-i18n="albums.title">Albums</span>
                             </button>
@@ -859,6 +859,10 @@
                         <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-apps" aria-selected="false">
                             <i class="ri-puzzle-line" aria-hidden="true"></i>
                             <span data-i18n="apps.title">Browser and apps</span>
+                        </button>
+                        <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-people" aria-selected="false">
+                            <i class="ri-group-line" aria-hidden="true"></i>
+                            <span data-i18n="people.title">People</span>
                         </button>
                         <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-dashboard" aria-selected="false">
                             <i class="ri-layout-left-line" aria-hidden="true"></i>
@@ -1540,6 +1544,11 @@
                     <!-- Browser button, phones and API tokens (js/connections.js renders the card). -->
                     <section id="settings-apps" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
                     <div id="settings-card-apps" data-settings-section="card-apps" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only></div>
+                    </section>
+
+                    <!-- Who else may look, at chosen chats (js/people.js renders the card). -->
+                    <section id="settings-people" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
+                    <div id="settings-card-people" data-settings-section="card-people" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only></div>
                     </section>
 
                     <!-- Dashboard behaviour (#143, js/dashboard-prefs.js): start page,

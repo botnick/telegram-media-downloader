@@ -239,6 +239,10 @@ func (a *App) applyRecoveryPlan(ctx context.Context, plan recoveryPlan) (map[str
 			if _, err := tx.ExecContext(ctx, `UPDATE tgdl_ingest_files SET item=json_set(item,'$.GroupID',?,'$.GroupName',?) WHERE json_extract(item,'$.GroupID')=?`, target, name, plan.id); err != nil {
 				return nil, err
 			}
+			// People who may see this chat go on seeing it.
+			if _, err := tx.ExecContext(ctx, `UPDATE tgdl_people SET chats=(SELECT json_group_array(DISTINCT CASE value WHEN ? THEN ? ELSE value END) FROM json_each(tgdl_people.chats)) WHERE EXISTS(SELECT 1 FROM json_each(tgdl_people.chats) WHERE value=?)`, plan.id, target, plan.id); err != nil {
+				return nil, err
+			}
 			if err := rekeyRecoveryHistory(ctx, tx, plan.id, target, name); err != nil {
 				return nil, err
 			}

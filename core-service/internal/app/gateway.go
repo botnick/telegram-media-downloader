@@ -110,6 +110,7 @@ func (a *App) gateway(next http.Handler) http.Handler {
 			}
 			return
 		}
+		// People have their own routes, see people_routes.go.
 		if sess.Role == "guest" && (strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/v1/")) && !guestAllowed(r) {
 			adminOnly(w)
 			return
@@ -127,6 +128,13 @@ func (a *App) gateway(next http.Handler) http.Handler {
 		}
 		if upgrade && (r.URL.Path == "/" || r.URL.Path == "/ws") {
 			a.handleWebSocket(w, r)
+			return
+		}
+		if sess.Person != nil {
+			if err := a.sessions.PersonSeen(r.Context(), sess.Person); err != nil {
+				a.logf("Person last seen: %v", err)
+			}
+			a.personRoutes.ServeHTTP(w, r)
 			return
 		}
 		next.ServeHTTP(w, r)

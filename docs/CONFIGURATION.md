@@ -19,7 +19,7 @@ port to listen on and how to sit behind a proxy.
 | **Settings → Accounts** | Telegram accounts (phone and login code, or a QR code scanned from the Telegram app; optional 2FA) |
 | **Settings → Downloads** | Concurrent downloads (1–50, the starting point of the [adaptive concurrency](#advanced-settings)), attempts per file (1–20, counting the first), bandwidth limit (0 = unlimited), skip duplicates, [folders for forum topics](#folders-for-forum-topics) (`download.folderLayout`), [keep the computer awake](#keep-the-computer-awake) (`download.preventSleep`) |
 | **Settings → Downloads** (disk) | Library size cap (`maxTotalSize`) and **Auto-rotate when full**, see [disk rotation](#advanced-settings) |
-| **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, HTTP, MTProxy), dashboard and guest passwords, share links, CSP and HTTPS policy, rescue mode, appearance |
+| **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, HTTP, MTProxy), dashboard and guest passwords, [people](#people) who see chosen chats, share links, CSP and HTTPS policy, rescue mode, appearance |
 | **Settings → Dashboard** | Start page (`dashboard.startPage`: `viewer`, `groups`, `queue` or `last`), open chats as media or conversation (`dashboard.chatView`; a chat can override it with `defaultView`), your own sidebar folders (`dashboard.folders`: `[{id, name, chats: [chat ids]}]`, in display order), and defaults for chats added from now on (`newChatDefaults: {filters: {photos, videos, …}, archiveMessages}`; existing chats are not changed), and the sidebar's [new-content badges](#new-content-badges) (`dashboard.unseenBadges`: `unified` (default), `separate`, `both` or `none`) |
 | **Settings → Forward protection** | Protect forwarded copies by default (`forwarding.protect`); a chat can override it |
 | **Chats → a chat** | Monitor on/off, media types, [rules](#download-rules) (`rules`), senders, forum topics and their folder layout (`folderLayout`), [Save all messages](#message-archive) (`archiveMessages`), **Comments…** on a channel (adds its discussion group as a chat with `commentsOf: "<channel id>"`, so the channel's posts copied into the group are skipped), [import an existing folder](#import-an-existing-collection), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
@@ -595,6 +595,35 @@ three things:
 
 The key is shown once and only its hash is stored. **Remove** locks the
 program out at once. See [API tokens](API.md#api-tokens) for how to use one.
+
+### People
+
+**Settings → People** lets someone else look at the files of chosen chats:
+family, a client, a colleague. They see nothing of your other chats and cannot
+change anything.
+
+![A new person: name, chats, whether they may download, and an end date](screenshots/people.webp)
+
+1. Press **Add**, enter a name and tick the chats.
+2. Choose whether they may download files, and a last day if there is one.
+3. Send them the link. They open it and press **Sign in**. It is shown once;
+   only a hash of the code in it is stored.
+
+- **Where the link leads:** to the address you have open at that moment. Make
+  it at your public address for someone outside your network.
+- **What they get:** the library with those chats, with search, dates, the
+  players, transcripts and text in pictures. Albums, saved messages, the queue,
+  the settings and AI are not part of it, and new files show after a reload.
+- **Without downloading** there is no download button and the server refuses
+  the download. A picture or video has to reach the browser to be seen, so
+  someone determined can still keep it.
+- **Changes** to chats, downloading or the last day apply at once, also where
+  they are signed in. **New link** and **Remove** sign them out everywhere.
+- The link works on several devices and for whoever has it: treat it like a
+  password. If it got around, make a new one.
+
+The guest password (**Settings → Dashboard security**) is something else: one
+password for looking at the *whole* library.
 
 ### Two-step sign-in
 
