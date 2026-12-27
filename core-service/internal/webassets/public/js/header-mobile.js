@@ -88,6 +88,7 @@ function setupOverflowMenu() {
     // inside the desktop view-mode-menu). Delegating to .click() keeps
     // the business logic single-sourced.
     const ACTIONS = {
+        albums: () => (window.location.hash = '#/albums'),
         'paste-url': () => document.getElementById('paste-url-btn')?.click(),
         stories: () => document.getElementById('stories-btn')?.click(),
         'backfill-chat': () => document.getElementById('backfill-chat-btn')?.click(),

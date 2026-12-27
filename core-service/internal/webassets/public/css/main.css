@@ -6244,26 +6244,6 @@ body {
         padding: 8px 10px;
         column-gap: 10px;
     }
-    /* Icon-only action buttons; the label stays for screen readers. */
-    #selection-zip > span,
-    #selection-pin > span,
-    #selection-delete > span {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
-        white-space: nowrap;
-    }
-    #selection-zip,
-    #selection-pin,
-    #selection-delete {
-        min-width: 44px;
-        min-height: 36px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-    }
     .fab {
         bottom: calc(56px + 28px + 12px + env(safe-area-inset-bottom));
         right: calc(16px + env(safe-area-inset-right));
@@ -9332,8 +9312,79 @@ html.theme-light .settings-search-hit {
 @media (max-width: 767.98px) {
     #selection-bar .selection-actions {
         flex: 1 0 100%;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(66px, 1fr));
+        gap: 6px;
+    }
+    /* Icon over a small label: every action is in reach and says its name. */
+    #selection-bar .selection-action {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
         justify-content: center;
-        gap: 12px;
+        gap: 2px;
+        min-width: 0;
+        min-height: 48px;
+        padding: 4px;
+        border-radius: 10px;
+        font-size: 11px;
+        line-height: 1.2;
+        text-align: center;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    #selection-bar .selection-action.hidden {
+        display: none;
+    }
+    #selection-bar .selection-action i {
+        font-size: 18px;
+        line-height: 1;
+    }
+}
+/* Wider screens: one row in the middle of the page area, not of the window,
+   where its left end was under the sidebar. Names give way to tooltips when
+   there is no room for them. */
+@media (min-width: 768px) {
+    #selection-bar {
+        --sidebar-half: 10rem;
+        left: calc(50vw + var(--sidebar-half));
+        max-width: calc(100vw - 2 * var(--sidebar-half) - 24px);
+    }
+}
+@media (min-width: 768px) and (max-width: 1199.98px) {
+    #selection-bar {
+        width: max-content;
+        flex-wrap: wrap;
+        justify-content: center;
+        row-gap: 4px;
+        border-radius: 16px;
+    }
+    #selection-bar .selection-sep {
+        display: none;
+    }
+    #selection-bar .selection-actions {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+}
+@media (min-width: 768px) and (max-width: 1599.98px) {
+    #selection-bar .selection-action {
+        min-width: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+    }
+    #selection-bar .selection-action.hidden {
+        display: none;
+    }
+    #selection-bar .selection-action > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
     }
 }
 /* Phones: ✕ already clears + leaves select mode; drop "Clear" to keep
@@ -12335,5 +12386,216 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
     .continue-remove {
         width: 36px;
         height: 36px;
+    }
+}
+
+/* ============================================================
+   Albums and hashtags (js/albums.js)
+   ============================================================ */
+#page-albums {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+.albums-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 4px 0 14px;
+}
+.albums-head h3,
+.albums-tags h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--tg-text);
+}
+.albums-new {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+}
+.albums-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 16px 12px;
+}
+.album-card {
+    position: relative;
+    min-width: 0;
+}
+.album-open {
+    display: block;
+    border-radius: 10px;
+}
+.album-cover {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--tg-panel);
+    color: var(--tg-textSecondary);
+    font-size: 34px;
+}
+.album-cover img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.album-name {
+    display: block;
+    margin-top: 8px;
+    padding-right: 40px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--tg-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.album-count {
+    display: block;
+    font-size: 12px;
+    color: var(--tg-textSecondary);
+}
+.album-more {
+    position: absolute;
+    right: -4px;
+    bottom: 0;
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    color: var(--tg-textSecondary);
+    font-size: 18px;
+}
+.album-more:hover {
+    background: var(--tg-hover);
+    color: var(--tg-text);
+}
+.album-open:focus-visible,
+.album-more:focus-visible,
+.album-tag:focus-visible,
+.caption-tag:focus-visible,
+.album-pick-row:focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+}
+.albums-hint {
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--tg-textSecondary);
+}
+.albums-empty,
+.albums-loading {
+    padding: 40px 16px;
+    text-align: center;
+    color: var(--tg-text);
+}
+.albums-empty i,
+.albums-loading i {
+    font-size: 40px;
+    color: var(--tg-textSecondary);
+}
+.albums-empty .albums-hint {
+    max-width: 26rem;
+    margin: 6px auto 0;
+}
+.albums-tags {
+    margin: 28px 0 24px;
+}
+.albums-tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+.album-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--tg-panel);
+    color: var(--tg-text);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.album-tag span {
+    color: var(--tg-textSecondary);
+    font-variant-numeric: tabular-nums;
+}
+.album-tag:hover {
+    background: var(--tg-hover);
+}
+.album-tag.is-more,
+.caption-tag {
+    color: var(--tg-blue);
+}
+.caption-tag:hover {
+    text-decoration: underline;
+}
+.album-pick {
+    display: flex;
+    flex-direction: column;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+.album-pick-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 8px;
+    border-radius: 8px;
+    text-align: left;
+    font-size: 14px;
+    color: var(--tg-text);
+}
+.album-pick-row:hover {
+    background: var(--tg-hover);
+}
+.album-pick-row i {
+    font-size: 20px;
+    color: var(--tg-textSecondary);
+}
+.album-pick-row.is-new,
+.album-pick-row.is-new i,
+.album-pick-row[aria-checked='true'] i,
+.album-pick-row[aria-checked='mixed'] i {
+    color: var(--tg-blue);
+}
+.album-pick-row span {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.album-pick-row small {
+    font-size: 12px;
+    color: var(--tg-textSecondary);
+}
+.album-pick-foot {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 14px;
+}
+@media (max-width: 640px) {
+    .albums-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .album-tag {
+        min-height: 40px;
     }
 }

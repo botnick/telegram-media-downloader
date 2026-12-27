@@ -221,6 +221,15 @@
                         <p id="all-media-count" class="text-[11px] text-tg-textSecondary" data-i18n="sidebar.all_media_sub">View all files</p>
                     </div>
                 </div>
+                <a href="#/albums" class="flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-tg-hover transition-colors">
+                    <div class="tg-avatar tg-avatar-3 w-9 h-9 text-base flex-shrink-0 rounded-lg">
+                        <i class="ri-folder-image-fill" aria-hidden="true"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <h3 class="font-medium text-tg-text text-sm" data-i18n="albums.title">Albums</h3>
+                        <p class="text-[11px] text-tg-textSecondary" data-i18n="albums.sidebar_sub">Collections and hashtags</p>
+                    </div>
+                </a>
             </div>
 
 
@@ -446,6 +455,10 @@
                             <i class="ri-more-2-fill text-xl text-tg-textSecondary" aria-hidden="true"></i>
                         </button>
                         <div id="header-overflow-menu" class="view-mode-menu" role="menu" aria-labelledby="header-overflow-btn">
+                            <button type="button" data-overflow="albums" role="menuitem">
+                                <i class="ri-folder-image-line"></i>
+                                <span class="vm-label" data-i18n="albums.title">Albums</span>
+                            </button>
                             <button type="button" data-overflow="paste-url" data-admin-only role="menuitem">
                                 <i class="ri-link-m"></i>
                                 <span class="vm-label" data-i18n="header.paste_link">Download from a Telegram link</span>
@@ -512,6 +525,11 @@
                             data-i18n-placeholder="gallery.search.placeholder" placeholder="Search files and captions"
                             data-i18n-aria-label="gallery.search.label" aria-label="Search the library by file name, caption or chat name">
                         <span id="gallery-search-count" class="gallery-search-count hidden" aria-live="polite"></span>
+                        <button type="button" id="gallery-search-save" class="gallery-search-clear hidden" data-admin-only
+                            data-i18n-aria-label="albums.save_search" aria-label="Save search as album"
+                            data-i18n-title="albums.save_search" title="Save search as album">
+                            <i class="ri-bookmark-line" aria-hidden="true"></i>
+                        </button>
                         <button type="button" id="gallery-search-clear" class="gallery-search-clear hidden"
                             data-i18n-aria-label="gallery.search.clear" aria-label="Clear search"
                             data-i18n-title="gallery.search.clear" title="Clear search">
@@ -4593,11 +4611,19 @@
             <i class="ri-archive-line" aria-hidden="true"></i> <span data-i18n="viewer.selection.zip">Download ZIP</span>
         </button>
         <button id="selection-forward" type="button" class="selection-action px-3 py-1 rounded-full bg-green-500/20 text-green-300 hover:bg-green-500/30" data-admin-only title="Forward selected media">
-            <i class="ri-send-plane-line" aria-hidden="true"></i> <span>Forward</span>
+            <i class="ri-send-plane-line" aria-hidden="true"></i> <span data-i18n="gallery.context.forward">Forward</span>
         </button>
         <button id="selection-pin" type="button" class="selection-action px-3 py-1 rounded-full bg-yellow-500/20 text-yellow-300 hover:bg-yellow-500/30" data-admin-only
             data-i18n-title="favorites.pin" title="Pin">
             <i class="ri-pushpin-2-line" aria-hidden="true"></i> <span data-i18n="favorites.pin">Pin</span>
+        </button>
+        <button id="selection-album" type="button" class="selection-action px-3 py-1 rounded-full bg-tg-blue/10 text-tg-text hover:bg-tg-blue/20" data-admin-only
+            data-i18n-title="albums.add" title="Add to album">
+            <i class="ri-folder-add-line" aria-hidden="true"></i> <span data-i18n="albums.album">Album</span>
+        </button>
+        <button id="selection-album-remove" type="button" class="selection-action px-3 py-1 rounded-full bg-tg-blue/10 text-tg-text hover:bg-tg-blue/20 hidden" data-admin-only
+            data-i18n-title="albums.remove" title="Take out of this album">
+            <i class="ri-folder-reduce-line" aria-hidden="true"></i> <span data-i18n="albums.remove_short">Take out</span>
         </button>
         <button id="selection-archive" type="button" class="selection-action px-3 py-1 rounded-full bg-tg-blue/10 text-tg-text hover:bg-tg-blue/20" data-admin-only
             data-i18n-title="archive.move" title="Move to archive">

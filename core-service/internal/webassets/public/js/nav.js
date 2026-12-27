@@ -24,6 +24,7 @@ import { groupOfTool, getGroup, groupHref } from './tools-catalog.js';
 // Page (renderPage name) → nav place (data-page / data-nav value).
 const PLACE = {
     viewer: 'viewer',
+    albums: 'viewer', // albums and hashtags (#/albums)
     groups: 'groups',
     backfill: 'groups',
     chat: 'groups', // a chat's details page (#/groups/<id>, js/chat-details.js)
@@ -120,8 +121,12 @@ function _syncToolStrip(page) {
 // another page; from inside the library it goes to All Media.
 function _syncLibraryLinks(page) {
     const id = state.currentGroupId;
-    const href =
-        page !== 'viewer' && id != null ? `#/viewer/${encodeURIComponent(String(id))}` : '#/viewer';
+    const c = state.collection;
+    let href = '#/viewer';
+    if (page !== 'viewer' && page !== 'albums') {
+        if (id != null) href = `#/viewer/${encodeURIComponent(String(id))}`;
+        else if (c) href = `#/${c.kind}/${encodeURIComponent(c.id)}`;
+    }
     for (const a of document.querySelectorAll('a[data-library-link]')) a.setAttribute('href', href);
 }
 

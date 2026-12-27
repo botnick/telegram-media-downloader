@@ -359,6 +359,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerSimilarRoutes(mux, a)
 	registerTelegramViewRoutes(mux, a)
 	registerWatchRoutes(mux, a)
+	registerAlbumRoutes(mux, a)
 	registerFaststartRoutes(mux, a)
 	registerThumbRoutes(mux, a)
 	registerSeekbarRoutes(mux, a)

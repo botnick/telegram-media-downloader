@@ -275,6 +275,14 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `GET` | `/api/downloads/search` | Guest | Search the library: `q` is matched against file names, captions and chat names; every word has to be found, `"a phrase"` as it is. Best match first, `order=newest` for the latest download first, or `sort`. |
 | `GET` | `/api/downloads/undated` | Guest | `{left, reading}`: files whose post date was not read yet, and whether an account is connected to read them. |
 | `GET` | `/api/downloads/{id}` | Guest | Downloads of one chat (`{id}` is the chat ID). |
+| `GET` | `/api/albums` | Guest | Albums by name with `count`, `cover` (a download ID) and, for a saved search, `search`. |
+| `GET` | `/api/albums/{id}` | Guest | Name and search of one album. Its files: `album={id}` on `/api/downloads/all` and `/api/downloads/search`. |
+| `GET` | `/api/albums/hashtags` | Guest | Hashtags in captions, most used first (`limit`). Their files: `tag=` on the same lists. |
+| `POST` | `/api/albums` | Admin | Create: `{name, ids}`, or `{name, search: {q, type, groupId, tag}}` for a saved search. |
+| `PATCH` | `/api/albums/{id}` | Admin | Rename: `{name}`. |
+| `DELETE` | `/api/albums/{id}` | Admin | Delete the album. Its files stay. |
+| `POST` | `/api/albums/{id}/files` | Admin | Add `{ids}`, or take them out with `remove: true`. |
+| `POST` | `/api/albums/containing` | Admin | How many of `{ids}` each album has. |
 | `GET` | `/api/watch` | Admin | Unfinished videos and recordings of 5 minutes or more, latest first, as in the library lists. `watched` is the part played (0 to 1), `watchLeft` the seconds left. |
 | `GET` | `/api/watch/{id}` | Admin | `{known, position, duration, done}` of one file, in seconds. |
 | `PUT` | `/api/watch/{id}` | Admin | Save `{position, duration}` in seconds; near the end the file counts as `done`. |

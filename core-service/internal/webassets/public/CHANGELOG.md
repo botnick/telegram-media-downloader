@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.37.0] — 2026-12-27
+### Added
+- **Albums.** Select files in the library and press **Album** to put them in one, or use **Add to album** in a file's ⋮ menu. A file can be in several albums; nothing is copied or moved. Albums are in the sidebar, on a phone under **⋮ → Albums**.
+  - **A search can be an album.** Search for something and press the bookmark in the search box: the album always shows what the search finds, files that arrive later too. It remembers the chat and the type as well.
+  - An album opens like the rest of the library, with the type tabs, the order and a search inside it. **Take out** removes files from it, and deleting an album keeps its files.
+- **Hashtags.** The Albums page lists the hashtags in the captions of your files with their number, so a library is sorted by topic without doing anything. Tap one to see its files. The hashtags in the viewer's caption can be tapped too.
+- When look-alikes are deleted, the kept file takes over their albums.
+- `/api/albums` endpoints; `album` and `tag` for the library lists. Guests can look at albums, not change them.
+### Changed
+- Service worker cache version `v337000`.
+### Fixed
+- The bar with the actions for selected files was partly under the sidebar on many computer screens, and on phones some of its buttons could not be reached. It now stays in the page and every action is visible.
+
 ## [3.36.0] — 2026-12-27
 ### Added
 - **Continue where you left off, on every device.** Stop a video on the computer and it goes on from the same second on the phone. Until now each browser only knew its own place. Closing the tab in the middle is fine too.

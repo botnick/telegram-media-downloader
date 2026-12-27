@@ -483,8 +483,12 @@ func (a *App) handleSimilarKeep(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			for _, row := range rows {
-				if _, err := tx.ExecContext(r.Context(), `UPDATE downloads SET pinned=1 WHERE id=? AND COALESCE(pinned,0)=0 AND EXISTS(SELECT 1 FROM downloads WHERE id=? AND pinned=1)`, g.Keep, row); err == nil {
+				_, err := tx.ExecContext(r.Context(), `UPDATE downloads SET pinned=1 WHERE id=? AND COALESCE(pinned,0)=0 AND EXISTS(SELECT 1 FROM downloads WHERE id=? AND pinned=1)`, g.Keep, row)
+				if err == nil {
 					_, err = tx.ExecContext(r.Context(), `UPDATE downloads SET caption=(SELECT caption FROM downloads WHERE id=?) WHERE id=? AND COALESCE(caption,'')=''`, row, g.Keep)
+				}
+				if err == nil {
+					_, err = tx.ExecContext(r.Context(), `INSERT OR IGNORE INTO tgdl_album_files(album_id,download_id,added_at) SELECT album_id,?,added_at FROM tgdl_album_files WHERE download_id=?`, g.Keep, row)
 				}
 				if err != nil {
 					writeJSONError(w, http.StatusInternalServerError, "database update failed")

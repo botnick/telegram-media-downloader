@@ -167,6 +167,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - Library with thumbnails, search in file names and captions, sorting by
   download, post date or size, type filters, pinning, bulk delete and bulk
   ZIP download.
+- Albums: put files together by hand, or save a search as an album that keeps
+  itself up to date. Hashtags in captions are listed and open the same way.
 - Continue watching: a video or long recording goes on from the same second in
   every browser you sign in with; the unfinished ones are listed above All
   Media.

@@ -16,6 +16,10 @@ import (
 func (a *App) handleAPIDownloadsAll(w http.ResponseWriter, r *http.Request) {
 	page, limit := galleryPageLimit(r.URL.Query(), 500, false)
 	files, total, err := a.queryGalleryFiles(r, galleryQuery{typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), sort: r.URL.Query().Get("sort"), limit: limit, offset: (page - 1) * limit})
+	if errors.Is(err, errNoAlbum) {
+		albumError(w, err)
+		return
+	}
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "database downloads query failed")
 		return
@@ -31,6 +35,10 @@ func (a *App) handleAPIDownloadsGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	page, limit := galleryPageLimit(r.URL.Query(), 500, true)
 	files, total, err := a.queryGalleryFiles(r, galleryQuery{perGroup: true, groupID: groupID, typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), sort: r.URL.Query().Get("sort"), limit: limit, offset: max(0, (page-1)*limit)})
+	if errors.Is(err, errNoAlbum) {
+		albumError(w, err)
+		return
+	}
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "database downloads query failed")
 		return
@@ -46,6 +54,10 @@ func (a *App) handleAPIDownloadsSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	files, total, err := a.queryGalleryFiles(r, galleryQuery{newest: r.URL.Query().Get("order") == "newest", search: q, groupID: r.URL.Query().Get("groupId"), typeName: r.URL.Query().Get("type"), pinnedOnly: truthy(r.URL.Query().Get("pinned")), pinnedFirst: truthy(r.URL.Query().Get("pinnedFirst")), sort: r.URL.Query().Get("sort"), limit: limit, offset: (page - 1) * limit})
+	if errors.Is(err, errNoAlbum) {
+		albumError(w, err)
+		return
+	}
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "database search query failed")
 		return
@@ -57,6 +69,9 @@ type galleryQuery struct {
 	groupID, search, typeName, sort           string
 	pinnedOnly, pinnedFirst, newest, perGroup bool
 	watching                                  bool
+	album                                     int64    // files of this album
+	tags                                      []string // files with all of these hashtags
+	none                                      bool     // asks for two things that exclude each other
 	limit, offset                             int
 }
 
@@ -86,6 +101,13 @@ func truthy(value string) bool { return value == "1" || strings.EqualFold(value,
 // Query failures of the search index are returned, not hidden. A search that
 // finds nothing by words looks for the text as typed inside names.
 func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]any, int64, error) {
+	if q.album == 0 {
+		q.album, _ = strconv.ParseInt(r.URL.Query().Get("album"), 10, 64)
+	}
+	q.tags = append(q.tags, r.URL.Query().Get("tag"))
+	if err := a.narrowToAlbum(r.Context(), &q); err != nil {
+		return nil, 0, err
+	}
 	config, err := a.config.Load(r.Context())
 	if err != nil {
 		return nil, 0, err
@@ -101,6 +123,21 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	defer tx.Rollback()
 
 	where, args := galleryNarrowing(q)
+	collected := q.album != 0 || q.none
+	for _, tag := range q.tags {
+		if tag = foldTag(tag); tag == "" {
+			continue
+		}
+		ids, err := taggedFiles(r.Context(), tx, tag)
+		if err != nil {
+			return nil, 0, err
+		}
+		where += " AND d.id IN (SELECT value FROM json_each(?))"
+		args = append(args, ids)
+		collected = true
+	}
+	// Albums and tags are about this library's own files.
+	peers = peers && !collected
 	from := " FROM downloads d LEFT JOIN seekbar_sprites sb ON sb.download_id = d.id"
 	order := "d.created_at DESC, d.id DESC"
 	localColumns := `d.id, CAST(d.group_id AS TEXT) AS group_id, d.group_name, d.file_name,
@@ -309,6 +346,13 @@ func galleryNarrowing(q galleryQuery) (string, []any) {
 	}
 	if q.watching {
 		where += watchingWhere()
+	}
+	if q.album != 0 {
+		where += " AND d.id IN (SELECT download_id FROM tgdl_album_files WHERE album_id = ?)"
+		args = append(args, q.album)
+	}
+	if q.none {
+		where += " AND 0 = 1"
 	}
 	return where, args
 }

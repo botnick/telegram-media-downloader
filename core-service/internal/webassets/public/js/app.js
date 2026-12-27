@@ -79,6 +79,7 @@ import { showQueuePage, initQueue } from './queue.js';
 import { initHeaderMobile, pushLogToNotify } from './header-mobile.js';
 import { setupDragDropLink } from './dragdrop-link.js';
 import { setupMiniPlayer, shrinkToMini, dismiss as dismissMiniPlayer } from './mini-player.js';
+import { openAlbumPicker, removeFromAlbum, createAlbum, albumHref } from './albums.js';
 import { setupContinueRow, showContinueRow, watchedBarHtml } from './watch.js';
 import { wireChangelogTrigger } from './changelog-viewer.js';
 import * as WakeLock from './wake-lock.js';
@@ -1184,6 +1185,12 @@ function renderPage(page, params = {}) {
         el.className = 'hidden';
         document.getElementById('content-area')?.appendChild(el);
     }
+    if (page === 'albums' && !document.getElementById('page-albums')) {
+        const el = document.createElement('div');
+        el.id = 'page-albums';
+        el.className = 'hidden';
+        document.getElementById('content-area')?.appendChild(el);
+    }
     if (page === 'search' && !document.getElementById('page-search')) {
         const el = document.createElement('div');
         el.id = 'page-search';
@@ -1291,6 +1298,12 @@ function renderPage(page, params = {}) {
         import('./import.js')
             .then((m) => m.showImport({ groupId: params.groupId, name }))
             .catch((e) => console.error('import', e));
+    } else if (page === 'albums') {
+        _setPageText('title', 'albums.title', 'Albums');
+        _setPageText('subtitle', 'albums.subtitle', 'Your own collections and saved searches');
+        import('./albums.js')
+            .then((m) => m.showAlbums())
+            .catch((e) => console.error('albums', e));
     } else if (page === 'search') {
         _setPageText('title', 'search.title', 'Search messages');
         _setPageText('subtitle', 'search.subtitle', 'Saved messages of every chat');
@@ -1366,7 +1379,7 @@ function renderPage(page, params = {}) {
             if (prevPage !== 'viewer' && _galleryLoadedFor(_galleryViewKey())) {
                 _restoreGalleryChrome();
             }
-        } else {
+        } else if (!params.collection) {
             const opts = _allMediaOpts;
             _allMediaOpts = null;
             showAllMedia(opts || undefined);
@@ -1544,6 +1557,10 @@ function registerRoutes() {
         }
         renderPage('groups');
     });
+    // Albums and hashtags (js/albums.js); one of them opens in the gallery.
+    router.route('/albums', () => renderPage('albums'));
+    router.route('/album/:id', ({ params }) => _openCollection({ kind: 'album', id: Number(params.id) || 0 }));
+    router.route('/tag/:tag', ({ params }) => _openCollection({ kind: 'tag', id: params.tag, name: `#${params.tag}` }));
     // Search over every saved message (js/message-search.js).
     router.route('/search', () => renderPage('search'));
     // A chat's archived conversation (#126, js/conversation.js).
@@ -2109,7 +2126,58 @@ function openGroup(groupId, groupName) {
     else navigateTo(target);
 }
 
+// An album or a hashtag: All Media narrowed to its files.
+async function _openCollection(c) {
+    const same = state.collection?.kind === c.kind && state.collection.id === c.id;
+    if (same && _galleryLoadedFor(_galleryViewKey())) {
+        const came = state.currentPage;
+        renderPage('viewer', { collection: true });
+        _paintCollectionHead();
+        if (came !== 'viewer') _restoreGalleryChrome();
+        return;
+    }
+    state.collection = c;
+    state.currentGroup = null;
+    state.currentGroupId = null;
+    state.viewerPeerScope = null;
+    state.page = 1;
+    state.hasMore = true;
+    state.files = [];
+    resetGalleryFilter();
+    renderPage('viewer', { collection: true });
+    _paintCollectionHead();
+    _setPageText('subtitle', 'viewer.subtitle.loading', 'Loading...');
+    loadAllFiles();
+    if (c.kind !== 'album') return;
+    try {
+        const album = await api.get(`/api/albums/${c.id}`);
+        Object.assign(c, { name: album.name, search: album.search });
+    } catch (e) {
+        if (state.collection !== c) return;
+        if (e?.status === 404) {
+            state.collection = null;
+            showToast(i18nT('albums.gone', 'This album is not there any more.'), 'info');
+            router.navigate('#/albums', { replace: true });
+        }
+        return;
+    }
+    if (state.collection === c && state.currentPage === 'viewer') _paintCollectionHead();
+}
+
+function _paintCollectionHead() {
+    const c = state.collection;
+    if (!c) return;
+    if (c.name) _setPageRaw('title', c.name);
+    else _setPageText('title', 'albums.title', 'Albums');
+    updateHeaderAvatar(null, null);
+    const el = document.getElementById('header-avatar');
+    if (el) el.innerHTML = `<i class="${c.kind === 'tag' ? 'ri-hashtag' : 'ri-folder-image-line'}"></i>`;
+    syncGalleryToolbar();
+    updateSelectionBar();
+}
+
 function _showGroup(groupId, groupName) {
+    state.collection = null;
     state.currentGroupId = groupId;
     // Always reconcile with the canonical store so the modal/header never
     // show a stale "Unknown" or numeric id when /api/groups/refresh-info
@@ -2144,6 +2212,7 @@ const PAGE_HEADER_ICON = {
     backfill: 'ri-history-line',
     queue: 'ri-list-check-2',
     search: 'ri-search-eye-line',
+    albums: 'ri-folder-image-line',
     settings: 'ri-settings-3-line',
     maintenance: 'ri-tools-line',
     'maintenance-duplicates': 'ri-file-copy-2-line',
@@ -2357,6 +2426,7 @@ function _galleryLoadedFor(key) {
 function _syncContinueRow() {
     showContinueRow(
         !state.currentGroupId &&
+            !state.collection &&
             !state.viewerPeerScope &&
             !state.searchQuery &&
             !state.pinnedFilter &&
@@ -2386,13 +2456,14 @@ let _allMediaOpts = null; // showAllMedia() options carried across the hash chan
 function showAllMedia(opts) {
     // In a chat (#/viewer/<id>): switch the URL to #/viewer first; its
     // route comes back here with the same options.
-    if (state.currentPage === 'viewer' && /^#\/viewer\/./.test(location.hash)) {
+    if (state.currentPage === 'viewer' && /^#\/(viewer|album|tag)\/./.test(location.hash)) {
         _allMediaOpts = opts || null;
         navigateTo('viewer');
         return;
     }
     const force = opts?.force === true;
-    const wasAllMedia = state.currentGroupId == null && !state.viewerPeerScope;
+    const wasAllMedia = state.currentGroupId == null && !state.viewerPeerScope && !state.collection;
+    state.collection = null;
     state.currentGroup = null;
     state.currentGroupId = null;
     // Clear any per-view peer narrowing left over from a sidebar
@@ -2478,6 +2549,8 @@ const FILES_PER_PAGE = _isMobileViewport() ? 50 : 100;
 //   2. Otherwise honour `state.galleryScope` (the chip selection).
 // See media-url.js for the matching tile + viewer URL routing.
 function _galleryScopeQs() {
+    const c = state.collection;
+    if (c) return `&${c.kind}=${encodeURIComponent(c.id)}`;
     const viewerScope = state.viewerPeerScope;
     if (viewerScope) {
         return `&include=peers&peerId=${encodeURIComponent(viewerScope)}`;
@@ -3229,6 +3302,7 @@ function renderGalleryEmptyState() {
     const actionsEl = document.getElementById('empty-state-actions');
     const isAdmin = state.role === 'admin';
     const groupId = state.currentGroupId;
+    const collection = state.collection;
 
     let title,
         body,
@@ -3275,7 +3349,7 @@ function renderGalleryEmptyState() {
             icon: 'ri-close-circle-line',
             onClick: () => clearGallerySearch(),
         });
-        if (groupId) {
+        if (groupId || collection) {
             actions.push({
                 label: i18nT('gallery.search.everywhere', 'Search all media'),
                 icon: 'ri-gallery-line',
@@ -3292,6 +3366,18 @@ function renderGalleryEmptyState() {
             `Filters on: ${activeFilters.join(' · ')}. Clear them to see everything.`,
         );
         actions.push(clearFiltersAction);
+    } else if (collection) {
+        icon = collection.kind === 'tag' ? 'ri-hashtag' : 'ri-folder-image-line';
+        title = i18nT('albums.empty_album', 'Nothing in here yet');
+        body =
+            collection.kind === 'tag' || collection.search
+                ? i18nT('albums.empty_search', 'No file matches at the moment.')
+                : i18nT('albums.empty_album_hint', 'Select files in the library and press Album.');
+        actions.push({
+            label: i18nT('sidebar.all_media', 'All Media'),
+            icon: 'ri-gallery-line',
+            onClick: () => showAllMedia(),
+        });
     } else if (groupId) {
         icon = 'ri-folder-open-line';
         title = i18nT('viewer.empty.group_title', 'No downloaded media for this group yet');
@@ -3500,10 +3586,14 @@ function updateSelectionBar() {
     document
         .getElementById('selection-all')
         ?.classList.toggle('hidden', count > 0 && count >= loaded);
-    for (const id of ['selection-clear', 'selection-zip', 'selection-pin', 'selection-delete', 'selection-forward']) {
+    for (const id of ['selection-clear', 'selection-zip', 'selection-pin', 'selection-album', 'selection-album-remove', 'selection-delete', 'selection-forward']) {
         const b = document.getElementById(id);
         if (b) b.disabled = count === 0;
     }
+    const c = state.collection;
+    document
+        .getElementById('selection-album-remove')
+        ?.classList.toggle('hidden', !(state.role === 'admin' && c?.kind === 'album' && c.name && !c.search));
     if (bar) bar.classList.toggle('hidden', !show);
     if (state.selectMode) _dismissSelectHint();
 }
@@ -3916,6 +4006,26 @@ async function setupMediaSearch() {
                 'error',
             );
         }
+    });
+
+    // Selection-bar: into an album, or out of the open one.
+    document.getElementById('selection-album')?.addEventListener('click', async () => {
+        const ids = bulkDeleteTargets(state.selected || [], state.files).ids;
+        if (ids.length) await openAlbumPicker(ids);
+        else if (state.selected?.size) showToast(i18nT('albums.only_own', 'Files of another dashboard cannot go into an album.'), 'info');
+    });
+    document.getElementById('selection-album-remove')?.addEventListener('click', async () => {
+        const c = state.collection;
+        const ids = bulkDeleteTargets(state.selected || [], state.files).ids;
+        if (!c || !ids.length || !(await removeFromAlbum(c, ids))) return;
+        exitSelectMode();
+        if (state.collection === c) _reloadGallery();
+    });
+    // The open album changed in the picker: show what it holds now.
+    window.addEventListener('tgdl:album-changed', (e) => {
+        if (state.collection?.kind !== 'album' || state.collection.id !== e.detail?.id) return;
+        exitSelectMode();
+        _reloadGallery();
     });
 
     // Selection-bar: Pin / Unpin. Toggles every selected tile's pinned
@@ -4572,7 +4682,21 @@ function setupMediaTabs() {
         });
     });
     _paintTypeTabs();
-    setupGalleryToolbar({ reload: _reloadGallery, setType: setGalleryType });
+    setupGalleryToolbar({
+        reload: _reloadGallery,
+        setType: setGalleryType,
+        saveSearch: async () => {
+            const c = state.collection;
+            const type = state.currentFilter && state.currentFilter !== 'all' ? state.currentFilter : '';
+            const base = c?.kind === 'tag' ? { tag: c.id } : c?.search || {};
+            const q = [base.q, state.searchQuery].filter(Boolean).join(' ');
+            const made = await createAlbum({
+                search: { ...base, q, type: type || base.type || '', groupId: state.currentGroupId ? String(state.currentGroupId) : base.groupId || '' },
+                name: state.searchQuery || c?.name?.replace(/^#/, '') || '',
+            });
+            if (made) navigateTo(albumHref(made.id));
+        },
+    });
     setupContinueRow({
         galleryFiles: () => _galleryFilesRef || [],
         open(files, index) {

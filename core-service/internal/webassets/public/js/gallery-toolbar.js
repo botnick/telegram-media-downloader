@@ -89,6 +89,7 @@ const $ = (id) => document.getElementById(id);
  * Wire the toolbar once. Hooks:
  *   reload()          — refetch page 1 of the current gallery view
  *   setType(type)     — switch the type tab (same path as a tab click)
+ *   saveSearch()      — keep what is shown as an album
  */
 export function setupGalleryToolbar(hooks = {}) {
     _hooks = hooks;
@@ -136,6 +137,7 @@ export function setupGalleryToolbar(hooks = {}) {
         input.focus();
     });
     filterBtn?.addEventListener('click', openFilterSheet);
+    $('gallery-search-save')?.addEventListener('click', () => _hooks.saveSearch?.());
     onLanguageChange(() => syncGalleryToolbar());
     syncGalleryToolbar();
 }
@@ -155,6 +157,11 @@ function _apply(raw) {
 function _syncClear() {
     const input = $('gallery-search-input');
     $('gallery-search-clear')?.classList.toggle('hidden', !input?.value);
+    // Offered for a search, and for a hashtag as it is. Not for one inside a
+    // hand-made album: a saved search cannot stand for that.
+    const c = state.collection;
+    const savable = c?.kind === 'album' ? c.search && state.searchQuery : state.searchQuery || c?.kind === 'tag';
+    $('gallery-search-save')?.classList.toggle('hidden', !(state.role === 'admin' && savable && !state.viewerPeerScope));
 }
 
 /** Drop the query without reloading (the caller is about to load a new view). */
@@ -218,7 +225,9 @@ export function syncGalleryToolbar() {
     const input = $('gallery-search-input');
     if (input) {
         const inGroup = !!state.currentGroupId;
-        input.placeholder = inGroup
+        input.placeholder = state.collection
+            ? i18nT('gallery.search.placeholder_album', 'Search in here')
+            : inGroup
             ? i18nT('gallery.search.placeholder_group', 'Search this chat')
             : i18nT('gallery.search.placeholder', 'Search files and captions');
         if ((input.value || '').trim() !== (state.searchQuery || '')) {

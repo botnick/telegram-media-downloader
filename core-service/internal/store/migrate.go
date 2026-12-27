@@ -509,6 +509,21 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 		updated_at INTEGER NOT NULL)`); err != nil {
 		return 0, fmt.Errorf("watch schema: %w", err)
 	}
+	// Albums; one with a search (JSON) finds its files by itself.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_albums (
+			id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+			search TEXT, created_at INTEGER NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS tgdl_album_files (
+			album_id INTEGER NOT NULL REFERENCES tgdl_albums(id) ON DELETE CASCADE,
+			download_id INTEGER NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,
+			added_at INTEGER NOT NULL, PRIMARY KEY(album_id, download_id)) WITHOUT ROWID`,
+		`CREATE INDEX IF NOT EXISTS idx_album_files_download ON tgdl_album_files(download_id)`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("albums schema: %w", err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_downloads_topic ON downloads(group_id, topic_id, id) WHERE topic_id IS NOT NULL`); err != nil {
 		return 0, err
 	}

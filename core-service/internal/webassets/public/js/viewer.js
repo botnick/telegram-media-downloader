@@ -8,6 +8,7 @@ import { pushOverlay, popOverlay } from './overlay-history.js';
 import { ws } from './ws.js';
 import { syncTranscript, closeTranscript } from './viewer-transcript.js';
 import { toggleCaptions } from './viewer-captions.js';
+import { captionInto } from './albums.js';
 import { followPlayback, isFinished, resumeAllowed } from './watch.js';
 import { renderTextInto, renderCodeInto, renderMarkdownInto, langFromExt } from './viewer-text.js';
 import { renderArchiveInto } from './viewer-archive.js';
@@ -952,7 +953,7 @@ export function openMediaViewer(index) {
 function _syncPostText(file) {
     const el = document.getElementById('modal-post-text');
     if (!el) return;
-    el.textContent = (file.caption || '').trim();
+    captionInto(el, (file.caption || '').trim(), closeMediaViewer);
     el.classList.toggle('hidden', !el.textContent);
     el.setAttribute('aria-expanded', 'false');
     el.scrollTop = 0;

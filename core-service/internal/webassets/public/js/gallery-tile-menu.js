@@ -59,6 +59,13 @@ function _items(tile, file) {
             run: () => pinChip.click(),
         });
     }
+    if (local && admin) {
+        items.push({
+            icon: 'ri-folder-add-line',
+            label: i18nT('albums.add', 'Add to album'),
+            run: async () => (await import('./albums.js')).openAlbumPicker([file.id]),
+        });
+    }
     const href = getDownloadUrl(file);
     if (href && file.storage !== 'offline') {
         items.push({
