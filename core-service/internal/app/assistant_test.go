@@ -155,7 +155,7 @@ func TestAssistantAnswersFromMessages(t *testing.T) {
 	}
 	f.say(func(_, system, text string) (int, string) {
 		if strings.Contains(system, "search of someone's saved") {
-			return 200, `{"words":["รหัส","ไวไฟ","wi-fi","password"],"from":"","to":"","chat":"","who":""}`
+			return 200, `{"language":"Thai","words":["รหัส","ไวไฟ"],"words_in_English":["wi-fi","password"],"from":"","to":"","chat":"","who":""}`
 		}
 		return 200, "It is moonlight99 [2]."
 	})
@@ -164,7 +164,7 @@ func TestAssistantAnswersFromMessages(t *testing.T) {
 		t.Fatalf("%q %v", got, events)
 	}
 	question := f.texts[len(f.texts)-1]
-	for _, want := range []string{"sunflower88", "moonlight99", "I take the cool box", "Question: รหัสไวไฟบ้านพักคืออะไร"} { // also what stands next to them
+	for _, want := range []string{"sunflower88", "moonlight99", "I take the cool box", "Question: รหัสไวไฟบ้านพักคืออะไร\n\n(Answer in Thai.)"} { // also what stands next to them
 		if !strings.Contains(question, want) {
 			t.Errorf("%q is missing in %s", want, question)
 		}
@@ -258,8 +258,8 @@ func TestAssistantFindsByDateAndName(t *testing.T) {
 	if terms["check in"] != 1 || terms["check"] != 0.5 || terms["arriv"] != 0.4 || terms["ไวไฟ"] != 1 || len(terms) != 5 {
 		t.Errorf("%v", terms)
 	}
-	if got := a.writtenIn(t.Context()); !strings.Contains(got, "Thai") || !strings.Contains(got, "English") || strings.Contains(got, "Russian") {
-		t.Errorf("%s", got)
+	if got := a.writtenIn(t.Context()); !slices.Equal(got, []string{"English", "Thai"}) {
+		t.Errorf("%q", got)
 	}
 	if parts := splitLines([]string{"aaaa", "bbbb", "cccc"}, 10); len(parts) != 2 || parts[1] != "cccc\n" {
 		t.Errorf("%q", parts)

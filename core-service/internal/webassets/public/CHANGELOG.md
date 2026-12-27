@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.59.0] — 2026-12-28
+### Added
+- **The bot answers questions.** End a text to the bot with a question mark, or write it after `/ask`, and it answers from your saved messages, with a link to each message and a button for each file. Needs a model under **Settings → AI**. **Ask AI** under the files the bot found does the same.
+- The bot also finds files by what they show, when search by picture is on.
+### Changed
+- **Ask** finds more: it looks for the words in every language your messages are written in, and reads what was said last in the chats that fit. Answers keep to the language of the question.
+- Service worker cache version `v359000`.
+
 ## [3.58.0] — 2026-12-28
 ### Added
 - **Search by picture.** Describe what you remember, like “dog on a beach” or “ถนนในป่า”, and the search of the library finds the photo, or the moment in a video. It works in about a hundred languages, on your own server, without a graphics card. Switch it on under **Settings → Search by picture**; the model (286 MB) is downloaded once.

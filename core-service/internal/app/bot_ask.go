@@ -42,6 +42,9 @@ const (
 // askedFor is what to look for, or "" when it is no question.
 func askedFor(text string) string {
 	text = strings.Join(strings.Fields(text), " ")
+	if _, ok := botQuestion(text); ok {
+		return truncateRunes(text, askMostRunes)
+	}
 	if text == "/new" || text != "" && !strings.HasPrefix(text, "/") && len([]rune(text)) <= askMaxRunes {
 		return text
 	}
@@ -61,7 +64,7 @@ func askQuery(text string) galleryQuery {
 			words = append(words, word)
 		}
 	}
-	q.search = strings.Join(words, " ")
+	q.search, q.shown = strings.Join(words, " "), true
 	return q
 }
 
@@ -85,6 +88,7 @@ func (s *alertService) setMenu(ctx context.Context, client botapi.Client, token 
 	defer cancel()
 	if err := client.SetCommands(attempt, chat, []botapi.Command{
 		{Command: "new", Description: alertText(lang, "menu_new")},
+		{Command: "ask", Description: alertText(lang, "menu_ask")},
 		{Command: "help", Description: alertText(lang, "menu_help")},
 	}); err != nil && ctx.Err() == nil {
 		s.logf("the bot's menu was not set: %v", err)
@@ -132,7 +136,15 @@ func (s *alertService) pressed(ctx context.Context, client botapi.Client, token 
 		s.answer(ctx, token, func(ctx context.Context, client botapi.Client) error {
 			return s.sendHits(ctx, client, chat, lang, question.ID, askedFor(question.Text), int(number))
 		})
-	case kind == "more":
+	case kind == "ask" && question != nil && askedFor(question.Text) != "":
+		s.answer(ctx, token, func(ctx context.Context, client botapi.Client) error {
+			text := askedFor(question.Text)
+			if words, ok := botQuestion(text); ok {
+				text = words
+			}
+			return s.sendAnswer(ctx, client, chat, lang, question.ID, text)
+		})
+	case kind == "more" || kind == "ask":
 		note = alertText(lang, "ask_again")
 	}
 	if err := client.Answer(ctx, press.ID, note); err != nil && ctx.Err() == nil {
@@ -141,6 +153,10 @@ func (s *alertService) pressed(ctx context.Context, client botapi.Client, token 
 }
 
 func (s *alertService) sendHits(ctx context.Context, client botapi.Client, chat int64, lang string, to int64, text string, offset int) error {
+	assistant := s.app.assistant.copyState().on()
+	if question, ok := botQuestion(text); ok && (assistant || strings.HasPrefix(text, "/")) {
+		return s.sendAnswer(ctx, client, chat, lang, to, question)
+	}
 	_ = client.Busy(ctx, chat, "typing")
 	q := askQuery(text)
 	q.limit, q.offset = askHits, offset
@@ -149,6 +165,9 @@ func (s *alertService) sendHits(ctx context.Context, client botapi.Client, chat 
 		s.logf("search failed: %v", err)
 		_, err = client.Reply(ctx, chat, to, alertText(lang, "save_later"))
 		return err
+	}
+	if len(files) == 0 && assistant && !q.today && len(q.tags) == 0 && len([]rune(text)) >= 8 {
+		return s.sendAnswer(ctx, client, chat, lang, to, text) // a sentence, not a name
 	}
 	if len(files) == 0 {
 		key := "ask_none"
@@ -183,6 +202,9 @@ func (s *alertService) sendHits(ctx context.Context, client botapi.Client, chat 
 	if next := offset + len(files); int64(next) < total {
 		more := alertText(lang, "ask_more", "from", n(next+1), "to", n(int(min(total, int64(next+askHits)))))
 		buttons = append(buttons, []botapi.Button{{Text: more, Data: "more:" + n(next)}})
+	}
+	if assistant && !q.today && offset == 0 {
+		buttons = append(buttons, []botapi.Button{{Text: alertText(lang, "ai_button"), Data: "ask:0"}})
 	}
 	post := botapi.Post{ReplyTo: to, Text: truncateUnits(strings.Join(lines, "\n"), askCaptionMax), Buttons: buttons}
 	if sheet := s.sheet(ctx, files, offset); sheet != nil {

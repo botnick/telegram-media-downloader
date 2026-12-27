@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"regexp"
@@ -29,44 +30,89 @@ const (
 	askFromFiles  = 15
 	askAroundBest = 10 // the best messages bring what was written next to them
 	askTextRunes  = 600
+	askLatest     = 25 // of a chat with good hits
 	askFew        = 15 // hits that are too few to rely on
 )
 
-var askForm = json.RawMessage(`{"type":"object","properties":{"words":{"type":"array","items":{"type":"string"},"maxItems":16},"from":{"type":"string"},"to":{"type":"string"},"chat":{"type":"string"},"who":{"type":"string"}},"required":["words","from","to","chat","who"],"additionalProperties":false}`)
+// askForm asks for the words once for each language the messages are written
+// in. A list of its own for each is what small models do not forget.
+func askForm(languages []string) json.RawMessage {
+	list := map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 8}
+	text := map[string]any{"type": "string"}
+	fields := map[string]any{"language": text, "words": list, "from": text, "to": text, "chat": text, "who": text}
+	required := []string{"language", "words"}
+	for _, language := range languages {
+		name := "words_in_" + language
+		fields[name] = list
+		required = append(required, name)
+	}
+	raw, _ := json.Marshal(map[string]any{"type": "object", "properties": fields, "required": append(required, "from", "to", "chat", "who"), "additionalProperties": false})
+	return raw
+}
+
+// readPlan reads the answer to askForm.
+func readPlan(answer string) (plan askPlan, err error) {
+	if err = llm.ReadJSON(answer, &plan); err != nil {
+		return plan, err
+	}
+	fields := map[string]json.RawMessage{}
+	if err = llm.ReadJSON(answer, &fields); err != nil {
+		return plan, err
+	}
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		var more []string
+		if strings.HasPrefix(name, "words_in_") && json.Unmarshal(fields[name], &more) == nil {
+			plan.Words = append(plan.Words, more...)
+		}
+	}
+	return plan, nil
+}
 
 // askPlan is the search a model makes of a question.
 type askPlan struct {
-	Words []string `json:"words"`
-	From  string   `json:"from"`
-	To    string   `json:"to"`
-	Chat  string   `json:"chat"`
-	Who   string   `json:"who"`
+	Language string   `json:"language"` // of the question
+	Words    []string `json:"words"`
+	From     string   `json:"from"`
+	To       string   `json:"to"`
+	Chat     string   `json:"chat"`
+	Who      string   `json:"who"`
 }
 
-func askPlanPrompt(now time.Time, languages string) string {
+func askPlanPrompt(now time.Time, languages []string) string {
 	day := func(t time.Time) string { return t.Format("2006-01-02") }
 	week := now.AddDate(0, 0, -int(now.Weekday()+6)%7)
 	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	example := func(language, words, chat, who, from, to string, translated map[string]string) string {
+		out := `{"language":"` + language + `","words":[` + words + `]`
+		for _, language := range languages {
+			out += `,"words_in_` + language + `":[` + translated[language] + `]`
+		}
+		return out + fmt.Sprintf(`,"from":"%s","to":"%s","chat":"%s","who":"%s"}`, from, to, chat, who)
+	}
+	yesterday, lastWeek, weekEnd := day(now.AddDate(0, 0, -1)), day(week.AddDate(0, 0, -7)), day(week.AddDate(0, 0, -1))
 	return fmt.Sprintf(`You turn a question into a search of someone's saved Telegram messages and files. The question can be in any language.
-words: 4 to 14 single words or short terms that are likely to stand in the message, the caption or the file name. First in the language of the question, then the same in every language the messages are written in, which are mostly: %s. Add other common spellings, short forms and synonyms. Use the simplest form of a word. In languages without spaces give the shortest useful words. Leave out dates, names of chats and words for the kind of file.
+language: the English name of the language the question is written in.
+words: 2 to 8 single words or short terms, in the language of the question, that are likely to stand in the message, the caption or the file name. Add other spellings, short forms and synonyms. Use the simplest form of a word. In languages without spaces give the shortest useful words. Leave out dates, names of chats and words for the kind of file.
+words_in_...: the same words in that language, 2 to 8 of them, because the messages are written in it. Always fill them.
 from, to: the first and the last day meant, as YYYY-MM-DD, or empty when the question names no time.
 chat: the name of the chat or group it names, or empty. who: the name of the person who wrote or sent it, or empty.
 Today is %s, %s. Yesterday: %s. This week: from %s. Last week: %s to %s. This month: from %s. Last month: %s to %s. Last year: %d-01-01 to %d-12-31.
-Examples, for messages in English and Thai:
-"What did Ann send me yesterday?" {"words":[],"from":"%s","to":"%s","chat":"","who":"Ann"}
-"¿cuánto costó la cena con el equipo?" {"words":["cena","restaurante","cuenta","dinner","restaurant","bill","paid","มื้อเย็น","ร้านอาหาร","ค่าอาหาร","จ่าย"],"from":"","to":"","chat":"","who":""}
-"ลิงก์ประชุมในกลุ่มงานอาทิตย์ที่แล้ว" {"words":["ประชุม","ลิงก์","meeting","link","zoom","meet"],"from":"%s","to":"%s","chat":"งาน","who":""}`, languages,
-		now.Weekday(), day(now), day(now.AddDate(0, 0, -1)), day(week), day(week.AddDate(0, 0, -7)), day(week.AddDate(0, 0, -1)),
-		day(month), day(month.AddDate(0, -1, 0)), day(month.AddDate(0, 0, -1)), now.Year()-1, now.Year()-1,
-		day(now.AddDate(0, 0, -1)), day(now.AddDate(0, 0, -1)), day(week.AddDate(0, 0, -7)), day(week.AddDate(0, 0, -1)))
+Examples:
+"What did Ann send me yesterday?" %s
+"¿cuánto costó la cena con el equipo?" %s
+"ลิงก์ประชุมในกลุ่มงานอาทิตย์ที่แล้ว" %s`,
+		now.Weekday(), day(now), yesterday, day(week), lastWeek, weekEnd, day(month), day(month.AddDate(0, -1, 0)), day(month.AddDate(0, 0, -1)), now.Year()-1, now.Year()-1,
+		example("English", ``, "", "Ann", yesterday, yesterday, nil),
+		example("Spanish", `"cena","restaurante","cuenta","pagar"`, "", "", "", "", map[string]string{"English": `"dinner","restaurant","bill","paid","cost"`, "Thai": `"มื้อเย็น","ร้านอาหาร","ค่าอาหาร","จ่าย"`, "Chinese": `"晚餐","晚饭","餐厅","付"`, "Russian": `"ужин","ресторан","счет","заплат"`}),
+		example("Thai", `"ประชุม","ลิงก์"`, "งาน", "", lastWeek, weekEnd, map[string]string{"English": `"meeting","link","zoom","meet"`, "Thai": `"ประชุม","ลิงก์","ลิงค์"`, "Chinese": `"会议","链接"`, "Russian": `"встреча","ссылка","созвон"`}))
 }
 
 // writtenIn names the languages of the newest messages, as far as their
 // letters tell.
-func (a *App) writtenIn(ctx context.Context) string {
+func (a *App) writtenIn(ctx context.Context) []string {
 	rows, err := a.db.Reader.QueryContext(ctx, `SELECT text FROM tgdl_chat_messages WHERE service IS NULL AND text<>'' ORDER BY rowid DESC LIMIT 1500`)
 	if err != nil {
-		return "English"
+		return []string{"English"}
 	}
 	defer rows.Close()
 	scripts := []struct {
@@ -74,8 +120,8 @@ func (a *App) writtenIn(ctx context.Context) string {
 		table *unicode.RangeTable
 		count int
 	}{
-		{"English or another language in Latin letters", unicode.Latin, 0}, {"Thai", unicode.Thai, 0}, {"Japanese", unicode.Hiragana, 0}, {"Chinese", unicode.Han, 0}, {"Korean", unicode.Hangul, 0},
-		{"Russian or another language in Cyrillic letters", unicode.Cyrillic, 0}, {"Arabic or Persian", unicode.Arabic, 0}, {"Hindi", unicode.Devanagari, 0}, {"Hebrew", unicode.Hebrew, 0}, {"Greek", unicode.Greek, 0},
+		{"English", unicode.Latin, 0}, {"Thai", unicode.Thai, 0}, {"Japanese", unicode.Hiragana, 0}, {"Chinese", unicode.Han, 0}, {"Korean", unicode.Hangul, 0},
+		{"Russian", unicode.Cyrillic, 0}, {"Arabic", unicode.Arabic, 0}, {"Hindi", unicode.Devanagari, 0}, {"Hebrew", unicode.Hebrew, 0}, {"Greek", unicode.Greek, 0},
 	}
 	total := 0
 	for rows.Next() {
@@ -98,15 +144,15 @@ func (a *App) writtenIn(ctx context.Context) string {
 		return b.count - a.count
 	})
 	var names []string
-	for _, one := range scripts[:4] {
-		if one.count*20 >= total && one.count > 0 {
+	for _, one := range scripts[:3] {
+		if one.count*50 >= total && one.count > 0 {
 			names = append(names, one.name)
 		}
 	}
 	if len(names) == 0 {
-		return "English"
+		return []string{"English"}
 	}
-	return strings.Join(names, "; ")
+	return names
 }
 
 // assistantHit is a message or a file an answer can use.
@@ -296,6 +342,29 @@ func (a *App) assistantFind(ctx context.Context, plan askPlan, only string, zone
 			return nil, err
 		}
 	}
+	// What was said last where the best ones stand: a later message may have
+	// changed it in other words.
+	places := []string{}
+	for _, r := range best[:min(len(best), 3)] {
+		if !slices.Contains(places, r.group) {
+			places = append(places, r.group)
+		}
+	}
+	for _, group := range places[:min(len(places), 2)] {
+		if dated {
+			break
+		}
+		late := map[string]*assistantHit{}
+		if err := a.assistantMessages(ctx, late, names, nil, `m.rowid IN (SELECT rowid FROM tgdl_chat_messages WHERE service IS NULL AND text<>'' AND group_id=? ORDER BY date DESC LIMIT ?)`, group, askLatest); err != nil {
+			return nil, err
+		}
+		for key, h := range late {
+			if old := hits[key]; old == nil {
+				h.score = 0.05
+				hits[key] = h
+			}
+		}
+	}
 	if len(hits) < askFew && !dated {
 		// The words may be others than those of the messages, above all in
 		// another language. Most questions are about what was said lately.
@@ -312,7 +381,14 @@ func (a *App) assistantFind(ctx context.Context, plan askPlan, only string, zone
 	slices.SortFunc(all, func(a, b *assistantHit) int {
 		return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(b.Date, a.Date), cmp.Compare(b.ID, a.ID))
 	})
-	return all, nil
+	// The same words again and again say nothing new.
+	said := map[string]bool{}
+	return slices.DeleteFunc(all, func(h *assistantHit) bool {
+		key := h.GroupID + "|" + strings.ToLower(strings.Join(strings.Fields(h.Text), " "))
+		again := said[key]
+		said[key] = true
+		return again
+	}), nil
 }
 
 type askTerm struct {
@@ -557,50 +633,54 @@ func (s *assistantService) handleAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, out := r.Context(), newEvents(w)
-	zone := assistantZone(body.Timezone)
+	if err := s.answerQuestion(ctx, q, body.Chat, assistantZone(body.Timezone), out.emit); err != nil && ctx.Err() == nil {
+		out.problem(err)
+	}
+}
+
+// answerQuestion tells emit what happens, in the events of docs/API.md.
+func (s *assistantService) answerQuestion(ctx context.Context, q, chat string, zone *time.Location, emit func(kind string, fields map[string]any)) error {
 	now := time.Now().In(zone)
-	out.emit("step", map[string]any{"step": "search"})
-	prompt := askPlanPrompt(now, s.app.writtenIn(ctx))
+	emit("step", map[string]any{"step": "search"})
+	languages := s.app.writtenIn(ctx)
 	raw, _, err := s.ask(ctx, func(int) llm.Ask {
-		return llm.Ask{Messages: []llm.Message{{Role: "system", Text: prompt}, {Role: "user", Text: q}}, Most: 1200, Schema: askForm}
+		return llm.Ask{Messages: []llm.Message{{Role: "system", Text: askPlanPrompt(now, languages)}, {Role: "user", Text: q}}, Most: 1200, Schema: askForm(languages)}
 	}, nil)
 	if err != nil {
-		if ctx.Err() == nil {
-			out.problem(err)
-		}
-		return
+		return err
 	}
-	var plan askPlan
-	if llm.ReadJSON(raw, &plan) != nil || len(plan.Words) == 0 && plan.Who == "" && plan.Chat == "" && plan.From == "" {
+	plan, err := readPlan(raw)
+	if err != nil || len(plan.Words) == 0 && plan.Who == "" && plan.Chat == "" && plan.From == "" {
 		plan.Words = strings.Fields(q) // better than nothing
 	}
-	hits, err := s.app.assistantFind(ctx, plan, body.Chat, zone)
+	hits, err := s.app.assistantFind(ctx, plan, chat, zone)
 	if err != nil {
 		s.logf("search: %v", err)
-		out.problem(err)
-		return
+		return err
 	}
 	if len(hits) == 0 {
-		out.emit("done", map[string]any{"none": true, "words": plan.Words})
-		return
+		emit("done", map[string]any{"none": true, "words": plan.Words})
+		return nil
+	}
+	language := plan.Language
+	if !languageName.MatchString(language) {
+		language = "the language of the question"
 	}
 	var picked []*assistantHit
 	_, by, err := s.ask(ctx, func(room int) llm.Ask {
 		var text string
 		picked, text = assistantSources(hits, room-2500, zone)
-		out.emit("sources", map[string]any{"sources": picked, "words": plan.Words})
+		emit("sources", map[string]any{"sources": picked, "words": plan.Words})
 		return llm.Ask{
-			Messages: []llm.Message{{Role: "system", Text: fmt.Sprintf(askAnswerPrompt, now.Format("Monday, 2006-01-02"))}, {Role: "user", Text: text + "\n\nQuestion: " + q}},
-			Most:     1500, Heard: func(piece string) { out.emit("text", map[string]any{"text": piece}) },
+			Messages: []llm.Message{{Role: "system", Text: fmt.Sprintf(askAnswerPrompt, now.Format("Monday, 2006-01-02"))}, {Role: "user", Text: text + "\n\nQuestion: " + q + "\n\n(Answer in " + language + ".)"}},
+			Most:     1500, Heard: func(piece string) { emit("text", map[string]any{"text": piece}) },
 		}
-	}, func() { out.emit("again", nil) })
+	}, func() { emit("again", nil) })
 	if err != nil {
-		if ctx.Err() == nil {
-			out.problem(err)
-		}
-		return
+		return err
 	}
-	out.emit("done", map[string]any{"by": by})
+	emit("done", map[string]any{"by": by})
+	return nil
 }
 
 const (

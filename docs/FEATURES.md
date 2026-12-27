@@ -236,7 +236,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
 - **[AI](CONFIGURATION.md#ai)**: ask your messages and files a question in any
   language and get an answer with links to where it comes from, or catch up on
   a chat you missed. With a model that runs on your server, or services with a
-  free allowance (Google, OpenRouter, Groq, Z.ai, Cloudflare), or your own Ollama.
+  free allowance (Google, OpenRouter, Groq, Z.ai, Cloudflare), or your own Ollama. The
+  Telegram bot answers questions, too.
 - **[Search by picture](CONFIGURATION.md#search-by-picture)**: describe a photo
   or a moment in a video in your own language and find it, or open one and ask
   for more like it. Built in, no graphics card, no picture leaves the server.

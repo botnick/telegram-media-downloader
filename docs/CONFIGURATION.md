@@ -610,6 +610,15 @@ and the button with the number sends the file itself.
 
 ![A word sent to the bot, its answer with nine numbered pictures, and the chosen file](screenshots/ask-the-bot.webp)
 
+- With a model connected under [AI](#ai), the bot answers questions from your
+  saved messages: end the text with a question mark, or write it after `/ask`.
+  A sentence that matches no file is taken as a question, too, and **Ask AI**
+  under the found files does the same. The answer lists the messages it comes
+  from, with a link to each and a button for each file. A model on a small
+  server may need a few minutes.
+
+  ![Two questions to the bot and its answers with links to the messages](screenshots/bot-answers.webp)
+
 - `#tag` finds a hashtag, also together with words. `/new` shows what arrived
   in the last 24 hours.
 - Under a file, **Open post** leads to the post on Telegram and **Open in
