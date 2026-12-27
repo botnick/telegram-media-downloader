@@ -440,6 +440,48 @@ there.
 - It is on for newly connected bots. For a bot connected before 3.38.0 it
   is off until you switch it on. A bot cannot be read by two programs.
 
+### Tell other apps
+
+**Settings → Tell other apps → Add** sends word of what happens here to other
+programs. It works without a Telegram bot.
+
+![Discord, ntfy, Jellyfin and Home Assistant connected](screenshots/webhooks.webp)
+
+| Where | The address | What arrives |
+|---|---|---|
+| Discord | Channel settings → Integrations → Webhooks → *Copy Webhook URL*. Add `?thread_id=…` for a thread | One message, with up to 4 small pictures if switched on. Those are then stored by Discord |
+| ntfy | The topic, such as `https://ntfy.sh/my-topic` or on your own server; an access token for a protected topic | A notification on your phone. On ntfy.sh anyone who knows the topic can read along |
+| Jellyfin | The address you open it with, and an API key (Dashboard → API Keys) | It scans its libraries when new files have arrived. Add the downloads folder to a library first |
+| Home Assistant, n8n, scripts | Any `http://` or `https://` address | JSON, see [Webhooks](API.md#webhooks) |
+
+- **New files** are told once the burst they came with is over (8 seconds of
+  quiet, one minute at most; Jellyfin 30 seconds and 10 minutes), so an album
+  or a backfill does not make a message for each file. You can choose the chats.
+- **Problems** are the ones the [Telegram bot](#telegram-alerts) reports: disk
+  almost full or downloads paused, an account signed out, monitoring down,
+  files that could not be backed up. Each is told when it starts and when it
+  is over. The limit for the disk and the time of the daily summary are those
+  of the bot (5 GB and 09:00 while there is none).
+- **Send a test** uses what is in the form, before you save it.
+- When the other side does not answer, it is tried again after a minute, then
+  less and less often, at most an hour apart. New files are not forgotten
+  meanwhile; problems are dropped after a day. The list shows the last error.
+- The server must be able to reach the address; it may be in your own network.
+  Telegram proxies are not used for it, and redirects are not followed.
+
+In Home Assistant, an automation with the trigger *Webhook* gets the message
+as `trigger.json`:
+
+```yaml
+triggers:
+  - trigger: webhook
+    webhook_id: tgdl
+actions:
+  - action: notify.notify
+    data:
+      message: "{{ trigger.json.text }}"
+```
+
 ### Speech to text
 
 **Settings → Speech to text** turns what is said in videos and voice

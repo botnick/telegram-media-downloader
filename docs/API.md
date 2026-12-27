@@ -107,6 +107,44 @@ curl -b jar http://localhost:3000/api/stats
 The days are `trash.days` in `POST /api/config` (0 to 3650, 0 = off). Sockets
 of admins get `trash_changed`.
 
+## Webhooks
+
+What [Tell other apps](CONFIGURATION.md#tell-other-apps) sends to an address of
+the kind `json`, by `POST` with the event also in the header `X-Tgdl-Event`:
+
+```json
+{
+  "event": "files", "sentAt": "2026-12-27T15:04:05Z", "version": "3.44.0",
+  "text": "New files: 1 (1.2 MB)\n• Nature Shots: Sunrise",
+  "count": 1, "size": 1258291,
+  "files": [{
+    "id": 812, "name": "IMG_812.jpg", "type": "photo", "size": 1258291,
+    "path": "Nature Shots/images/IMG_812.jpg", "caption": "Sunrise",
+    "messageId": 4711, "postedAt": "2026-12-27T15:03:58Z",
+    "chat": {"id": "-1001234567890", "name": "Nature Shots"}
+  }]
+}
+```
+
+`path` is inside the downloads folder. More than 100 files come in several
+requests. Other events have only `text` and, for problems, `over` (false when
+it starts, true when it ends): `disk_low`, `disk_paused`, `disk_ok`, `account`,
+`account_ok`, `monitor`, `monitor_ok`, `backup`, `daily`, `test`. Answer with
+any `2xx`; anything else is tried again, after `Retry-After` if you send it.
+
+With a signing key, `X-Tgdl-Signature` is `sha256=` and the HMAC-SHA256 of the
+body in hexadecimal.
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| `GET` | `/api/webhooks` | Admin | `{webhooks: [{id, name, kind, host, hasKey, enabled, events, chats, pictures, lastSentAt, lastError, waiting}]}`; never the address or key. |
+| `POST` | `/api/webhooks` | Admin | `{kind, url, token, name, events: {files, problems, daily}, chats, pictures, lang, timezone}`; `kind` is `discord`, `ntfy`, `jellyfin` or `json`. |
+| `PUT` | `/api/webhooks/{id}` | Admin | The same fields; what is missing stays, also `url` and `token`. `enabled` switches it on or off. |
+| `DELETE` | `/api/webhooks/{id}` | Admin | Remove it with its address. |
+| `POST` | `/api/webhooks/test` | Admin | The same fields, or `{id}` of a saved one. Sends a test now → `422` with the reason when it fails. |
+
+API tokens cannot use these.
+
 ## Tokens
 
 | Method | Path | Access | Notes |

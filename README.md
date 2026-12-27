@@ -173,6 +173,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Optional disk rotation (deletes the oldest downloads over a size cap),
   periodic integrity sweep, database and file verification, recovery tools
 - Processing history of every download attempt and forward (30 days)
+- New files, problems and a daily summary sent to Discord, ntfy, Jellyfin, Home
+  Assistant or any address that takes JSON
 - Prometheus `/metrics`; `FFMPEG_HWACCEL` hardware decoding for thumbnails
 
 **Security**
@@ -207,6 +209,12 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Pick from Telegram</b> — look first, download only what you tick</td>
     <td align="center"><b>Text in pictures</b> — find a photo or video by the words in it</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/webhooks.webp" alt="Settings with Discord, ntfy, Jellyfin and Home Assistant connected"></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><b>Tell other apps</b> — Discord, ntfy, Jellyfin, Home Assistant and others</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/continue-watching.webp" alt="Library with a row of videos that were not finished"></td>

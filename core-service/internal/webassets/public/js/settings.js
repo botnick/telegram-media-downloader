@@ -142,6 +142,9 @@ export async function loadSettings() {
             import('./telegram-alerts.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] telegram alerts', e));
+            import('./webhooks.js')
+                .then((m) => m.init())
+                .catch((e) => console.warn('[settings] webhooks', e));
             import('./speech-settings.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] speech to text', e));

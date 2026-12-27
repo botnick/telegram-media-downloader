@@ -13116,3 +13116,83 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
 .toast-action:hover {
     background: rgb(255 255 255 / 0.32);
 }
+
+/* ---- Webhooks (js/webhooks.js) ---- */
+.hk-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 60px;
+    padding: 10px 0;
+    text-align: left;
+}
+.hk-row + .hk-row {
+    border-top: 1px solid color-mix(in srgb, var(--tg-textSecondary) 16%, transparent);
+}
+.hk-row > i:first-child {
+    flex-shrink: 0;
+    width: 24px;
+    font-size: 22px;
+    text-align: center;
+    color: var(--tg-blue);
+}
+.hk-row > i:last-child {
+    flex-shrink: 0;
+    font-size: 20px;
+    color: var(--tg-textSecondary);
+}
+.hk-row .st-text {
+    flex: 1;
+}
+.hk-row:hover .st-label {
+    color: var(--tg-blue);
+}
+.hk-row:focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+    border-radius: 6px;
+}
+.hk-error,
+.hk-remove {
+    color: var(--tg-red);
+}
+.hk-add {
+    margin-top: 12px;
+}
+.hk-events {
+    margin-top: 0;
+}
+.hk-events:empty {
+    display: none;
+}
+.hk-events .st-row[hidden] {
+    display: none;
+}
+.hk-chats {
+    max-height: 200px;
+    margin-top: 8px;
+    overflow-y: auto;
+}
+.hk-chats label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    font-size: 14px;
+    color: var(--tg-text);
+    cursor: pointer;
+}
+.hk-chats input {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--tg-blue);
+}
+.hk-ok {
+    font-size: 14px;
+    color: var(--tg-green);
+}
+.hk-ok.hidden {
+    display: none;
+}

@@ -206,6 +206,7 @@ type App struct {
 	nsfw                 *nsfwRuntime
 	faces                *facesService
 	alerts               *alertService
+	hooks                *hookService
 	speech               *speechService
 	pictureText          *pictureTextService
 }
@@ -272,6 +273,10 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.httpOptions, a.proxyPolicy, a.apiRL = cfg.HTTP, proxy, newRateLimiter(10000, time.Minute)
 	a.seekbar = newSeekbarState()
 	a.faces = newFacesService(a)
+	a.hooks = newHookService(a)
+	if err := a.hooks.load(ctx); err != nil && a.output != nil {
+		fmt.Fprintf(a.output, "Webhooks: %v\n", err)
+	}
 	a.alerts = newAlertService(a)
 	a.speech = newSpeechService(a)
 	a.pictureText = newPictureTextService(a)
@@ -375,6 +380,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerWatchRoutes(mux, a)
 	registerAlbumRoutes(mux, a)
 	registerTrashRoutes(mux, a)
+	registerHookRoutes(mux, a)
 	registerFaststartRoutes(mux, a)
 	registerThumbRoutes(mux, a)
 	registerSeekbarRoutes(mux, a)

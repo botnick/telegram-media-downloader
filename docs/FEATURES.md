@@ -203,6 +203,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   also run [on a faster computer](CONFIGURATION.md#speech-engine-on-another-computer)
   that several dashboards share. Any other server or cloud service with the
   OpenAI transcription API works too.
+- **[Tell other apps](CONFIGURATION.md#tell-other-apps)**: new files, problems and a daily summary
+  to Discord, ntfy, Jellyfin, Home Assistant, n8n or a script.
 - **[Button in Telegram Web](CONFIGURATION.md#browser-and-apps)**: save a post to your server from the
   browser (extension or userscript), and from the share menu of Android.
 - **[Text in pictures](CONFIGURATION.md#text-in-pictures)**: find photos and

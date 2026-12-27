@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.44.0] — 2026-12-27
+### Added
+- **Tell other apps.** Under **Settings → Tell other apps**, send word of new files, problems and the daily summary to:
+  - **Discord**: a message in a channel, with small pictures if you like;
+  - **ntfy**: a notification on your phone, through ntfy.sh or your own server;
+  - **Jellyfin**: it looks for new videos as soon as some arrive;
+  - **Home Assistant, n8n, a script and others**: the details of each file as JSON, signed if you give a key.
+- **Send a test** before saving shows at once whether it works, and why not.
+- Choose the chats whose new files are told. Files that arrive together make one message.
+- While the other side is down nothing is lost: it is tried again, and after a restart it goes on where it stopped.
+- `/api/webhooks`. Addresses and keys are stored encrypted and never shown again.
+### Changed
+- Problems and the daily summary no longer need a Telegram bot.
+- Service worker cache version `v344000`.
+
 ## [3.43.0] — 2026-12-27
 ### Added
 - **A trash with Undo.** Files you delete stay for 30 days. **Undo** shows right after deleting, and the **Trash** page brings back any of them, one by one or all at once.

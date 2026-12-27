@@ -210,7 +210,7 @@ func (s *alertService) check(ctx context.Context) {
 	s.mu.Lock()
 	ready := s.state.linked() && s.state.Enabled
 	s.mu.Unlock()
-	if !ready {
+	if !ready && !s.app.hooks.wants("problem") && !s.app.hooks.wants("daily") {
 		return
 	}
 	attempt, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -228,11 +228,11 @@ func (s *alertService) check(ctx context.Context) {
 func (s *alertService) raise(ctx context.Context, event, key, template string, args ...string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, already := s.state.Active[key]; already || !s.state.wants(event) {
+	if _, already := s.state.Active[key]; already || !s.wantsLocked(event) {
 		return nil
 	}
 	s.state.Active[key] = s.now().UnixMilli()
-	s.queueLocked(alertText(s.state.Lang, template, args...))
+	s.tellLocked(ctx, event, template, false, func(lang string) string { return alertText(lang, template, args...) })
 	return s.saveLocked(ctx)
 }
 
@@ -244,10 +244,47 @@ func (s *alertService) clear(ctx context.Context, event, key, template string, a
 		return nil
 	}
 	delete(s.state.Active, key)
-	if template != "" && s.state.wants(event) {
-		s.queueLocked(alertText(s.state.Lang, template, args...))
+	if template != "" {
+		s.tellLocked(ctx, event, template, true, func(lang string) string { return alertText(lang, template, args...) })
 	}
 	return s.saveLocked(ctx)
+}
+
+// wantsLocked: the bot or a webhook takes this alert.
+func (s *alertService) wantsLocked(event string) bool {
+	return s.state.wants(event) || s.app.hooks.wants(event)
+}
+
+// tellLocked gives an alert to the bot and the webhooks that take it.
+func (s *alertService) tellLocked(ctx context.Context, event, name string, over bool, text func(lang string) string) {
+	if s.state.wants(event) {
+		s.queueLocked(text(s.state.Lang))
+	}
+	if err := s.app.hooks.tell(ctx, event, name, over, text); err != nil {
+		s.logf("webhooks: %v", err)
+	}
+}
+
+// hookAdded prepares for a webhook that takes alerts: without a bot nobody
+// has set the time zone yet, and what happened before is old news.
+func (s *alertService) hookAdded(ctx context.Context, zone string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.linked() {
+		return
+	}
+	if (alertSettings{Timezone: &zone}).problem() == "" {
+		s.state.Timezone = zone
+	}
+	if !s.app.hooks.wants("daily") {
+		s.restartDailyLocked()
+	}
+	if !s.app.hooks.wants("problem") {
+		s.state.BackupSince = s.now().UnixMilli()
+	}
+	if err := s.saveLocked(ctx); err != nil {
+		s.logf("save failed: %v", err)
+	}
 }
 
 func (s *alertService) isActive(key string) bool {
@@ -461,7 +498,7 @@ func accountInError(message string) string {
 // destination and at most every six hours for each.
 func (s *alertService) checkBackups(ctx context.Context) error {
 	s.mu.Lock()
-	wants, since := s.state.wants("backup"), s.state.BackupSince
+	wants, since := s.wantsLocked("backup"), s.state.BackupSince
 	seen := map[string]int64{}
 	for id, at := range s.state.BackupSeen {
 		seen[id] = at
@@ -507,7 +544,9 @@ func (s *alertService) checkBackups(ctx context.Context) error {
 		}
 		s.mu.Lock()
 		s.state.BackupSeen[d.id] = now.UnixMilli()
-		s.queueLocked(alertText(s.state.Lang, "backup", "count", strconv.FormatInt(count, 10), "name", d.name, "error", truncateRunes(message.String, 300)))
+		s.tellLocked(ctx, "backup", "backup", false, func(lang string) string {
+			return alertText(lang, "backup", "count", strconv.FormatInt(count, 10), "name", d.name, "error", truncateRunes(message.String, 300))
+		})
 		err = s.saveLocked(ctx)
 		s.mu.Unlock()
 		if err != nil {
@@ -542,7 +581,7 @@ func (s *alertService) restartDailyLocked() {
 
 func (s *alertService) checkDaily(ctx context.Context) error {
 	s.mu.Lock()
-	wants, at, zone, last, lang := s.state.wants("daily"), s.state.DailyTime, s.state.Timezone, s.state.LastDaily, s.state.Lang
+	wants, at, zone, last := s.wantsLocked("daily"), s.state.DailyTime, s.state.Timezone, s.state.LastDaily
 	s.mu.Unlock()
 	if !wants {
 		return nil
@@ -556,14 +595,16 @@ func (s *alertService) checkDaily(ctx context.Context) error {
 	if now.Sub(due) >= alertDailyLate || last >= day {
 		return nil
 	}
-	text, err := s.dailyText(ctx, lang, now)
-	if err != nil {
-		return err
+	texts := map[string]string{}
+	for lang := range alertTexts {
+		if texts[lang], err = s.dailyText(ctx, lang, now); err != nil {
+			return err
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.LastDaily = day
-	s.queueLocked(text)
+	s.tellLocked(ctx, "daily", "daily", false, func(lang string) string { return texts[lang] })
 	return s.saveLocked(ctx)
 }
 
