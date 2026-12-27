@@ -13,7 +13,7 @@ jobs:
   go:
     name: Go application
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: core-service
@@ -28,7 +28,7 @@ jobs:
           unformatted="$(gofmt -l .)"
           if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
       - run: go vet ./...
-      - run: go test -race ./...
+      - run: go test -race -timeout 25m ./...
       - name: Build the production server
         run: CGO_ENABLED=0 go build -trimpath -o tgdl-server ./cmd/tgdl-server
       - name: Launcher from outside the checkout

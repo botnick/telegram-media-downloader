@@ -74,9 +74,16 @@ func socketRequest(t *testing.T, a *App, srv *httptest.Server, token, path, body
 func requireSocketClosed(t *testing.T, c *websocket.Conn) {
 	t.Helper()
 	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
-	_, _, err := c.ReadMessage()
-	if err == nil {
-		t.Fatal("revoked socket received a data frame")
+	var err error
+	for {
+		var event map[string]any
+		if err = c.ReadJSON(&event); err != nil {
+			break
+		}
+		// The start-up push can already be on its way when the session ends.
+		if event["type"] != "power_status" {
+			t.Fatalf("revoked socket received %v", event["type"])
+		}
 	}
 	var timeout net.Error
 	if errors.As(err, &timeout) && timeout.Timeout() {

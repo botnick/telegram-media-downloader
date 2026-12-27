@@ -9,10 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	"github.com/botnick/telegram-media-downloader/core-service/internal/store"
 	"github.com/gorilla/websocket"
 )
 
@@ -495,8 +497,43 @@ func TestDeleteRoutesRemoveOnlySafeMediaFiles(t *testing.T) {
 	}
 }
 
+var testDatabase = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "tgdl-schema")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	db, err := store.Open(context.Background(), dir)
+	if err != nil {
+		return nil, err
+	}
+	_, err = db.Writer.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	db.Reader.Close()
+	db.Writer.Close()
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(filepath.Join(dir, "db.sqlite"))
+})
+
+// seedTestDatabase starts a test from a ready schema.
+func seedTestDatabase(_ context.Context, dir string) error {
+	path := filepath.Join(dir, "db.sqlite")
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	data, err := testDatabase()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
+}
+
 // Most handler tests exercise an installed dashboard; first-run cases call New directly.
 func newConfiguredTestApp(ctx context.Context, cfg Config) (*App, error) {
+	if err := seedTestDatabase(ctx, cfg.DataDir); err != nil {
+		return nil, err
+	}
 	a, err := New(ctx, cfg)
 	if err != nil {
 		return nil, err
