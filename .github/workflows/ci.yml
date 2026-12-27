@@ -90,7 +90,7 @@ jobs:
         with:
           go-version-file: core-service/go.mod
           cache-dependency-path: core-service/go.sum
-      - run: go test ./internal/sqliteuri ./internal/store ./internal/front ./internal/dbread ./cmd/tgdl-server
+      - run: go test ./internal/sqliteuri ./internal/store ./internal/front ./internal/dbread ./internal/llm ./cmd/tgdl-server
       - run: go build -trimpath -o "$env:RUNNER_TEMP\tgdl-server.exe" ./cmd/tgdl-server
       - name: Start from the settings file with an absolute drive path
         run: |

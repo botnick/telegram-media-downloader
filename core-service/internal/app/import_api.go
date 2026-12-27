@@ -728,6 +728,7 @@ func (a *App) importOne(ctx context.Context, root *os.Root, mode, folder, downlo
 		return errors.New("the file changed since the scan")
 	}
 	var rel, sum string
+	settle := func(bool) {}
 	var archivePath any
 	var archiveLoc any
 	var archivedAt any
@@ -739,11 +740,19 @@ func (a *App) importOne(ctx context.Context, root *os.Root, mode, folder, downlo
 		archivePath, archiveLoc, archivedAt = path.Join(archiveRel, f.Rel), archiveID, time.Now().Unix()
 		sum, err = fileSHA256(ctx, src)
 	default:
-		rel, sum, err = importPlace(ctx, root, src, srcPath, a.downloadsDir, download.ImportPath(groupName, groupID, m.Type, f.Name), m.MessageID, mode == importModeMove)
+		rel, sum, settle, err = importPlace(ctx, root, src, srcPath, a.downloadsDir, download.ImportPath(groupName, groupID, m.Type, f.Name), m.MessageID, mode == importModeMove)
 	}
 	if err != nil {
 		return err
 	}
+	// The file is in its place now: whoever cancels, it gets its row, and
+	// without one it goes back.
+	ctx = context.WithoutCancel(ctx)
+	kept := false
+	defer func() {
+		_ = src.Close() // Windows does not move or delete an open file
+		settle(kept)
+	}()
 	var storedPath any
 	name := path.Base(f.Rel)
 	if rel != "" {
@@ -764,7 +773,11 @@ func (a *App) importOne(ctx context.Context, root *os.Root, mode, folder, downlo
 		archived_at=excluded.archived_at,pending_until=NULL`,
 		groupID, nullIfEmpty(groupName), m.MessageID, name, f.Size, m.Type, storedPath, sum,
 		m.Kind, m.MediaID, m.Size, nullIfEmpty(m.Mime), topic, archiveLoc, archivePath, archivedAt)
-	return err
+	if err != nil {
+		return err
+	}
+	kept = true
+	return nil
 }
 
 func (a *App) catalogFileExists(stored string) bool {
@@ -778,8 +791,17 @@ func (a *App) catalogFileExists(stored string) bool {
 
 // importPlace copies or moves src under the downloads folder at rel. A
 // different file already there keeps its place: the import gets the
-// message ID added to its name.
-func importPlace(ctx context.Context, root *os.Root, src *os.File, srcPath, downloadsDir, rel string, messageID int64, move bool) (string, string, error) {
+// message ID added to its name. src is closed when it was moved. settle ends
+// the move: true deletes an original that had to be copied, false puts a moved
+// one back.
+func importPlace(ctx context.Context, root *os.Root, src *os.File, srcPath, downloadsDir, rel string, messageID int64, move bool) (placed, sum string, settle func(kept bool), err error) {
+	settle = func(bool) {}
+	if move {
+		// Read before it is moved: this takes the time, and may be cancelled.
+		if sum, err = fileSHA256(ctx, src); err != nil {
+			return "", "", nil, err
+		}
+	}
 	try := func(rel string) (string, error) {
 		if move {
 			dest := filepath.Join(downloadsDir, filepath.FromSlash(rel))
@@ -787,15 +809,20 @@ func importPlace(ctx context.Context, root *os.Root, src *os.File, srcPath, down
 				if err := root.MkdirAll(filepath.Dir(filepath.FromSlash(rel)), 0o755); err != nil {
 					return "", err
 				}
+				_ = src.Close()
 				if err := os.Rename(srcPath, dest); err == nil {
-					f, err := root.Open(filepath.FromSlash(rel))
-					if err != nil {
-						return "", err
+					settle = func(kept bool) {
+						if !kept {
+							_ = os.Rename(dest, srcPath)
+						}
 					}
-					defer f.Close()
-					return fileSHA256(ctx, f)
+					return sum, nil
 				}
 				// Another disk: copy, verify, then remove the original.
+				if src, err = os.Open(srcPath); err != nil {
+					return "", err
+				}
+				defer src.Close()
 			}
 		}
 		sum, err := copyVerified(ctx, src, root, rel)
@@ -803,20 +830,22 @@ func importPlace(ctx context.Context, root *os.Root, src *os.File, srcPath, down
 			return "", err
 		}
 		if move {
-			if err := os.Remove(srcPath); err != nil {
-				return "", fmt.Errorf("copied, but the original could not be removed: %w", err)
+			settle = func(kept bool) {
+				if kept {
+					_ = os.Remove(srcPath)
+				}
 			}
 		}
 		return sum, nil
 	}
-	sum, err := try(rel)
+	sum, err = try(rel)
 	if errors.Is(err, errArchiveDestinationTaken) {
 		ext := path.Ext(rel)
 		rel = strings.TrimSuffix(rel, ext) + "_" + strconv.FormatInt(messageID, 10) + ext
 		sum, err = try(rel)
 	}
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
-	return rel, sum, nil
+	return rel, sum, settle, nil
 }

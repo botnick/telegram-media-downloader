@@ -850,6 +850,63 @@ curl -H "Authorization: Bearer <key>" -F file=@talk.mp3 -F response_format=srt \
   http://192.168.1.20:3100/v1/audio/transcriptions
 ```
 
+### AI
+
+**Settings → AI** connects language models that answer questions about your
+saved messages and files. Nothing is sent anywhere until you connect one.
+
+- **Ask**: write a question in **Search messages** and press **Ask**, in any
+  language. The answer comes in that language, also when the messages are in
+  another one. Every number opens the message it comes from, and the messages
+  used are listed below. With a chat chosen, only that chat is looked at.
+- **Catch up**: the star button of a conversation sums up today, 24 hours, 7
+  days or the last 200 messages, again with a number for each source. Spoken
+  text and text in pictures count too, if you have those switched on. At most
+  3,000 messages are read; if even those are too many, the newest.
+
+Both work on [saved messages](#message-archive), and on captions, file names, spoken text
+and text in pictures.
+
+**On this server.** The model is downloaded once (into `data/assistant`) and
+runs on the processor. Nothing leaves the machine.
+
+| Model | Download | Free memory | For |
+|---|---|---|---|
+| Gemma 4 E2B | 2.9 GB | about 4 GB | most computers; mixes up details now and then |
+| Gemma 4 E4B | 5.2 GB | about 6.5 GB | better answers, about half as fast |
+
+A question takes from ten seconds on a fast desktop processor to a few minutes
+on a small one. The memory is free again ten minutes after the last question.
+There are builds for Linux and Windows (x64 and ARM64) and for Macs with Apple
+chips. On Linux without Docker the program needs `libssl3` and `libgomp1`. The
+model is by Google, the program is [llama.cpp](https://github.com/ggml-org/llama.cpp).
+
+**Services.** These have a free allowance, as of December 2026. Free offers
+change every few months: the app reads each service's list of models once a
+day, picks good free ones, and goes on to the next model or service when an
+allowance is used up. One question uses two requests, a summary one or more.
+
+| Service | Free | What happens to your text |
+|---|---|---|
+| [Google Gemini](https://aistudio.google.com/api-keys) | without a card; the limits are shown in AI Studio | may be used to improve Google's products and be read by people |
+| [OpenRouter](https://openrouter.ai/settings/keys) | models marked `:free`, 50 requests a day, 1,000 once you have ever bought $10 of credit | depends on who runs the model; you can restrict it in your account there |
+| [Groq](https://console.groq.com/keys) | without a card, small amounts of text at a time | normally not kept; up to 30 days for faults and misuse |
+| [Z.ai](https://z.ai/manage-apikey/apikey-list) | GLM-4.7-Flash and GLM-4.5-Flash | may be used to improve its products, unless you use it as a business |
+| [Cloudflare Workers AI](https://dash.cloudflare.com/profile/api-tokens) | 10,000 neurons a day | see its terms |
+
+**Another server** takes any address that speaks the OpenAI chat form: Ollama
+(`http://host:11434`), LM Studio, llama.cpp, or a paid service with its key.
+
+If your key belongs to an account with billing, the service may charge for
+requests beyond the free allowance. Keys are stored encrypted and never shown
+again.
+
+- **Only on this server** keeps every question on the built-in model, also
+  while services are connected.
+- A question sends the messages that may answer it: up to about 100, with the
+  names of their writers and chats. A summary sends the messages of that time.
+- Models make mistakes. The numbers are there so that you can check.
+
 ### Text in pictures
 
 **Settings → Text in pictures** reads the words in photos and videos: signs,

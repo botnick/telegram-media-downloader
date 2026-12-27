@@ -11,8 +11,9 @@ import { api } from './api.js';
 import { escapeHtml, createAvatar, formatBytes, formatDuration } from './utils.js';
 import { t as i18nT, tf as i18nTf, onLanguageChange } from './i18n.js';
 import { getActiveRoute } from './router.js';
-import { getGroupName } from './store.js';
+import { getGroupName, state } from './store.js';
 import { getThumbUrl } from './media-url.js';
+import { answerInto, cited, connectHtml, openAISettings, messageHref, zoneName } from './assistant.js';
 
 const TYPE_DELAY_MS = 350;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -38,6 +39,8 @@ let moreFailed = false;
 let seq = 0;
 let timer = 0;
 let scrollTop = 0;
+let asking = null; // of the question under way: its AbortController
+let asked = ''; // the question the page shows an answer to
 
 const area = () => document.getElementById('content-area');
 const root = () => document.getElementById('page-search');
@@ -120,6 +123,7 @@ function note(icon, text) {
 }
 
 function resultsHtml() {
+    if (asked) return result ? `<h3 class="ai-from">${escapeHtml(i18nT('ai.sources', 'Where it comes from'))}</h3><ol class="ms-list">${result.messages.map(rowHtml).join('')}</ol>` : '';
     if (failed) {
         return `${note('ri-error-warning-line', failed)}<div class="ms-more"><button type="button" class="tg-btn-secondary text-sm px-4 py-2" data-ms-retry>${escapeHtml(i18nT('tools.run.retry', 'Retry'))}</button></div>`;
     }
@@ -158,7 +162,7 @@ function paint() {
     el.querySelector('[data-ms-chat]').innerHTML = chatOptions();
     el.querySelector('[data-ms-clear]').hidden = !form.q;
     let count = '';
-    if (result && !failed && searchable(form)) {
+    if (result && !failed && !asked && searchable(form)) {
         const n = form.chat ? (result.chats || []).find((c) => c.groupId === form.chat)?.count || 0 : result.total;
         count = n ? i18nTf('search.count', { n: n.toLocaleString() }, `Messages found: ${n}`) : '';
     }
@@ -176,6 +180,7 @@ function build() {
                 <i class="ri-search-line" aria-hidden="true"></i>
                 <input type="search" name="q" enterkeyhint="search" autocomplete="off" maxlength="300" placeholder="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">
                 <button type="button" class="cv-icon-btn" data-ms-clear hidden title="${escapeHtml(i18nT('messages.clear_search', 'Clear search'))}" aria-label="${escapeHtml(i18nT('messages.clear_search', 'Clear search'))}"><i class="ri-close-line" aria-hidden="true"></i></button>
+                <button type="button" class="ai-ask" data-ms-ask title="${escapeHtml(i18nT('ai.ask_help', 'Ask in your own words and get an answer from your messages'))}"><i class="ri-sparkling-2-line" aria-hidden="true"></i><span>${escapeHtml(i18nT('ai.ask', 'Ask'))}</span></button>
             </div>
             <div class="ms-filters">
                 <label class="ms-filter ms-filter-chat"><span>${escapeHtml(i18nT('search.chat', 'Chat'))}</span><select name="chat" class="tg-input" data-ms-chat></select></label>
@@ -188,13 +193,68 @@ function build() {
                 <label class="ms-filter"><span>${escapeHtml(i18nT('search.to', 'To'))}</span><input type="date" name="to" class="tg-input"></label>
             </div>
         </form>
+        <div class="ai-answer" data-ms-answer aria-live="polite" hidden></div>
         <p class="ms-count" role="status" data-ms-count></p>
         <div data-ms-results></div>`;
     for (const name of ['q', 'from', 'to', 'show']) el.querySelector(`[name="${name}"]`).value = form[name];
 }
 
+// Ask: the words of the box are a question for a language model, which
+// answers from the messages the server finds for it.
+async function ask() {
+    const box = root().querySelector('[data-ms-answer]');
+    box.hidden = false;
+    if (!state.assistant) {
+        box.innerHTML = connectHtml();
+        return;
+    }
+    if (!longEnough(form.q)) {
+        box.innerHTML = `<p class="ai-wait">${escapeHtml(i18nT('ai.ask_hint', 'Write a question in the box, like “what is the Wi-Fi password of the beach house?”'))}</p>`;
+        root().querySelector('[name="q"]').focus();
+        return;
+    }
+    clearTimeout(timer);
+    stopAsking();
+    const mine = (asking = new AbortController());
+    seq++;
+    asked = form.q;
+    box.hidden = false;
+    result = null;
+    failed = '';
+    loading = false;
+    paint();
+    let problem = '';
+    let answer = null;
+    try {
+        answer = await answerInto(box, '/api/assistant/ask', { q: asked, chat: form.chat, timezone: zoneName() }, mine.signal, { hrefOf: messageHref });
+    } catch (e) {
+        problem = e.message;
+    }
+    if (mine.signal.aborted) return;
+    if (problem) box.innerHTML = `<p class="ai-problem" role="alert">${escapeHtml(problem)}</p>`;
+    else if (answer.none) box.innerHTML = `<p class="ai-wait">${escapeHtml(i18nT('ai.nothing_found', 'Nothing in your saved messages and files fits this question.'))}</p>`;
+    else {
+        box.insertAdjacentHTML('beforeend', `<p class="ai-foot">${escapeHtml(i18nTf('ai.by', { model: answer.by }, `By ${answer.by}. Check what matters: models make mistakes.`))}</p>`);
+        const used = cited(answer.text).map((n) => answer.sources[n - 1]).filter(Boolean);
+        result = used.length ? { messages: used, terms: [], chats: [], key: '' } : null;
+    }
+    paint();
+}
+
+function stopAsking() {
+    asking?.abort();
+    asking = null;
+    asked = '';
+    const box = root()?.querySelector('[data-ms-answer]');
+    if (box) {
+        box.hidden = true;
+        box.innerHTML = '';
+    }
+}
+
 async function run() {
     clearTimeout(timer);
+    stopAsking();
     const id = ++seq;
     failed = '';
     moreFailed = false;
@@ -298,6 +358,8 @@ function wire() {
             e.preventDefault();
             return void openFile(result.messages[Number(spoken.dataset.msFile)]);
         }
+        if (e.target.closest('[data-ms-ask]')) return void ask();
+        if (e.target.closest('[data-ai-settings]')) return void openAISettings();
         if (e.target.closest('[data-ms-more]')) return void more();
         if (e.target.closest('[data-ms-retry]')) return void run();
         if (e.target.closest('[data-ms-clear]')) {

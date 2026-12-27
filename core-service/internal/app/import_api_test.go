@@ -150,6 +150,50 @@ func TestImportCopyMoveAndReview(t *testing.T) {
 	}
 }
 
+// A file is in the library with its row, or where it was.
+func TestImportMoveIsWholeOrNot(t *testing.T) {
+	a, _ := archiveTestApp(t, false)
+	src := t.TempDir()
+	f := writeImportFile(t, src, "a.mp4", "video-bytes")
+	m := importMedia{MessageID: 10, Name: "a.mp4", Type: "video", Size: 11}
+	root, err := os.OpenRoot(a.downloadsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	move := func(ctx context.Context) error {
+		return a.importOne(ctx, root, importModeMove, src, "", "", "", archiveGroup, "Chat", f, m)
+	}
+	stayed := func() {
+		t.Helper()
+		if raw, err := os.ReadFile(filepath.Join(src, "a.mp4")); err != nil || string(raw) != "video-bytes" {
+			t.Fatalf("the original is gone: %v", err)
+		}
+	}
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	if move(stopped) == nil {
+		t.Fatal("went on after it was cancelled")
+	}
+	stayed()
+	for _, stmt := range []string{`CREATE TRIGGER refuse BEFORE INSERT ON downloads BEGIN SELECT RAISE(ABORT,'no'); END`, `DROP TRIGGER refuse`} {
+		if _, err := a.db.Writer.ExecContext(t.Context(), stmt); err != nil {
+			t.Fatal(err)
+		}
+		if err := move(t.Context()); (err == nil) != strings.HasPrefix(stmt, "DROP") {
+			t.Fatal(stmt, err)
+		} else if err != nil {
+			stayed()
+		}
+	}
+	if p, hash, _, _, _ := importRow(t, a, 10); p.String == "" || len(hash.String) != 64 || !a.catalogFileExists(p.String) {
+		t.Fatalf("%v %v", p, hash)
+	}
+	if _, err := os.Stat(filepath.Join(src, "a.mp4")); !os.IsNotExist(err) {
+		t.Fatal("still there", err)
+	}
+}
+
 func TestImportInPlaceAndArchive(t *testing.T) {
 	a, token := archiveTestApp(t, false)
 	// In place: a folder inside the downloads folder.

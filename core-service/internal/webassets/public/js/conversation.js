@@ -5,6 +5,7 @@
 
 import { api } from './api.js';
 import { escapeHtml, showToast, formatBytes } from './utils.js';
+import { state, getGroupName } from './store.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { navigate, getActiveRoute } from './router.js';
 import { getThumbUrl } from './media-url.js';
@@ -452,6 +453,7 @@ function render() {
                        </select>`
                     : ''
             }
+            ${state.role === 'admin' ? `<button type="button" class="cv-icon-btn cv-menu-btn" data-cv-catch title="${escapeHtml(i18nT('ai.catch_up', 'Catch up'))}" aria-label="${escapeHtml(i18nT('ai.catch_up', 'Catch up'))}"><i class="ri-sparkling-2-line" aria-hidden="true"></i></button>` : ''}
             <button type="button" class="cv-icon-btn cv-menu-btn" data-cv-menu data-action-menu aria-haspopup="menu" aria-expanded="false" title="${escapeHtml(i18nT('messages.menu', 'Jump and export'))}" aria-label="${escapeHtml(i18nT('messages.menu', 'Jump and export'))}"><i class="ri-more-2-fill" aria-hidden="true"></i></button>
         </div>
         ${summary ? `<p class="cv-summary"><span>${escapeHtml(summary)}</span></p>` : ''}
@@ -905,6 +907,11 @@ function wire() {
         }
         if (t.closest('[data-cv-older]')) return void loadOlder();
         if (t.closest('[data-cv-newer]')) return void loadNewer();
+        if (t.closest('[data-cv-catch]')) {
+            const topic = (cur.topics || []).find((one) => Number(one.id) === Number(cur.topic))?.name;
+            const chat = getGroupName(cur.groupId);
+            return void import('./assistant.js').then((m) => m.openCatchUp({ groupId: String(cur.groupId), name: topic ? `${chat} · ${topic}` : chat, topic: Number(cur.topic) || 0 }));
+        }
         const menu = t.closest('[data-cv-menu]');
         if (menu) {
             e.stopPropagation();

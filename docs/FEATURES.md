@@ -233,6 +233,10 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   to Discord, ntfy, Jellyfin, Home Assistant, n8n or a script.
 - **[Button in Telegram Web](CONFIGURATION.md#browser-and-apps)**: save a post to your server from the
   browser (extension or userscript), and from the share menu of Android.
+- **[AI](CONFIGURATION.md#ai)**: ask your messages and files a question in any
+  language and get an answer with links to where it comes from, or catch up on
+  a chat you missed. With a model that runs on your server, or services with a
+  free allowance (Google, OpenRouter, Groq, Z.ai, Cloudflare), or your own Ollama.
 - **[Text in pictures](CONFIGURATION.md#text-in-pictures)**: find photos and
   videos by the words in them, Thai included: signs, screenshots, memes and
   captions. Built in, 12 to 33 MB, no graphics card, no picture leaves the

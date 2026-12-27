@@ -840,6 +840,10 @@
                             <i class="ri-send-plane-line" aria-hidden="true"></i>
                             <span data-i18n="hooks.title">Tell other apps</span>
                         </button>
+                        <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-assistant" aria-selected="false">
+                            <i class="ri-sparkling-2-line" aria-hidden="true"></i>
+                            <span data-i18n="ai.title">AI</span>
+                        </button>
                         <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-speech" aria-selected="false">
                             <i class="ri-closed-captioning-line" aria-hidden="true"></i>
                             <span data-i18n="speech.title">Speech to text</span>
@@ -1512,6 +1516,11 @@
                     <!-- Speech to text (js/speech-settings.js renders the card). -->
                     <section id="settings-speech" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
                     <div id="settings-card-speech" data-settings-section="card-speech" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only></div>
+                    </section>
+
+                    <!-- AI: which language models answer (js/assistant-settings.js renders the card). -->
+                    <section id="settings-assistant" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
+                    <div id="settings-card-assistant" data-settings-section="card-assistant" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only></div>
                     </section>
 
                     <!-- Text in pictures (js/picture-text-settings.js renders the card). -->

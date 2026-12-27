@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.57.0] — 2026-12-28
+### Added
+- **Ask your messages.** Write a question in **Search messages** and press **Ask**: the answer comes in the language you asked in, with a link to every message it uses. It looks at saved messages, captions, file names, spoken text and text in pictures.
+- **Catch up.** The star button of a conversation sums up what was said today, in 24 hours, in 7 days or in the last 200 messages.
+- **Settings → AI.** Choose who answers: a model that runs on your server (Gemma 4 in two sizes, no account and no graphics card needed), services with a free allowance (Google Gemini, OpenRouter, Groq, Z.ai, Cloudflare), or your own Ollama or LM Studio. When one is out of its allowance the next one answers. Off until you connect one, and the page says what each service does with your text.
+### Changed
+- The Docker image has two more small libraries (`libssl3`, `libgomp1`) for the built-in model.
+- Service worker cache version `v357000`.
+### Fixed
+- **Import a folder with *Move*:** a file whose import was cancelled at the wrong moment ended up in the downloads folder without showing in the library. It now stays where it was until it is registered. On Windows, moving works at all.
+
 ## [3.56.0] — 2026-12-28
 ### Added
 - **Automations.** Say which files you mean and what should happen with them: put them into an album, pin them, forward them to another chat, tell you, or move them to the trash some days after the download. Files are found by chat, kind, size and words, also words that are spoken or shown in a picture. The form shows how many files of your library fit, with pictures, and asks before it touches files you have already. Find it under **Settings → Automations**.

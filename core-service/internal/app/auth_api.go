@@ -30,7 +30,7 @@ func (a *App) handleAuthCheck(w http.ResponseWriter, r *http.Request) {
 			role = sess.Role
 		}
 	}
-	writeJSON(w, 200, map[string]any{"configured": configured, "enabled": enabled, "authenticated": role != nil, "role": role, "setupRequired": !configured || !enabled, "guestEnabled": auth.GuestEnabled(config)})
+	writeJSON(w, 200, map[string]any{"configured": configured, "enabled": enabled, "authenticated": role != nil, "role": role, "setupRequired": !configured || !enabled, "guestEnabled": auth.GuestEnabled(config), "assistant": role == "admin" && a.assistant.copyState().on()})
 }
 
 func readAuthBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {

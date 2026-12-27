@@ -212,6 +212,7 @@ type App struct {
 	hooks                *hookService
 	unsent               *unsentService
 	automations          *automationService
+	assistant            *assistantService
 	memories             memoriesStore
 	speech               *speechService
 	pictureText          *pictureTextService
@@ -286,6 +287,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.alerts = newAlertService(a)
 	a.unsent = newUnsentService(a)
 	a.automations = newAutomationService(a)
+	a.assistant = newAssistantService(a)
 	a.speech = newSpeechService(a)
 	a.pictureText = newPictureTextService(a)
 	a.downloadsDir = cfg.DownloadsDir
@@ -416,6 +418,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerAlertRoutes(mux, a)
 	registerSpeechRoutes(mux, a)
 	registerPictureTextRoutes(mux, a)
+	registerAssistantRoutes(mux, a)
 	registerReadRoutes(mux, read, a.requireSession)
 	mux.HandleFunc("GET /ws", a.handleWebSocket)
 	mux.Handle("/", newStaticHandler(cfg.Static))
@@ -466,6 +469,9 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	}
 	if err := a.pictureText.load(ctx); err != nil && a.output != nil {
 		fmt.Fprintf(a.output, "Text in pictures: %v\n", err)
+	}
+	if err := a.assistant.load(ctx); err != nil && a.output != nil {
+		fmt.Fprintf(a.output, "Assistant: %v\n", err)
 	}
 	a.startAmbient()
 	a.resumeSeekbarBuild()

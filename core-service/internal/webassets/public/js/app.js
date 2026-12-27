@@ -445,6 +445,7 @@ async function init() {
     try {
         const ac = await api.get('/api/auth_check');
         state.role = ac?.role || 'admin';
+        state.assistant = !!ac?.assistant;
     } catch {
         state.role = 'admin';
     }

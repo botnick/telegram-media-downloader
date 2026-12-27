@@ -43,6 +43,9 @@ ENV PORT=3000 \
 # `docker compose exec -u node` and GPU group alignment carry over.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tini gosu ffmpeg ca-certificates wget \
+    # What the built-in language model (llama.cpp, downloaded when it is
+    # switched on) needs from the system.
+    && apt-get install -y --no-install-recommends libssl3 libgomp1 \
     # VA-API userland so FFMPEG_HWACCEL=vaapi works with /dev/dri, as in 2.x
     # (#32): iHD for Intel Broadwell and newer, i965 for older Intel iGPUs
     # (x86 only). vainfo lets operators check the driver with

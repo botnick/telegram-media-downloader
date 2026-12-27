@@ -160,6 +160,9 @@ export async function loadSettings() {
             import('./two-step.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] two-step sign-in', e));
+            import('./assistant-settings.js')
+                .then((m) => m.init())
+                .catch((e) => console.warn('[settings] AI', e));
             import('./picture-text-settings.js')
                 .then((m) => m.init())
                 .catch((e) => console.warn('[settings] text in pictures', e));

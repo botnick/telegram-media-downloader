@@ -214,6 +214,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
     <td align="center"><b>Chat details</b> — what to download, saved messages and forwarding, in one page</td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/ask.webp" alt="A question about saved messages, its answer and the two messages it comes from"></td>
+    <td><img src="docs/screenshots/catch-up.webp" alt="A summary of seven days of a chat, each point linked to its messages"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Ask</b> — a question in any language, answered from your own messages</td>
+    <td align="center"><b>Catch up</b> — what a chat said while you were away</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/pick-from-telegram.webp" alt="Pick from Telegram: thumbnails of a chat with several ticked for download"></td>
     <td><img src="docs/screenshots/text-viewer.webp" alt="A screenshot of a chat with its words listed beside it"></td>
   </tr>

@@ -837,6 +837,12 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `DELETE` | `/api/alerts` | Admin | Disconnects the bot and deletes its token. |
 | `POST` | `/api/maintenance/file-names/preview` | Admin | `{template}`. `examples` (`from`, `to`) on files of the library, `files` in total. `400` with `BAD_TEMPLATE` for one that cannot be a name. |
 | `POST` | `/api/maintenance/file-names` | Admin | `{confirm: true}`. Renames the files of the library after the saved `download.nameTemplate`; progress in `file_names_*` events and `GET …/status`. `409` with `NO_TEMPLATE` when none is set. |
+| `GET` | `/api/assistant` | Admin | AI: `on`, `local` (chosen model, empty for none), `localReady`, `models`, `private`, `services` with `connected`, `model` and the last `problem`, `download`. Never a key. |
+| `PUT` | `/api/assistant` | Admin | Any of `local` (`small`, `better`, empty to remove it; downloads in the background) and `private` (only the model on this server answers). |
+| `PUT` | `/api/assistant/services/{id}` | Admin | `{key, model}` for `google`, `openrouter`, `groq`, `zai`, `cloudflare` (also `account`) or `custom` (also `url`). Tries it, then saves it. Without `key` the stored one is kept, without `model` one is chosen. `409` with `CHOOSE_MODEL` and `models` when a server has several. |
+| `DELETE` | `/api/assistant/services/{id}` | Admin | Disconnects a service and deletes its key. |
+| `POST` | `/api/assistant/ask` | Admin | `{q, chat, timezone}`. Answers while it is written, as events (`text/event-stream`), each a JSON object with a `type`: `sources` (the numbered messages), `text`, `again` (start over, another model goes on), `done` (`by`, or `none` when nothing was found), `error` (`code`). |
+| `POST` | `/api/assistant/summary` | Admin | `{chat, topic, from, last, lang, timezone}`: sums up a chat since `from` (seconds) or its `last` messages, in the language `lang` names in English. The same events. |
 | `GET` | `/api/picture-text` | Admin | Text in pictures: `pack` (empty while off), settings, counts (`done`, `withText`, `failed`, `queued`, `leftPhotos`, `leftVideos`), the file in work, `download`, last `error`. |
 | `PUT` | `/api/picture-text` | Admin | Any of `pack` (`all` or `th-en`; switches it on and downloads the models in the background), `auto`, `photo`, `video`. |
 | `DELETE` | `/api/picture-text` | Admin | Switches it off and deletes the models. Texts stay. |

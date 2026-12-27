@@ -14361,3 +14361,225 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
+
+/* Answers from a language model (js/assistant.js) */
+.ai-ask {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    height: 36px;
+    margin: 0 2px 0 4px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--tg-blue);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 500;
+}
+.ai-ask:hover {
+    filter: brightness(1.08);
+}
+.ai-ask:focus-visible,
+.ai-chip:focus-visible,
+.ai-ref:focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+}
+.ai-answer {
+    min-width: 0;
+}
+.ms-page .ai-answer {
+    margin-top: 16px;
+    padding: 0 4px;
+}
+.ai-text {
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--tg-text);
+    overflow-wrap: anywhere;
+}
+.ai-text > * + * {
+    margin-top: 8px;
+}
+.ai-text ul {
+    display: grid;
+    gap: 8px;
+    padding-left: 18px;
+    list-style: disc;
+}
+.ai-text li::marker {
+    color: var(--tg-textSecondary);
+}
+.ai-ref {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--tg-blue) 18%, transparent);
+    color: var(--tg-blue);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1;
+    vertical-align: 2px;
+    text-decoration: none;
+}
+.ai-ref:hover {
+    background: color-mix(in srgb, var(--tg-blue) 32%, transparent);
+}
+.ai-wait,
+.ai-foot,
+.ai-problem {
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--tg-textSecondary);
+}
+.ai-wait {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+}
+.ai-foot {
+    margin-top: 12px;
+    font-size: 12px;
+}
+.ai-foot:empty {
+    display: none;
+}
+.ai-problem {
+    color: var(--tg-red, #e5484d);
+}
+.ai-from {
+    margin: 6px 4px 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--tg-textSecondary);
+}
+.ai-dots {
+    display: inline-flex;
+    gap: 4px;
+}
+.ai-dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--tg-blue);
+    animation: ai-dot 1.2s ease-in-out infinite;
+}
+.ai-dots i:nth-child(2) {
+    animation-delay: 0.15s;
+}
+.ai-dots i:nth-child(3) {
+    animation-delay: 0.3s;
+}
+@keyframes ai-dot {
+    0%,
+    60%,
+    100% {
+        opacity: 0.25;
+    }
+    30% {
+        opacity: 1;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ai-dots i {
+        animation: none;
+    }
+}
+.ai-off {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    padding: 24px 12px;
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--tg-textSecondary);
+}
+.ai-off > i {
+    font-size: 28px;
+    color: var(--tg-blue);
+}
+.ai-off > p {
+    max-width: 44ch;
+}
+.ai-chat {
+    font-size: 14px;
+    color: var(--tg-textSecondary);
+    overflow-wrap: anywhere;
+}
+.ai-since {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 16px;
+}
+.ai-chip {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--tg-text) 8%, transparent);
+    color: var(--tg-text);
+    font-size: 13.5px;
+}
+.ai-chip[aria-pressed="true"] {
+    background: var(--tg-blue);
+    color: #fff;
+}
+.ai-group {
+    margin: 20px 0 4px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--tg-textSecondary);
+}
+.ai-unused {
+    opacity: 0.55;
+}
+.ai-ok {
+    color: var(--tg-green, #30a46c);
+}
+.ai-trouble {
+    display: block;
+    color: var(--tg-orange, #d97706);
+}
+.ai-now {
+    font-size: 13px;
+    color: var(--tg-textSecondary);
+}
+.ai-remove {
+    margin: 12px 0;
+}
+.ai-field {
+    display: grid;
+    gap: 6px;
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--tg-textSecondary);
+}
+.ai-field > .tg-input {
+    width: 100%;
+    height: 42px;
+    font-size: 16px;
+}
+.ai-field > small {
+    font-size: 12px;
+}
+.ai-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 18px;
+}
+form > .ai-problem {
+    margin-top: 12px;
+}
+@media (max-width: 420px) {
+    .ai-ask {
+        padding: 0 11px;
+    }
+}
