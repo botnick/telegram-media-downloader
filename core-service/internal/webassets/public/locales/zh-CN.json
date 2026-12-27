@@ -3433,7 +3433,7 @@
   "search.shown": "在图片中",
   "search.shown_at": "出现在 {time}",
     "chat.rules.title": "规则",
-    "chat.rules.none": "关键词、文件类型、大小、时长",
+    "chat.rules.none": "关键词、文件类型、大小、时长、回应",
     "chat.rules.sum_not": "排除 {words}",
     "chat.rules.minutes": "分钟",
     "chat.rules.words": "仅包含以下任一词语",
@@ -3734,5 +3734,17 @@
     "shared.next": "下一个",
     "shared.cannot_play": "此浏览器无法播放该文件，请下载后观看。",
     "share.optional": "可选",
-    "share.short": "分享"
+    "share.short": "分享",
+    "gallery.sort.liked": "最受欢迎",
+    "gallery.sort.uncounted": "还有 {count} 个文件的回应数未知。账号连接期间会逐步从 Telegram 读取。",
+    "viewer.reactions": "{n} 个回应",
+    "viewer.views": "{n} 次查看",
+    "chat.rules.sum_reactions": "≥ {n} 个回应",
+    "chat.rules.reactions": "回应数至少",
+    "chat.rules.reactions_help": "用于只保留旧聊天中的精华。最近两天的帖子始终通过，因为人们还在回应。",
+    "chat.rules.why.reactions": "回应太少",
+    "tgview.best": "最受欢迎优先",
+    "tgview.best_of": "最新 {n} 个中最受欢迎的",
+    "tgview.tick_best": "勾选前 {n} 个",
+    "tgview.further": "继续往前看"
 }

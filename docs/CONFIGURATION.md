@@ -132,6 +132,7 @@ downloaded.
 | `extensions`, `extensionMode` | File types such as `mp4`; `only` (default) or `skip` for all except these. |
 | `minSize`, `maxSize` | Size in bytes (the page shows MB). |
 | `minSeconds`, `maxSeconds` | Length of videos and sound in seconds (the page shows minutes). |
+| `minReactions` | Posts with fewer reactions are skipped, once they are two days old. See [the best of a chat](#the-best-of-a-chat). |
 
 - Words are looked for in the message and in the file name, as part of a word
   too, and upper or lower case does not matter. Thai needs no spaces.
@@ -323,6 +324,28 @@ files** (its files in the trash go too), and what the server removes by rules
 you set, such as disk rotation, rescue mode, cluster sweeps and *Delete after
 forward*. For a file in an archive location only its entry moves to the trash;
 the copy on that drive is not touched.
+
+### The best of a chat
+
+Reactions show which posts of a chat people liked most. There are three ways to
+use them:
+
+- **Before you download:** open **On Telegram** of a chat and press *Most liked
+  first*. The newest thousand posts or so are compared; *Look further back*
+  adds the next thousand. *Tick the first 50* takes the best of them.
+- **While you backfill:** *At least this many reactions* in the chat's rules
+  skips the others. Posts of the last two days always pass, because people are
+  still reacting, so new posts are downloaded as before. In a chat with
+  reactions switched off nothing older would pass.
+- **In the library:** *Most liked* under **Sort & filter**. Views decide between
+  posts with the same number of reactions.
+
+![The most liked posts of a chat](screenshots/most-liked.webp)
+
+An album has the reactions of its most liked message. Paid stars are not
+counted. The numbers of your files are read when a post is downloaded and once
+more when it is two days old. Files from before 3.51 get theirs little by
+little, 100 posts per request, while an account is connected.
 
 ### Sharing an album
 

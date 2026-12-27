@@ -46,7 +46,7 @@ import {
     renderRowSkeletons,
     renderGallerySkeletons,
 } from './components.js';
-import { formatRelativeTime, formatDuration, parseServerTime } from './utils.js';
+import { formatCount, formatRelativeTime, formatDuration, parseServerTime } from './utils.js';
 import { attachPullToRefresh } from './gestures.js';
 import {
     setupGallerySelect,
@@ -2994,6 +2994,7 @@ function _galleryTileHtml(file, originalIndex) {
                   i18nTf('gallery.peer_badge', { peer: peerName }, `from ${peerName}`),
               )}</span>`
             : '';
+    const likes = file.reactions && gallerySort() === 'liked' ? `<span class="tile-likes"><i class="ri-heart-3-fill" aria-hidden="true"></i>${escapeHtml(formatCount(file.reactions))}</span>` : '';
     const groupLine = file.groupName || file.groupId || '';
     const sizeLine = file.sizeFormatted || (file.size ? formatBytes(file.size) : '');
     const time = galleryTime(file);
@@ -3021,6 +3022,7 @@ function _galleryTileHtml(file, originalIndex) {
     ${thumbInner}
     ${gridDocLabel}
     ${peerBadgeOverlay}
+    ${likes}
     ${watchedBarHtml(file)}
 </div>
 ${pinChip}
@@ -3742,7 +3744,7 @@ function _setupSelectHint() {
 // file when a media-type filter was active.
 function groupFilesByTime(items) {
     // Days only make sense for a list that runs from new to old.
-    if (['posted_asc', 'size'].includes(gallerySort())) return [['', items]];
+    if (['posted_asc', 'liked', 'size'].includes(gallerySort())) return [['', items]];
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;

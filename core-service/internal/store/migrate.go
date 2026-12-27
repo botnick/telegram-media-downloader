@@ -448,6 +448,9 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 	// caption_id saying whose they are.
 	for _, column := range []struct{ name, kind string }{
 		{"posted_at", "INTEGER"}, {"album_id", "INTEGER"}, {"caption", "TEXT"}, {"caption_id", "INTEGER"},
+		// How the post was received, and when that was read; the files of an
+		// album all carry the most liked message's number.
+		{"reactions", "INTEGER"}, {"views", "INTEGER"}, {"counted_at", "INTEGER"},
 	} {
 		var exists int
 		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('downloads') WHERE name=?`, column.name).Scan(&exists); err != nil {
@@ -461,6 +464,9 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 	}
 	for _, stmt := range []string{
 		`CREATE INDEX IF NOT EXISTS idx_downloads_undated ON downloads(group_id, message_id) WHERE posted_at IS NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_downloads_uncounted ON downloads(group_id, message_id) WHERE (counted_at IS NULL OR counted_at<posted_at+172800)`,
+		`CREATE INDEX IF NOT EXISTS idx_liked ON downloads(reactions, views, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_liked_group ON downloads(group_id, reactions, views, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_downloads_album ON downloads(group_id, album_id) WHERE album_id IS NOT NULL`,
 		// Sorting by the post's time; see postedOrder in the app package.
 		`CREATE INDEX IF NOT EXISTS idx_posted ON downloads(` + postedOrder + `, message_id, id)`,

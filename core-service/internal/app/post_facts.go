@@ -23,6 +23,11 @@ const (
 	postBatch      = 100  // messages in one request, Telegram's limit
 	postChunk      = 5000 // rows in one write
 	postRunBatches = 20   // requests before the session is given back
+
+	// A post gets most of its reactions in its first days: they are read once
+	// more when it is this old, and then left alone.
+	postSettles = 48 * time.Hour
+	postRecount = 6 * time.Hour // posts that settle in this time share a request
 )
 
 var (
@@ -34,9 +39,30 @@ var (
 // undatedWhere: files with a real message whose post was never read.
 const undatedWhere = `posted_at IS NULL AND message_id>0 AND message_id<4294967296`
 
+// dueWhere: files whose post was never read, or was too young then to say how
+// it was received. The first part is the index's own condition.
+const dueWhere = `(counted_at IS NULL OR counted_at<posted_at+172800) AND (counted_at IS NULL OR posted_at<?) AND message_id>0 AND message_id<4294967296`
+
+func settledBefore() int64 {
+	return time.Now().Truncate(postRecount).Add(-postSettles).Unix()
+}
+
+// postReactions counts the people who reacted. Stars are paid by the dozen
+// and would drown them.
+func postReactions(m *tg.Message) int {
+	count := 0
+	reactions, _ := m.GetReactions()
+	for _, r := range reactions.Results {
+		if _, paid := r.Reaction.(*tg.ReactionPaid); !paid {
+			count += r.Count
+		}
+	}
+	return count
+}
+
 func (a *App) postOf(groupID string, message *tg.Message) download.Post {
 	text, from := a.albums.caption(groupID, message)
-	return download.Post{Date: message.Date, AlbumID: message.GroupedID, Caption: text, CaptionID: int64(from)}
+	return download.Post{Date: message.Date, AlbumID: message.GroupedID, Caption: text, CaptionID: int64(from), Reactions: a.albums.likes(groupID, message), Views: message.Views}
 }
 
 // recordPosts writes what these messages say to the files that came from
@@ -84,6 +110,23 @@ func (a *App) recordGroupPosts(ctx context.Context, groupID string, messages []*
 	for _, m := range messages {
 		if _, err := tx.ExecContext(ctx, `UPDATE downloads SET posted_at=?, album_id=? WHERE group_id=? AND message_id=? AND (posted_at IS NOT ? OR album_id IS NOT ?)`,
 			m.Date, nullNum(m.GroupedID), groupID, m.ID, m.Date, nullNum(m.GroupedID)); err != nil {
+			return err
+		}
+	}
+	now := time.Now().Unix()
+	liked := map[int64]int{}
+	for _, m := range messages {
+		if _, err := tx.ExecContext(ctx, `UPDATE downloads SET reactions=CASE WHEN album_id IS NULL THEN ?1 ELSE MAX(COALESCE(reactions,0),?1) END, views=?2, counted_at=?3
+			WHERE group_id=?4 AND message_id=?5 AND (reactions IS NOT ?1 OR views IS NOT ?2 OR counted_at IS NULL OR counted_at<posted_at+172800)`,
+			postReactions(m), m.Views, now, groupID, m.ID); err != nil {
+			return err
+		}
+		if m.GroupedID != 0 {
+			liked[m.GroupedID] = max(liked[m.GroupedID], postReactions(m))
+		}
+	}
+	for album, most := range liked {
+		if _, err := tx.ExecContext(ctx, `UPDATE downloads SET reactions=?1 WHERE group_id=?2 AND album_id=?3 AND reactions<?1`, most, groupID, album); err != nil {
 			return err
 		}
 	}
@@ -137,7 +180,8 @@ func (a *App) postsFromArchive(ctx context.Context) error {
 }
 
 // runPostReader asks Telegram, slowly, for the posts of files downloaded
-// before their dates were kept. It uses connected accounts only and never
+// before their dates and reactions were kept, and once more for new ones when
+// people had the time to react. It uses connected accounts only and never
 // connects one itself.
 func (a *App) runPostReader(ctx context.Context) {
 	if err := a.postsFromArchive(ctx); err != nil && ctx.Err() == nil {
@@ -161,7 +205,7 @@ func (a *App) readPosts(ctx context.Context, skip map[string]time.Time) time.Dur
 	if a.monitor.RequireRunning() != nil || a.purgePending() {
 		return postIdle
 	}
-	groupID, err := a.nextUndatedChat(ctx, skip)
+	groupID, err := a.nextDueChat(ctx, skip)
 	if err != nil || groupID == "" {
 		return postIdle
 	}
@@ -190,8 +234,8 @@ func (a *App) readPosts(ctx context.Context, skip map[string]time.Time) time.Dur
 	return postPause
 }
 
-func (a *App) nextUndatedChat(ctx context.Context, skip map[string]time.Time) (string, error) {
-	rows, err := a.db.Reader.QueryContext(ctx, `SELECT DISTINCT group_id FROM downloads WHERE `+undatedWhere)
+func (a *App) nextDueChat(ctx context.Context, skip map[string]time.Time) (string, error) {
+	rows, err := a.db.Reader.QueryContext(ctx, `SELECT DISTINCT group_id FROM downloads WHERE `+dueWhere, settledBefore())
 	if err != nil {
 		return "", err
 	}
@@ -244,7 +288,7 @@ func (a *App) readChatPosts(ctx context.Context, accountID, groupID string) erro
 		return err
 	}
 	for range postRunBatches {
-		ids, err := a.undatedMessages(ctx, groupID)
+		ids, err := a.dueMessages(ctx, groupID)
 		if err != nil || len(ids) == 0 {
 			return err
 		}
@@ -258,11 +302,11 @@ func (a *App) readChatPosts(ctx context.Context, accountID, groupID string) erro
 		}
 		a.recordPosts(ctx, list)
 		// What did not come back is gone from Telegram; do not ask again.
-		args := []any{groupID}
+		args := []any{time.Now().Unix(), groupID}
 		for _, id := range ids {
 			args = append(args, id)
 		}
-		if _, err := a.db.Writer.ExecContext(ctx, `UPDATE downloads SET posted_at=0 WHERE group_id=? AND posted_at IS NULL AND message_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...); err != nil {
+		if _, err := a.db.Writer.ExecContext(ctx, `UPDATE downloads SET posted_at=COALESCE(posted_at,0), counted_at=? WHERE group_id=? AND (counted_at IS NULL OR counted_at<posted_at+172800) AND message_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...); err != nil {
 			return err
 		}
 		if len(ids) < postBatch {
@@ -277,8 +321,8 @@ func (a *App) readChatPosts(ctx context.Context, accountID, groupID string) erro
 	return nil
 }
 
-func (a *App) undatedMessages(ctx context.Context, groupID string) ([]int, error) {
-	rows, err := a.db.Reader.QueryContext(ctx, `SELECT message_id FROM downloads WHERE group_id=? AND `+undatedWhere+` ORDER BY message_id DESC LIMIT ?`, groupID, postBatch)
+func (a *App) dueMessages(ctx context.Context, groupID string) ([]int, error) {
+	rows, err := a.db.Reader.QueryContext(ctx, `SELECT message_id FROM downloads WHERE group_id=? AND `+dueWhere+` ORDER BY message_id DESC LIMIT ?`, groupID, settledBefore(), postBatch)
 	if err != nil {
 		return nil, err
 	}
@@ -294,14 +338,15 @@ func (a *App) undatedMessages(ctx context.Context, groupID string) ([]int, error
 	return ids, rows.Err()
 }
 
-// handleUndatedCount says how many files still wait for their post date.
+// handleUndatedCount says how many files still wait for their post date, and
+// for its reactions.
 func (a *App) handleUndatedCount(w http.ResponseWriter, r *http.Request) {
-	var left int64
-	if err := a.db.Reader.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM downloads WHERE `+undatedWhere).Scan(&left); err != nil {
+	var left, uncounted int64
+	if err := a.db.Reader.QueryRowContext(r.Context(), `SELECT COUNT(CASE WHEN posted_at IS NULL THEN 1 END),COUNT(*) FROM downloads WHERE (counted_at IS NULL OR counted_at<posted_at+172800) AND counted_at IS NULL AND message_id>0 AND message_id<4294967296`).Scan(&left, &uncounted); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "database query failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"left": left, "reading": a.monitor.RequireRunning() == nil})
+	writeJSON(w, http.StatusOK, map[string]any{"left": left, "uncounted": uncounted, "reading": a.monitor.RequireRunning() == nil})
 }
 
 // postedOrder is the post's time, or the download's while that is unknown.

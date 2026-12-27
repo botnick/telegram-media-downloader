@@ -3,7 +3,7 @@
 // the chat's latest messages (POST /api/groups/<id>/rules/test).
 
 import { api } from './api.js';
-import { escapeHtml, formatBytes, formatDuration } from './utils.js';
+import { escapeHtml, formatBytes, formatCount, formatDuration } from './utils.js';
 import { openSheet } from './sheet.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
 
@@ -37,10 +37,11 @@ export function rulesSummary(rules) {
     }
     if (r.minSize || r.maxSize) parts.push(span(r.minSize && round(r.minSize / MB), r.maxSize && round(r.maxSize / MB), 'MB'));
     if (r.minSeconds || r.maxSeconds) parts.push(span(r.minSeconds && round(r.minSeconds / 60), r.maxSeconds && round(r.maxSeconds / 60), i18nT('chat.rules.minutes', 'min')));
+    if (r.minReactions) parts.push(i18nTf('chat.rules.sum_reactions', { n: r.minReactions }, `≥ ${r.minReactions} reactions`));
     return parts.join(' · ');
 }
 
-const hintText = (rules) => rulesSummary(rules) || i18nT('chat.rules.none', 'Words, file types, size, length');
+const hintText = (rules) => rulesSummary(rules) || i18nT('chat.rules.none', 'Words, file types, size, length, reactions');
 
 export function rulesHtml(rules) {
     const r = rules || {};
@@ -84,6 +85,11 @@ export function rulesHtml(rules) {
                     ${range('rule-size', i18nT('chat.rules.size', 'Size (MB)'), shown(r.minSize, MB), shown(r.maxSize, MB))}
                     ${range('rule-length', i18nT('chat.rules.length', 'Length (minutes)'), shown(r.minSeconds, 60), shown(r.maxSeconds, 60))}
                 </div>
+                <div>
+                    <label class="cd-label" for="rule-reactions">${escapeHtml(i18nT('chat.rules.reactions', 'At least this many reactions'))}</label>
+                    <input id="rule-reactions" type="number" min="0" step="1" inputmode="numeric" class="tg-input cd-input rulep-number" value="${r.minReactions || ''}" aria-describedby="rule-reactions-help">
+                    <p id="rule-reactions-help" class="cd-help">${escapeHtml(i18nT('chat.rules.reactions_help', 'To take only the best of an older chat. Posts of the last two days always pass, because people are still reacting.'))}</p>
+                </div>
                 <p class="cd-fwd-warn hidden" data-rules-error role="alert"></p>
                 <p class="cd-help">${escapeHtml(i18nT('chat.rules.scope', 'For new messages, backfills and forwarding. A link you send yourself is always downloaded.'))}</p>
                 <div class="cd-actions">
@@ -114,6 +120,7 @@ export function readRules() {
         maxSize: amount('rule-size-max', MB),
         minSeconds: amount('rule-length-min', 60),
         maxSeconds: amount('rule-length-max', 60),
+        minReactions: amount('rule-reactions', 1),
     };
     let wrong = false;
     for (const [id, low, high] of [
@@ -146,6 +153,7 @@ const REASONS = {
     extension: () => i18nT('chat.rules.why.extension', 'File type'),
     size: () => i18nT('chat.rules.why.size', 'Size'),
     length: () => i18nT('chat.rules.why.length', 'Length'),
+    reactions: () => i18nT('chat.rules.why.reactions', 'Too few reactions'),
 };
 const KINDS = {
     photos: () => i18nT('group.filter.photos', 'Photos'),
@@ -159,7 +167,7 @@ const KINDS = {
 
 function itemHtml(item) {
     const date = new Date(item.date * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-    const facts = [formatBytes(item.size), item.durationMs ? formatDuration(item.durationMs / 1000) : '', date].filter(Boolean).join(' · ');
+    const facts = [formatBytes(item.size), item.durationMs ? formatDuration(item.durationMs / 1000) : '', item.reactions ? i18nTf('viewer.reactions', { n: formatCount(item.reactions) }, `${formatCount(item.reactions)} reactions`) : '', date].filter(Boolean).join(' · ');
     const verdict = item.pass ? i18nT('chat.rules.passes', 'Downloads') : REASONS[item.reason]?.() || i18nT('chat.rules.skips', 'Skipped');
     return `
         <li class="rulep-item" data-pass="${item.pass}">

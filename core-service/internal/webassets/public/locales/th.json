@@ -3433,7 +3433,7 @@
     "search.shown": "ในรูป",
     "search.shown_at": "ขึ้นจอที่ {time}",
     "chat.rules.title": "กฎ",
-    "chat.rules.none": "คำ นามสกุลไฟล์ ขนาด ความยาว",
+    "chat.rules.none": "คำ นามสกุลไฟล์ ขนาด ความยาว รีแอ็กชัน",
     "chat.rules.sum_not": "ไม่เอา {words}",
     "chat.rules.minutes": "นาที",
     "chat.rules.words": "เอาเฉพาะที่มีคำใดคำหนึ่งนี้",
@@ -3734,5 +3734,17 @@
     "shared.next": "ถัดไป",
     "shared.cannot_play": "เบราว์เซอร์นี้เล่นไฟล์นี้ไม่ได้ ดาวน์โหลดไปเปิดดูแทน",
     "share.optional": "ไม่ใส่ก็ได้",
-    "share.short": "แชร์"
+    "share.short": "แชร์",
+    "gallery.sort.liked": "คนชอบมากสุด",
+    "gallery.sort.uncounted": "ยังไม่รู้จำนวนรีแอ็กชันของ {count} ไฟล์ ระบบค่อยๆ อ่านจาก Telegram ให้ตอนที่บัญชีเชื่อมต่ออยู่",
+    "viewer.reactions": "{n} รีแอ็กชัน",
+    "viewer.views": "ดู {n} ครั้ง",
+    "chat.rules.sum_reactions": "≥ {n} รีแอ็กชัน",
+    "chat.rules.reactions": "รีแอ็กชันอย่างน้อย",
+    "chat.rules.reactions_help": "ไว้เก็บเฉพาะโพสต์เด่นของแชตที่มีมานาน โพสต์ใน 2 วันล่าสุดผ่านเสมอ เพราะคนยังกดกันอยู่",
+    "chat.rules.why.reactions": "รีแอ็กชันไม่ถึง",
+    "tgview.best": "คนชอบมากสุดก่อน",
+    "tgview.best_of": "เด่นสุดจาก {n} รายการล่าสุด",
+    "tgview.tick_best": "ติ๊ก {n} อันแรก",
+    "tgview.further": "ย้อนดูเก่ากว่านี้"
 }

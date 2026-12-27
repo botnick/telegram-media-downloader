@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.51.0] — 2026-12-28
+### Added
+- **The best of a chat, by reactions.** *Most liked first* in **On Telegram** compares the newest thousand posts, and further back if you want, before you download anything. *Most liked* sorts your library the same way, and a chat rule skips older posts with fewer reactions than you say.
+- Reactions and views are kept with every file and shown in the viewer. They are read once more when a post is two days old; files you already have get theirs little by little.
+### Changed
+- The options of **On Telegram** moved next to the counts, so that all kinds of files fit in one line.
+- Service worker cache version `v351000`.
+
 ## [3.50.0] — 2026-12-28
 ### Added
 - **Share an album with one link.** People without an account get a page with the photos, videos, music and documents of the album, and *Download all*. A link can expire, have a password and be revoked. You choose whether files that come later are shown too. Chat names and captions are never shown. Press **Share** in an album.

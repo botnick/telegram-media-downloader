@@ -58,7 +58,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - **Pick from Telegram**: look through a chat's photos, videos and files as
   they are on Telegram, tick what you want and download it in one go. What the
   library already has is marked, also when it came from another chat. Search,
-  jump to a date, or hide what you have. The chat need not be added first.
+  jump to a date, hide what you have, or see the
+  [most liked posts](CONFIGURATION.md#the-best-of-a-chat) first. The chat need not be added first.
 - **Telegram links**: paste `t.me/...` message links (channel, group, forum
   topic and private links) to download single messages.
 - **Stories**: list and download a user's Stories by username.
@@ -171,7 +172,7 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 ## Dashboard
 
 - Library with thumbnails, search in file names and captions, sorting by
-  download, post date or size, type filters, pinning, bulk delete and bulk
+  download, post date, reactions or size, type filters, pinning, bulk delete and bulk
   ZIP download.
 - **[Deleted on Telegram](CONFIGURATION.md#deleted-on-telegram)**: files whose post is gone from
   Telegram in one album, for every chat, with a notice if you want one.

@@ -1,5 +1,8 @@
 // Utility Functions
 
+/** 1234 → 1.2K, in the reader's language. */
+export const formatCount = (n) => new Intl.NumberFormat(document.documentElement.lang || undefined, { notation: 'compact', maximumFractionDigits: n < 10000 ? 1 : 0 }).format(Number(n) || 0);
+
 export function formatBytes(bytes) {
     if (bytes === 0) return '0 B';
     const k = 1024;

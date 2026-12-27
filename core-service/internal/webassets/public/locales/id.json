@@ -3433,7 +3433,7 @@
     "search.shown": "Di dalam gambar",
     "search.shown_at": "Di layar pada {time}",
     "chat.rules.title": "Aturan",
-    "chat.rules.none": "Kata, jenis file, ukuran, durasi",
+    "chat.rules.none": "Kata, jenis file, ukuran, durasi, reaksi",
     "chat.rules.sum_not": "bukan {words}",
     "chat.rules.minutes": "mnt",
     "chat.rules.words": "Hanya yang memuat salah satu kata ini",
@@ -3734,5 +3734,17 @@
     "shared.next": "Berikutnya",
     "shared.cannot_play": "Browser ini tidak bisa memutar filenya. Unduh untuk menontonnya.",
     "share.optional": "Opsional",
-    "share.short": "Bagikan"
+    "share.short": "Bagikan",
+    "gallery.sort.liked": "Paling disukai",
+    "gallery.sort.uncounted": "Reaksi untuk {count} file belum diketahui. Dibaca sedikit demi sedikit dari Telegram selama ada akun yang terhubung.",
+    "viewer.reactions": "{n} reaksi",
+    "viewer.views": "{n} tayangan",
+    "chat.rules.sum_reactions": "≥ {n} reaksi",
+    "chat.rules.reactions": "Minimal sekian reaksi",
+    "chat.rules.reactions_help": "Untuk mengambil yang terbaik saja dari obrolan lama. Kiriman dua hari terakhir selalu lolos karena orang masih bereaksi.",
+    "chat.rules.why.reactions": "Reaksi terlalu sedikit",
+    "tgview.best": "Paling disukai dulu",
+    "tgview.best_of": "Paling disukai dari {n} terbaru",
+    "tgview.tick_best": "Centang {n} pertama",
+    "tgview.further": "Lihat lebih lama lagi"
 }

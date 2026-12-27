@@ -26,6 +26,7 @@ import (
 //	extensions     file types, with extensionMode "only" (default) or "skip"
 //	minSize/maxSize          bytes
 //	minSeconds/maxSeconds    length of videos and sound
+//	minReactions             reactions, once a post is old enough to have them
 //
 // An entry written as /pattern/ is a regular expression. A fact Telegram
 // does not give (a photo has no length) never rejects a file.
@@ -51,6 +52,7 @@ const (
 	rejectExtension = "extension"
 	rejectSize      = "size"
 	rejectLength    = "length"
+	rejectReactions = "reactions"
 )
 
 var ruleExtension = regexp.MustCompile(`^[\p{L}\p{N}_+-]{1,16}$`)
@@ -121,6 +123,15 @@ func normalizedRules(value any) (map[string]any, error) {
 		}
 		if limits[1] > 0 && limits[0] > limits[1] {
 			return nil, fmt.Errorf("rules.%s is above rules.%s", pair[0], pair[1])
+		}
+	}
+	if value := in["minReactions"]; value != nil {
+		v, ok := value.(float64)
+		if !ok || math.IsNaN(v) || v < 0 || v > 1e9 {
+			return nil, errors.New("rules.minReactions must be a number of 0 or more")
+		}
+		if v = math.Ceil(v); v > 0 {
+			out["minReactions"] = v
 		}
 	}
 	if len(out) == 0 {
@@ -252,10 +263,14 @@ func (a *App) rulesReject(ctx context.Context, group map[string]any, accountID s
 	}
 	words, _ := rules["words"].([]any)
 	notWords, _ := rules["notWords"].([]any)
-	if len(words) == 0 && len(notWords) == 0 {
+	least := int(number(rules["minReactions"], 0))
+	if time.Since(time.Unix(int64(message.Date), 0)) < postSettles {
+		least = 0 // people are still reacting
+	}
+	if len(words) == 0 && len(notWords) == 0 && least == 0 {
 		return ""
 	}
-	text, complete := a.albums.text(ctx, accountID, media.GroupID, message)
+	text, likes, complete := a.albums.text(ctx, accountID, media.GroupID, message)
 	if !generatedName(media) {
 		text += "\n" + media.Name
 	}
@@ -266,12 +281,16 @@ func (a *App) rulesReject(ctx context.Context, group map[string]any, accountID s
 	if len(words) > 0 && complete && !anyRuleMatch(words, text) {
 		return rejectWords
 	}
+	if complete && likes < least {
+		return rejectReactions
+	}
 	return ""
 }
 
-// albumCaptions remembers the texts of recent albums. Telegram sends an album
+// albumCaptions remembers the texts and reactions of recent albums. Telegram sends an album
 // as separate messages and puts the caption on one of them, so the words of
-// an album are those of all its messages: it passes or fails as one.
+// an album are those of all its messages: it passes or fails as one. The
+// reactions, too, are on one of them.
 type albumCaptions struct {
 	mu      sync.Mutex
 	entries map[string]*albumEntry
@@ -281,6 +300,7 @@ type albumCaptions struct {
 
 type albumEntry struct {
 	texts    map[int]string
+	likes    int // of the message that has most
 	complete bool
 	failed   time.Time
 }
@@ -298,6 +318,11 @@ func (c *albumCaptions) entry(groupID string, album int64) *albumEntry {
 	return e
 }
 
+func (e *albumEntry) add(m *tg.Message) {
+	e.texts[m.ID] = m.Message
+	e.likes = max(e.likes, postReactions(m))
+}
+
 func (e *albumEntry) joined() string {
 	ids := make([]int, 0, len(e.texts))
 	for id, text := range e.texts {
@@ -313,21 +338,21 @@ func (e *albumEntry) joined() string {
 	return strings.Join(parts, "\n")
 }
 
-// text returns the words of a message, or of its whole album, and whether
-// all of them are known.
-func (c *albumCaptions) text(ctx context.Context, accountID, groupID string, message *tg.Message) (string, bool) {
+// text returns the words and reactions of a message, or of its whole album,
+// and whether all of them are known.
+func (c *albumCaptions) text(ctx context.Context, accountID, groupID string, message *tg.Message) (string, int, bool) {
 	album, ok := message.GetGroupedID()
 	if !ok || album == 0 {
-		return message.Message, true
+		return message.Message, postReactions(message), true
 	}
 	c.mu.Lock()
 	e := c.entry(groupID, album)
-	e.texts[message.ID] = message.Message
-	text, complete := e.joined(), e.complete
+	e.add(message)
+	text, likes, complete := e.joined(), e.likes, e.complete
 	fetch := c.fetch
 	if complete || fetch == nil || time.Since(e.failed) < albumRetryAfter {
 		c.mu.Unlock()
-		return text, complete
+		return text, likes, complete
 	}
 	c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, albumFetchLimit)
@@ -336,18 +361,18 @@ func (c *albumCaptions) text(ctx context.Context, accountID, groupID string, mes
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e = c.entry(groupID, album)
-	e.texts[message.ID] = message.Message
+	e.add(message)
 	if err != nil {
 		e.failed = time.Now()
-		return e.joined(), false
+		return e.joined(), e.likes, false
 	}
 	for _, m := range list {
 		if m.ID != message.ID {
-			e.texts[m.ID] = m.Message
+			e.add(m)
 		}
 	}
 	e.complete = true
-	return e.joined(), true
+	return e.joined(), e.likes, true
 }
 
 // page records the albums of one history page, so only an album cut by the
@@ -373,7 +398,7 @@ func (c *albumCaptions) page(messages []tg.MessageClass, done bool) {
 			if !ok || m.GroupedID != album {
 				break
 			}
-			e.texts[m.ID] = m.Message
+			e.add(m)
 		}
 		if start > 0 && (i < len(messages) || done) {
 			e.complete = true
@@ -391,7 +416,7 @@ func (c *albumCaptions) note(raw tg.MessageClass) {
 	groupID, _ := peerGroupID(message.PeerID)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.entry(groupID, message.GroupedID).texts[message.ID] = message.Message
+	c.entry(groupID, message.GroupedID).add(message)
 }
 
 // caption is a message's own words, or those of the first message of its
@@ -412,6 +437,16 @@ func (c *albumCaptions) caption(groupID string, message *tg.Message) (string, in
 		}
 	}
 	return text, from
+}
+
+// likes is the reactions of a message, or the most its album is known to have.
+func (c *albumCaptions) likes(groupID string, message *tg.Message) int {
+	if message.GroupedID == 0 {
+		return postReactions(message)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return max(postReactions(message), c.entry(groupID, message.GroupedID).likes)
 }
 
 // known returns the album's words read so far, without asking Telegram.

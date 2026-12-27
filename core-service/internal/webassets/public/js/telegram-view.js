@@ -5,13 +5,15 @@
 
 import { api } from './api.js';
 import { ws } from './ws.js';
-import { escapeHtml, formatBytes, formatDuration, showToast } from './utils.js';
+import { escapeHtml, formatBytes, formatCount, formatDuration, showToast } from './utils.js';
 import { t as i18nT, tf as i18nTf, onLanguageChange } from './i18n.js';
 import { isUnresolvedName } from './store.js';
 import { openSheet } from './sheet.js';
 
 const HIDE_KEY = 'tgdl-telegram-hide-have';
 const BATCH = 100; // messages in one download request
+const BEST_PAGES = 17; // pages compared for the most liked: about 1,000 posts
+const BEST_TICK = 50;
 const AUTO_PAGES = 5; // pages loaded in a row while everything on them is hidden
 const KINDS = [
     ['visual', 'Photos and videos'],
@@ -40,12 +42,21 @@ const isOpen = () => !!cur && !!root() && !root().classList.contains('hidden');
 const asList = () => cur.kind === 'files' || cur.kind === 'music' || cur.kind === 'voice';
 const hasIt = (item) => item.have === 'here' || item.have === 'elsewhere';
 const canPick = (item) => !hasIt(item) && item.have !== 'queued';
-const visible = () => (hideHave ? cur.items.filter((i) => !hasIt(i)) : cur.items);
+function visible() {
+    const items = hideHave ? cur.items.filter((i) => !hasIt(i)) : cur.items;
+    return cur.best ? [...items].sort((a, b) => (b.reactions || 0) - (a.reactions || 0) || (b.views || 0) - (a.views || 0) || b.messageId - a.messageId) : items;
+}
+const likedText = (item) =>
+    [
+        item.reactions ? i18nTf('viewer.reactions', { n: formatCount(item.reactions) }, `${formatCount(item.reactions)} reactions`) : '',
+        item.views ? i18nTf('viewer.views', { n: formatCount(item.views) }, `${formatCount(item.views)} views`) : '',
+    ].filter(Boolean);
 
 const pictureUrl = (item, large = false) =>
     `/api/telegram/${encodeURIComponent(cur.groupId)}/picture/${item.messageId}?${large ? 'large=1&' : ''}v=${encodeURIComponent(item.picture)}`;
 
 function dayKey(item) {
+    if (cur.best) return 'best';
     const d = new Date(item.date * 1000);
     return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
@@ -94,32 +105,36 @@ function tileHtml(item) {
             <button type="button" class="tv-pick" data-pick ${role} aria-label="${escapeHtml(label)}">
                 <span class="tv-icon"><i class="${icon}" aria-hidden="true"></i>${pics}</span>
                 <span class="tv-lines"><span class="tv-name">${escapeHtml(item.type === 'voice' && item.caption ? item.caption : item.name)}</span>
-                <span class="tv-sub">${escapeHtml(facts(item))}</span>${mark}</span>
+                <span class="tv-sub">${escapeHtml([facts(item), ...(cur.best ? likedText(item) : [])].filter(Boolean).join(' · '))}</span>${mark}</span>
                 ${tick}
             </button>
         </div>`;
     }
     const time = item.durationMs ? formatDuration(Math.round(item.durationMs / 1000)) : '';
+    const likes = cur.best && item.reactions ? `<span class="tv-likes"><i class="ri-heart-3-fill" aria-hidden="true"></i>${escapeHtml(formatCount(item.reactions))}</span>` : '';
     return `<div class="tv-tile${hasIt(item) ? ' is-have' : ''}" data-tile="${item.messageId}">
         <button type="button" class="tv-pick" data-pick ${role} aria-label="${escapeHtml(label)}">
             <i class="${icon}" aria-hidden="true"></i>${pics}
             ${time ? `<span class="tv-time"><i class="ri-play-fill" aria-hidden="true"></i>${escapeHtml(time)}</span>` : ''}
-            ${mark}${tick}
+            ${likes}${mark}${tick}
         </button>
         <button type="button" class="tv-look" data-look title="${escapeHtml(i18nT('tgview.look', 'Look closer'))}" aria-label="${escapeHtml(i18nT('tgview.look', 'Look closer'))}"><i class="ri-zoom-in-line" aria-hidden="true"></i></button>
     </div>`;
 }
 
+const bestOnes = (items) => items.filter(canPick).slice(0, BEST_TICK);
+
 function dayTickHtml(items) {
-    const open = items.filter(canPick);
+    const open = cur.best ? bestOnes(items) : items.filter(canPick);
     if (!open.length) return '';
+    if (cur.best) return `<button type="button" class="tv-day-tick" data-day-tick>${escapeHtml(i18nTf('tgview.tick_best', { n: num(open.length) }, `Tick the first ${num(open.length)}`))}</button>`;
     const all = open.every((i) => cur.picked.has(i.messageId));
     return `<button type="button" class="tv-day-tick" data-day-tick>${escapeHtml(all ? i18nT('tgview.untick_day', 'Untick this day') : i18nT('tgview.tick_day', 'Tick this day'))}</button>`;
 }
 
 function dayHtml(key, items) {
     return `<section class="tv-day" data-day="${key}">
-        <h3 class="tv-day-head"><span>${escapeHtml(dayLabel(items[0]))}</span>${dayTickHtml(items)}</h3>
+        <h3 class="tv-day-head"><span>${escapeHtml(cur.best ? i18nTf('tgview.best_of', { n: num(cur.items.length) }, `Most liked of the newest ${num(cur.items.length)}`) : dayLabel(items[0]))}</span>${dayTickHtml(items)}</h3>
         <div class="${asList() ? 'tv-list' : 'tv-grid'}">${items.map(tileHtml).join('')}</div>
     </section>`;
 }
@@ -181,14 +196,19 @@ function renderShell() {
             <div class="tv-kinds" role="radiogroup" aria-label="${escapeHtml(i18nT('tgview.kinds', 'Show'))}">
                 ${KINDS.map(([k, name]) => `<button type="button" role="radio" aria-checked="${cur.kind === k}" data-kind="${k}">${escapeHtml(i18nT(`tgview.kind.${k}`, name))}</button>`).join('')}
             </div>
-            <button type="button" class="tv-hide" data-tv="hide" aria-pressed="${hideHave}"><i class="${hideHave ? 'ri-checkbox-line' : 'ri-checkbox-blank-line'}" aria-hidden="true"></i><span>${escapeHtml(i18nT('tgview.hide', 'Hide what I have'))}</span></button>
         </div>
-        <p class="tv-status" data-tv="status" aria-live="polite"></p>
+        <div class="tv-line">
+            <p class="tv-status" data-tv="status" aria-live="polite"></p>
+            <div class="tv-options">
+                <button type="button" class="tv-hide" data-tv="best" aria-pressed="${!!cur.best}"><i class="${cur.best ? 'ri-heart-3-fill' : 'ri-heart-3-line'}" aria-hidden="true"></i><span>${escapeHtml(i18nT('tgview.best', 'Most liked first'))}</span></button>
+                <button type="button" class="tv-hide" data-tv="hide" aria-pressed="${hideHave}"><i class="${hideHave ? 'ri-checkbox-line' : 'ri-checkbox-blank-line'}" aria-hidden="true"></i><span>${escapeHtml(i18nT('tgview.hide', 'Hide what I have'))}</span></button>
+            </div>
+        </div>
         <div data-tv="days"></div>
         <div class="tv-end" data-tv="end"></div>
         <div class="tv-bar hidden" data-tv="bar"></div>`;
     watcher?.disconnect();
-    watcher = new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && isOpen() && !cur.error && loadMore(), {
+    watcher = new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && isOpen() && !cur.error && !cur.best && loadMore(), {
         root: document.getElementById('content-area'),
         rootMargin: '900px',
     });
@@ -206,9 +226,9 @@ function renderStatus() {
     if (cur.error) {
         end.innerHTML = `<p>${escapeHtml(cur.error)}</p><button type="button" class="cv-btn" data-tv-more>${escapeHtml(i18nT('tgview.retry', 'Try again'))}</button>`;
     } else if (cur.loading) {
-        end.innerHTML = `<p class="tv-loading"><i class="ri-loader-4-line" aria-hidden="true"></i>${escapeHtml(i18nT('tgview.loading', 'Reading from Telegram…'))}</p>`;
+        end.innerHTML = `<p class="tv-loading"><i class="ri-loader-4-line" aria-hidden="true"></i>${escapeHtml(i18nT('tgview.loading', 'Reading from Telegram…'))}${cur.best && cur.items.length ? ` ${num(cur.items.length)}` : ''}</p>`;
     } else if (!cur.done) {
-        end.innerHTML = `<button type="button" class="cv-btn" data-tv-more>${escapeHtml(i18nT('tgview.more', 'Load more'))}</button>`;
+        end.innerHTML = `<button type="button" class="cv-btn" data-tv-more>${escapeHtml(cur.best ? i18nT('tgview.further', 'Look further back') : i18nT('tgview.more', 'Load more'))}</button>`;
     } else if (!shown.length) {
         end.innerHTML = `<p>${escapeHtml(
             cur.items.length ? i18nT('tgview.all_have', 'You already have everything here.') : i18nT('tgview.empty', 'Nothing here on Telegram.'),
@@ -270,7 +290,7 @@ async function loadMore() {
     mine.error = '';
     renderStatus();
     try {
-        for (let i = 0; i < AUTO_PAGES && !mine.done; i++) {
+        for (let i = 0; i < (mine.best ? BEST_PAGES : AUTO_PAGES) && !mine.done; i++) {
             const params = new URLSearchParams({ kind: mine.kind });
             if (mine.next) params.set('before', mine.next);
             if (mine.until) params.set('until', mine.until);
@@ -285,6 +305,10 @@ async function loadMore() {
             mine.total = page.total || mine.total;
             mine.fileGroup = page.groupId;
             if (page.name && !isUnresolvedName(page.name, mine.groupId)) mine.onName?.(page.name);
+            if (mine.best) {
+                renderStatus(); // shown when all of them can be compared
+                continue;
+            }
             const shown = fresh.filter((x) => !hideHave || !hasIt(x));
             appendItems(shown);
             renderStatus();
@@ -304,10 +328,11 @@ async function loadMore() {
     } finally {
         if (!stale()) {
             mine.loading = false;
-            renderStatus();
+            if (mine.best && isOpen()) renderAll();
+            else renderStatus();
             // Tall screens: the end can still be in view after a page.
             const end = part('end');
-            if (!mine.error && !mine.done && end && isOpen()) {
+            if (!mine.error && !mine.done && !mine.best && end && isOpen()) {
                 watcher?.unobserve(end);
                 watcher?.observe(end);
             }
@@ -407,7 +432,7 @@ function look(item) {
         if (item.picture) stage.querySelector('.tv-img').src = pictureUrl(item, true);
         else stage.querySelector('.tv-img')?.remove();
         const size = item.width && item.height ? `${item.width}×${item.height}` : '';
-        info.innerHTML = `<b>${escapeHtml([size, facts(item)].filter(Boolean).join(' · '))}</b>
+        info.innerHTML = `<b>${escapeHtml([size, facts(item), ...likedText(item)].filter(Boolean).join(' · '))}</b>
             <span>${escapeHtml(new Date(item.date * 1000).toLocaleString())}${item.link ? ` · <a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(i18nT('tgview.open_telegram', 'Open in Telegram'))}</a>` : ''}</span>
             ${item.have && item.have !== 'queued' ? `<span>${escapeHtml(haveLabel(item))}</span>` : ''}
             ${item.caption ? `<p dir="auto">${escapeHtml(item.caption)}</p>` : ''}`;
@@ -416,7 +441,7 @@ function look(item) {
     const step = (by) => {
         const list = visible();
         const next = list[list.indexOf(item) + by];
-        if (list.length - list.indexOf(item) < 12) loadMore();
+        if (!cur.best && list.length - list.indexOf(item) < 12) loadMore();
         if (!next) return;
         item = next;
         show();
@@ -459,6 +484,14 @@ function onClick(e) {
     if (!b) return;
     if (b.dataset.kind) return void (b.dataset.kind !== cur.kind && start({ kind: b.dataset.kind }));
     if (b.dataset.tv === 'clear') return void start({ q: '', until: 0, date: '' });
+    if (b.dataset.tv === 'best') {
+        // Pages on their way belong to the other order.
+        Object.assign(cur, { best: !cur.best, loading: false, error: '', turn: cur.turn + 1 });
+        renderShell();
+        renderAll();
+        if (!cur.best || cur.items.length < BEST_PAGES * 60) loadMore();
+        return;
+    }
     if (b.dataset.tv === 'hide') {
         hideHave = !hideHave;
         try {
@@ -474,6 +507,7 @@ function onClick(e) {
     if (b.hasAttribute('data-tv-none')) return void setPicked([...cur.picked.values()], false);
     if (b.hasAttribute('data-day-tick')) {
         const items = itemsOfDay(b.closest('[data-day]').dataset.day);
+        if (cur.best) return void setPicked(bestOnes(items), true);
         return void setPicked(items, !items.filter(canPick).every((i) => cur.picked.has(i.messageId)));
     }
     const item = cur.byId.get(Number(b.closest('[data-tile]')?.dataset.tile));

@@ -153,7 +153,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	localColumns := `d.id, CAST(d.group_id AS TEXT) AS group_id, d.group_name, d.file_name,
         d.file_path, d.file_size, d.file_type, CAST(d.created_at AS TEXT) AS created_at,
         d.pending_until, d.rescued_at, d.pinned, sb.duration_sec, 'self' AS peer_id,
-        NULL AS peer_name, d.message_id, NULLIF(d.posted_at,0) AS posted_at, d.caption`
+        NULL AS peer_name, d.message_id, NULLIF(d.posted_at,0) AS posted_at, d.caption, d.reactions, d.views`
 	var total int64
 	var orderArgs []any
 	localWhere, localArgs := where, args
@@ -185,6 +185,8 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		order = postedOrder + ", d.message_id, d.id"
 	case "size":
 		order = "d.file_size DESC, d.id DESC"
+	case "liked":
+		order = "d.reactions DESC, d.views DESC, d.id DESC"
 	}
 	if peers {
 		// The legacy merged feed omits rescue metadata on both catalog sides.
@@ -193,7 +195,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		peerColumns := `d.remote_id AS id, d.group_id, d.group_name, d.file_name, d.file_path,
             d.file_size, d.file_type, d.created_at, NULL AS pending_until, NULL AS rescued_at,
             0 AS pinned, NULL AS duration_sec, d.peer_id, p.name AS peer_name, NULL AS message_id,
-            NULL AS posted_at, NULL AS caption, CAST(d.created_at AS INTEGER) AS sort_ts, CAST(d.created_at AS INTEGER) AS posted_ts`
+            NULL AS posted_at, NULL AS caption, NULL AS reactions, NULL AS views, CAST(d.created_at AS INTEGER) AS sort_ts, CAST(d.created_at AS INTEGER) AS posted_ts`
 		peerWhere := strings.ReplaceAll(where, "d.pinned = 1", "0 = 1")
 		peerArgs := append([]any(nil), args...)
 		// Per-group routes honor peerId. All-media retains the released
@@ -206,14 +208,14 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		from = " FROM (SELECT " + localColumns + from + " WHERE " + localWhere +
 			" UNION ALL SELECT " + peerColumns + " FROM peer_downloads d LEFT JOIN peers p ON p.peer_id = d.peer_id WHERE " + peerWhere + ") d"
 		localWhere, localArgs = "1 = 1", append(append([]any(nil), localArgs...), peerArgs...)
-		localColumns = "d.id, d.group_id, d.group_name, d.file_name, d.file_path, d.file_size, d.file_type, d.created_at, d.pending_until, d.rescued_at, d.pinned, d.duration_sec, d.peer_id, d.peer_name, d.message_id, d.posted_at, d.caption"
+		localColumns = "d.id, d.group_id, d.group_name, d.file_name, d.file_path, d.file_size, d.file_type, d.created_at, d.pending_until, d.rescued_at, d.pinned, d.duration_sec, d.peer_id, d.peer_name, d.message_id, d.posted_at, d.caption, d.reactions, d.views"
 		orderArgs = nil
 		switch q.sort {
 		case "posted":
 			order = "d.posted_ts DESC, d.message_id DESC, d.id DESC"
 		case "posted_asc":
 			order = "d.posted_ts, d.message_id, d.id"
-		case "size":
+		case "size", "liked":
 		default:
 			order = "d.sort_ts DESC, d.id DESC"
 		}
@@ -256,10 +258,10 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	for rows.Next() {
 		var id, pinned int64
 		var groupID, groupName, name, filePath, kind, peerID, peerName, caption sql.NullString
-		var size, pending, rescued, messageID, posted sql.NullInt64
+		var size, pending, rescued, messageID, posted, reactions, views sql.NullInt64
 		var duration sql.NullFloat64
 		var created any
-		if err := rows.Scan(&id, &groupID, &groupName, &name, &filePath, &size, &kind, &created, &pending, &rescued, &pinned, &duration, &peerID, &peerName, &messageID, &posted, &caption); err != nil {
+		if err := rows.Scan(&id, &groupID, &groupName, &name, &filePath, &size, &kind, &created, &pending, &rescued, &pinned, &duration, &peerID, &peerName, &messageID, &posted, &caption, &reactions, &views); err != nil {
 			return nil, 0, err
 		}
 		displayName := groupName.String
@@ -300,6 +302,12 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		}
 		if posted.Valid {
 			item["postedAt"] = posted.Int64 * 1000
+		}
+		if reactions.Int64 > 0 {
+			item["reactions"] = reactions.Int64
+		}
+		if views.Int64 > 0 {
+			item["views"] = views.Int64
 		}
 		if caption.String != "" {
 			item["caption"] = caption.String

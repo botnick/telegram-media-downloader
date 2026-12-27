@@ -53,7 +53,7 @@ function setPinnedMode(mode) {
     }
 }
 
-/** '' (newest download first) | 'posted' | 'posted_asc' | 'size' */
+/** '' (newest download first) | 'posted' | 'posted_asc' | 'liked' | 'size' */
 export function gallerySort() {
     try {
         const id = localStorage.getItem(SORT_KEY) || '';
@@ -277,6 +277,7 @@ const SORTS = [
     { id: '', icon: 'ri-download-2-line', k: 'gallery.sort.downloaded', def: 'Latest download' },
     { id: 'posted', icon: 'ri-calendar-line', k: 'gallery.sort.posted', def: 'Newest post' },
     { id: 'posted_asc', icon: 'ri-history-line', k: 'gallery.sort.posted_asc', def: 'Oldest post' },
+    { id: 'liked', icon: 'ri-heart-3-line', k: 'gallery.sort.liked', def: 'Most liked' },
     { id: 'size', icon: 'ri-hard-drive-2-line', k: 'gallery.sort.size', def: 'Largest file' },
 ];
 const PINNED = [
@@ -376,11 +377,16 @@ let _undated = null;
 function _paintUndated(root) {
     const note = root.querySelector('[data-gf-undated]');
     if (!note) return;
-    const left = _undated?.left || 0;
-    const show = gallerySort().startsWith('posted') && left > 0;
+    const liked = gallerySort() === 'liked';
+    const left = (liked ? _undated?.uncounted : _undated?.left) || 0;
+    const show = (liked || gallerySort().startsWith('posted')) && left > 0;
     note.classList.toggle('hidden', !show);
     if (!show) return;
     const count = left.toLocaleString();
+    if (liked) {
+        note.textContent = i18nTf('gallery.sort.uncounted', { count }, `The reactions to ${count} files are not known yet. They are read from Telegram little by little while an account is connected.`);
+        return;
+    }
     note.textContent = _undated.reading
         ? i18nTf('gallery.sort.undated', { count }, `Post dates of ${count} older files are still being read from Telegram. Until then they are sorted by download date.`)
         : i18nTf('gallery.sort.undated_offline', { count }, `${count} older files have no post date yet and are sorted by download date. The dates are read while an account is connected.`);

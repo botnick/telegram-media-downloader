@@ -1,5 +1,5 @@
 import { state } from './store.js';
-import { formatDate, showToast } from './utils.js';
+import { formatCount, formatDate, showToast } from './utils.js';
 import { attachSwipe, attachDragDismiss } from './gestures.js';
 import { tf as i18nTf, t as i18nT } from './i18n.js';
 import { getMediaUrl, getDownloadUrl, isPeerRow } from './media-url.js';
@@ -898,6 +898,8 @@ export function openMediaViewer(index) {
     document.getElementById('modal-meta').textContent = [
         file.sizeFormatted,
         posted ? i18nTf('viewer.posted', { date: posted }, `Posted ${posted}`) : formatDate(file.modified),
+        file.reactions ? i18nTf('viewer.reactions', { n: formatCount(file.reactions) }, `${formatCount(file.reactions)} reactions`) : '',
+        file.views ? i18nTf('viewer.views', { n: formatCount(file.views) }, `${formatCount(file.views)} views`) : '',
         file.goneAt ? i18nTf('gone.badge', { date: formatDate(file.goneAt) }, `Deleted on Telegram: ${formatDate(file.goneAt)}`) : '',
     ]
         .filter(Boolean)

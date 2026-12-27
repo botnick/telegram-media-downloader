@@ -1203,6 +1203,35 @@ html.theme-light .tile-peer-badge {
     display: none;
 }
 
+.tile-likes,
+.tv-likes {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.62);
+    color: #fff;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.tile-likes i,
+.tv-likes i {
+    color: #ff7a8a;
+}
+.tile-thumb > span + .tile-likes {
+    bottom: 28px; /* above the name of a file without a picture */
+}
+.media-grid.view-list .tile-likes {
+    bottom: 2px;
+    left: 2px;
+    gap: 2px;
+    padding: 0 5px;
+    font-size: 10px;
+}
 .video-duration {
     position: absolute;
     bottom: 6px;
@@ -7900,6 +7929,9 @@ body:not(.in-chat) [data-chat-only] {
     flex: 1 1 0;
     min-width: 0;
 }
+.rulep-number {
+    max-width: 160px;
+}
 .rulep-ranges {
     display: grid;
     gap: 8px 16px;
@@ -12183,26 +12215,45 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
     font-size: 14px;
     white-space: nowrap;
 }
-.tv-kinds button:hover,
-.tv-hide:hover {
+.tv-kinds button:hover {
     background: var(--tg-hover);
+}
+.tv-hide:hover {
+    color: var(--tg-text);
 }
 .tv-kinds button[aria-checked="true"] {
     background: color-mix(in srgb, var(--tg-blue) 20%, var(--tg-panel));
     color: var(--tg-text);
 }
+.tv-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 16px;
+    min-height: 40px;
+    margin-top: 6px;
+}
+.tv-options {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 18px;
+}
 .tv-hide {
+    padding-inline: 4px;
     background: none;
 }
 .tv-hide i {
     font-size: 18px;
 }
+.tv-hide .ri-heart-3-fill {
+    color: #ff7a8a;
+}
 .tv-hide[aria-pressed="true"] {
     color: var(--tg-text);
 }
 .tv-status {
-    min-height: 20px;
-    margin: 8px 2px 0;
+    margin: 0 2px;
     font-size: 13px;
     color: var(--tg-textSecondary);
     font-variant-numeric: tabular-nums;
@@ -12563,10 +12614,6 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
         flex-direction: column;
         align-items: stretch;
         gap: 2px;
-    }
-    .tv-hide {
-        align-self: flex-start;
-        padding-inline: 4px;
     }
     .tv-grid {
         grid-template-columns: repeat(3, 1fr);

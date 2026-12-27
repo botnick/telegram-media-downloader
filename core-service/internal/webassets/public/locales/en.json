@@ -3433,7 +3433,7 @@
     "search.shown": "In the picture",
     "search.shown_at": "On screen at {time}",
     "chat.rules.title": "Rules",
-    "chat.rules.none": "Words, file types, size, length",
+    "chat.rules.none": "Words, file types, size, length, reactions",
     "chat.rules.sum_not": "not {words}",
     "chat.rules.minutes": "min",
     "chat.rules.words": "Only with one of these words",
@@ -3734,5 +3734,17 @@
     "shared.next": "Next",
     "shared.cannot_play": "This browser cannot play the file. Download it to watch it.",
     "share.optional": "Optional",
-    "share.short": "Share"
+    "share.short": "Share",
+    "gallery.sort.liked": "Most liked",
+    "gallery.sort.uncounted": "The reactions to {count} files are not known yet. They are read from Telegram little by little while an account is connected.",
+    "viewer.reactions": "{n} reactions",
+    "viewer.views": "{n} views",
+    "chat.rules.sum_reactions": "≥ {n} reactions",
+    "chat.rules.reactions": "At least this many reactions",
+    "chat.rules.reactions_help": "To take only the best of an older chat. Posts of the last two days always pass, because people are still reacting.",
+    "chat.rules.why.reactions": "Too few reactions",
+    "tgview.best": "Most liked first",
+    "tgview.best_of": "Most liked of the newest {n}",
+    "tgview.tick_best": "Tick the first {n}",
+    "tgview.further": "Look further back"
 }

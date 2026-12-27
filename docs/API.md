@@ -364,9 +364,9 @@ re-reads the counts on either event (debounced ~1.5 s).
 |---|---|---|---|
 | `GET` | `/api/stats` | Guest | Library totals for the dashboard header. |
 | `GET` | `/api/downloads` | Guest | Downloads overview. |
-| `GET` | `/api/downloads/all` | Guest | Paged list of all downloads (gallery). Local items other than stories carry `messageLink`: `linked` with `messageId`, or `unlinked` when the entry has no Telegram message yet (see [Message links](#message-links)). `sort`: `posted` (newest post first), `posted_asc` or `size`; without it, the latest download comes first. Items carry `postedAt` (unix ms) and `caption` when known. `/api/downloads/{groupId}` and the search take and return the same. |
+| `GET` | `/api/downloads/all` | Guest | Paged list of all downloads (gallery). Local items other than stories carry `messageLink`: `linked` with `messageId`, or `unlinked` when the entry has no Telegram message yet (see [Message links](#message-links)). `sort`: `posted` (newest post first), `posted_asc`, `liked` (most reactions first) or `size`; without it, the latest download comes first. Items carry `postedAt` (unix ms), `caption`, `reactions` and `views` when known. `/api/downloads/{groupId}` and the search take and return the same. |
 | `GET` | `/api/downloads/search` | Guest | Search the library: `q` is matched against file names, captions and chat names; every word has to be found, `"a phrase"` as it is. Best match first, `order=newest` for the latest download first, or `sort`. |
-| `GET` | `/api/downloads/undated` | Guest | `{left, reading}`: files whose post date was not read yet, and whether an account is connected to read them. |
+| `GET` | `/api/downloads/undated` | Guest | `{left, uncounted, reading}`: files whose post date, and whose reactions, were not read yet, and whether an account is connected to read them. |
 | `GET` | `/api/downloads/{id}` | Guest | Downloads of one chat (`{id}` is the chat ID). |
 | `GET` | `/api/albums` | Guest | Albums by name with `count`, `cover` (a download ID) and, for a saved search, `search`. |
 | `GET` | `/api/music?ids=1,2,3` | Guest | `files`: `title`, `artist`, `album`, `durationMs` and `lyrics` (whether there are any) of up to 50 audio files, read from the files themselves with ffprobe and kept. |
@@ -410,7 +410,7 @@ it. Nothing is stored except by the download.
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/api/telegram/{id}/media` | 60 messages with media, newest first: `{items, total, next, done, name, groupId}`. Query: `kind` (`visual` = photos and videos, `photos`, `videos`, `files`, `music`, `voice`, `gifs`), `before` (the last answer's `next`), `until` (unix time), `q` (words in the caption or file name). An item has `messageId, date, type, name, size, width, height, durationMs, caption, albumId, link, blur` (a tiny JPEG), `picture` and `have`: `here`, `elsewhere` (the same file came from another message), `missing` (downloaded, the file is gone) or `queued`; `file` is the library's copy. |
+| `GET` | `/api/telegram/{id}/media` | 60 messages with media, newest first: `{items, total, next, done, name, groupId}`. Query: `kind` (`visual` = photos and videos, `photos`, `videos`, `files`, `music`, `voice`, `gifs`), `before` (the last answer's `next`), `until` (unix time), `q` (words in the caption or file name). An item has `messageId, date, type, name, size, width, height, durationMs, caption, reactions, views, albumId, link, blur` (a tiny JPEG), `picture` and `have`: `here`, `elsewhere` (the same file came from another message), `missing` (downloaded, the file is gone) or `queued`; `file` is the library's copy. |
 | `GET` | `/api/telegram/{id}/picture/{message}` | A small picture of the message's media, `large=1` for a larger one. `404` when there is none. |
 | `POST` | `/api/telegram/{id}/download` | `{messageIds}`, at most 100. Answers `{queued, present, gone, added}`: lists of message IDs, and how many were new in the queue. |
 | `POST` | `/api/telegram/{id}/have` | `{messageIds}`: `{files}` by message ID, for those the library has. |

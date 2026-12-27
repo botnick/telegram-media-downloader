@@ -27,6 +27,7 @@ type rulesTestItem struct {
 	Size       int64  `json:"size"`
 	DurationMs int64  `json:"durationMs,omitempty"`
 	Text       string `json:"text,omitempty"`
+	Reactions  int    `json:"reactions,omitempty"`
 	Pass       bool   `json:"pass"`
 	Reason     string `json:"reason,omitempty"`
 }
@@ -111,7 +112,7 @@ func (a *App) handleRulesTest(w http.ResponseWriter, r *http.Request) {
 			if text == "" {
 				text = a.albums.known(media.GroupID, message)
 			}
-			item := rulesTestItem{ID: message.ID, Date: message.Date, Type: media.FilterKey(), Size: media.Identity.Size, DurationMs: media.Facts.DurationMs, Pass: reason == "", Reason: reason}
+			item := rulesTestItem{ID: message.ID, Date: message.Date, Type: media.FilterKey(), Size: media.Identity.Size, DurationMs: media.Facts.DurationMs, Pass: reason == "", Reason: reason, Reactions: a.albums.likes(media.GroupID, message)}
 			if short := []rune(text); len(short) > rulesTestTextLen {
 				text = string(short[:rulesTestTextLen]) + "…"
 			}

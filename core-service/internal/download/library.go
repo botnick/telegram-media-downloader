@@ -63,6 +63,8 @@ type Post struct {
 	AlbumID   int64
 	Caption   string
 	CaptionID int64
+	Reactions int // kept only with a Date
+	Views     int
 }
 
 type Record struct {
@@ -713,9 +715,13 @@ func (l *Library) register(ctx context.Context, item Item, media candidate, reus
 	inserted := errors.Is(err, sql.ErrNoRows)
 	var id int64
 	facts := item.Facts
+	var reactions, views, counted any
+	if item.Post.Date > 0 {
+		reactions, views, counted = item.Post.Reactions, item.Post.Views, time.Now().Unix()
+	}
 	err = tx.QueryRowContext(ctx, `INSERT INTO downloads(group_id,group_name,message_id,file_name,file_size,file_type,file_path,file_hash,source_hash,telegram_media_kind,telegram_media_id,telegram_media_size,
-		telegram_mime,media_width,media_height,media_duration_ms,forward_origin,telegram_thumb,ttl_seconds,topic_id,topic_name,posted_at,album_id,caption,caption_id,status)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'completed') ON CONFLICT(group_id,message_id) DO UPDATE SET
+		telegram_mime,media_width,media_height,media_duration_ms,forward_origin,telegram_thumb,ttl_seconds,topic_id,topic_name,posted_at,album_id,caption,caption_id,reactions,views,counted_at,status)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'completed') ON CONFLICT(group_id,message_id) DO UPDATE SET
 		group_name=excluded.group_name,file_name=excluded.file_name,file_size=excluded.file_size,file_type=excluded.file_type,
 		file_path=excluded.file_path,file_hash=excluded.file_hash,source_hash=excluded.source_hash,telegram_media_kind=excluded.telegram_media_kind,
 		telegram_media_id=excluded.telegram_media_id,telegram_media_size=excluded.telegram_media_size,
@@ -723,10 +729,11 @@ func (l *Library) register(ctx context.Context, item Item, media candidate, reus
 		media_duration_ms=excluded.media_duration_ms,forward_origin=excluded.forward_origin,telegram_thumb=excluded.telegram_thumb,
 		ttl_seconds=COALESCE(excluded.ttl_seconds,ttl_seconds),topic_id=COALESCE(excluded.topic_id,topic_id),topic_name=COALESCE(excluded.topic_name,topic_name),
 		posted_at=COALESCE(excluded.posted_at,posted_at),album_id=COALESCE(excluded.album_id,album_id),
-		caption=COALESCE(excluded.caption,caption),caption_id=COALESCE(excluded.caption_id,caption_id),status='completed' RETURNING id`,
+		caption=COALESCE(excluded.caption,caption),caption_id=COALESCE(excluded.caption_id,caption_id),
+		reactions=COALESCE(excluded.reactions,reactions),views=COALESCE(excluded.views,views),counted_at=COALESCE(excluded.counted_at,counted_at),status='completed' RETURNING id`,
 		item.GroupID, item.GroupName, item.MessageID, item.Name, item.Identity.Size, item.Type, filepath.ToSlash(media.path), media.sha256, nullString(media.sourceSHA), item.Identity.Kind, item.Identity.ID, item.Identity.Size,
 		nullString(facts.Mime), nullInt(int64(facts.Width)), nullInt(int64(facts.Height)), nullInt(facts.DurationMs), nullString(facts.Origin), nullBytes(facts.Thumb), nullInt(int64(item.TTLSeconds)), nullInt(item.TopicID), nullString(item.TopicName),
-		nullInt(int64(item.Post.Date)), nullNonZero(item.Post.AlbumID), nullString(item.Post.Caption), nullInt(item.Post.CaptionID)).Scan(&id)
+		nullInt(int64(item.Post.Date)), nullNonZero(item.Post.AlbumID), nullString(item.Post.Caption), nullInt(item.Post.CaptionID), reactions, views, counted).Scan(&id)
 	if err != nil {
 		return Record{}, err
 	}

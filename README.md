@@ -116,7 +116,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - History backfill (pull older, catch up, rescan, from the first message, optional date window) that
   resumes after a restart
 - Pick from Telegram: look through a chat before downloading, tick what you
-  want, with everything you already have marked
+  want, with everything you already have marked; most liked posts first if you
+  like
 - Rules per chat: words that must or must not be there, file types, size and
   length; download only at the hours you choose
 - File names of your own from date, caption, chat and more, also for the files
@@ -247,6 +248,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Continue watching</b> — go on where you stopped, on any device</td>
     <td align="center"><b>Albums and hashtags</b> — a file can be in many, nothing is copied</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/most-liked.webp" alt="The most liked of the newest thousand posts of a chat, each with its number of reactions"></td>
+    <td><img src="docs/screenshots/most-liked-library.webp" alt="The library sorted by reactions"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>The best of a chat</b> — most liked first, before you download</td>
+    <td align="center"><b>Most liked</b> — the same order for what you already have</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/shared-album.webp" alt="The page a link to an album opens: photos, videos and a button to download all"></td>

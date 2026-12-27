@@ -238,8 +238,10 @@ type viewItem struct {
 	DurationMs int64     `json:"durationMs,omitempty"`
 	Caption    string    `json:"caption,omitempty"`
 	Link       string    `json:"link,omitempty"`
-	Blur       []byte    `json:"blur,omitempty"`    // a tiny JPEG
-	Picture    string    `json:"picture,omitempty"` // names the picture, for the browser's cache
+	Blur       []byte    `json:"blur,omitempty"`      // a tiny JPEG
+	Picture    string    `json:"picture,omitempty"`   // names the picture, for the browser's cache
+	Reactions  int       `json:"reactions,omitempty"` // of an album: its most liked message on the page
+	Views      int       `json:"views,omitempty"`
 	Have       string    `json:"have,omitempty"`
 	File       *viewFile `json:"file,omitempty"`
 
@@ -325,6 +327,15 @@ func (a *App) handleTelegramMedia(w http.ResponseWriter, r *http.Request) {
 			items = append(items, item)
 		}
 	}
+	liked := map[string]int{}
+	for _, item := range items {
+		liked[item.AlbumID] = max(liked[item.AlbumID], item.Reactions)
+	}
+	for i := range items {
+		if items[i].AlbumID != "" {
+			items[i].Reactions = liked[items[i].AlbumID]
+		}
+	}
 	if err := a.markHave(r.Context(), viewGroupID(cfg, groupID), items); err != nil {
 		if r.Context().Err() == nil {
 			writeJSONError(w, http.StatusInternalServerError, "database query failed")
@@ -349,7 +360,7 @@ func newViewItem(groupID, username string, m *tg.Message) (viewItem, bool) {
 	}
 	item := viewItem{MessageID: media.MessageID, Date: m.Date, Type: media.FilterKey(), Name: media.Name, Size: media.Identity.Size,
 		Width: media.Facts.Width, Height: media.Facts.Height, DurationMs: media.Facts.DurationMs, Caption: m.Message,
-		Link: telegramMessageLink(groupID, username, media.MessageID, 0), Blur: media.Facts.BlurredJPEG(), identity: media.Identity}
+		Link: telegramMessageLink(groupID, username, media.MessageID, 0), Blur: media.Facts.BlurredJPEG(), Reactions: postReactions(m), Views: m.Views, identity: media.Identity}
 	if m.GroupedID != 0 {
 		item.AlbumID = strconv.FormatInt(m.GroupedID, 10)
 	}
