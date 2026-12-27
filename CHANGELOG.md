@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.48.0] — 2026-12-28
+### Added
+- **A music player.** Audio goes on playing when you close the viewer, open photos or change pages, in a bar at the bottom of the page. Press the bar for the full player:
+  - title, artist, album and cover from the file instead of its name;
+  - the queue of every audio file in the chat, album or search you started from, and the next one starts by itself;
+  - shuffle, repeat all or one, speed, and a sleep timer;
+  - lyrics when the file has them, following the song if they carry times.
+- **Play** on the **Audio** tab starts all of it.
+- Buttons on the lock screen, on headphones and media keys work where the browser supports them.
+### Changed
+- Service worker cache version `v348000`.
+
 ## [3.47.0] — 2026-12-27
 ### Added
 - **Ask your bot.** Write a word to the bot you connected and it looks in your library: names, captions, speech and text in pictures. The answer shows small numbered pictures; press a number and the bot sends that file. `#tag` finds a hashtag and `/new` shows what arrived in the last 24 hours. This works in every Telegram app, away from home too, without opening a port.

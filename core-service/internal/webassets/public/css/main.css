@@ -13201,3 +13201,307 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
 .hk-ok.hidden {
     display: none;
 }
+
+/* ---- Music player (js/player.js) ---- */
+.audio-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    height: 64px;
+    padding: 0 12px 0 8px;
+    background: var(--tg-sidebar);
+    color: var(--tg-text);
+}
+.audio-bar.hidden {
+    display: none;
+}
+.pl-line {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: color-mix(in srgb, var(--tg-textSecondary) 25%, transparent);
+}
+.pl-line i {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: var(--tg-blue);
+}
+.pl-now {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    height: 100%;
+    padding: 0 4px;
+    text-align: start;
+}
+.pl-cover {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    overflow: hidden;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--tg-blue) 18%, var(--tg-panel));
+    color: var(--tg-blue);
+    font-size: 20px;
+}
+.pl-cover img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.pl-words {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    line-height: 1.5;
+}
+.pl-words > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pl-words b {
+    font-size: 14px;
+    font-weight: 500;
+}
+.pl-words small {
+    color: var(--tg-textSecondary);
+    font-size: 12.5px;
+}
+.pl-btn {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: var(--tg-text);
+    font-size: 21px;
+}
+.pl-btn:hover {
+    background: var(--tg-hover);
+}
+.pl-btn[aria-pressed="true"] {
+    color: var(--tg-blue);
+}
+.pl-main {
+    font-size: 27px;
+}
+.pl-sheet .pl-main,
+.pl-sheet .pl-main:hover {
+    width: 60px;
+    height: 60px;
+    background: var(--tg-blue);
+    color: #fff;
+    font-size: 30px;
+}
+.pl-sheet .pl-top {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+.pl-sheet .pl-top .pl-cover {
+    width: 96px;
+    height: 96px;
+    border-radius: 12px;
+    font-size: 38px;
+}
+.pl-sheet .pl-top b {
+    display: -webkit-box;
+    font-size: 17px;
+    font-weight: 600;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+.pl-sheet .pl-top span {
+    color: var(--tg-textSecondary);
+    font-size: 14px;
+}
+.pl-time {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 20px;
+    color: var(--tg-textSecondary);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+.pl-time input {
+    --done: 0%;
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    margin: 0;
+    background: none;
+    appearance: none;
+    cursor: pointer;
+}
+.pl-time input::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--tg-blue) var(--done), color-mix(in srgb, var(--tg-textSecondary) 30%, transparent) var(--done));
+}
+.pl-time input::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--tg-blue) var(--done), color-mix(in srgb, var(--tg-textSecondary) 30%, transparent) var(--done));
+}
+.pl-time input::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: var(--tg-blue);
+    appearance: none;
+}
+.pl-time input::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--tg-blue);
+}
+.pl-keys {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(4px, 3vw, 18px);
+    margin-top: 8px;
+}
+.pl-more {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 18px;
+}
+.pl-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--tg-textSecondary) 14%, transparent);
+    color: var(--tg-text);
+    font-size: 13px;
+}
+.pl-pill[hidden] {
+    display: none;
+}
+.pl-pill.is-on,
+.pl-pill[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--tg-blue) 20%, transparent);
+    color: var(--tg-blue);
+}
+.pl-pill select {
+    min-height: 40px;
+    border: 0;
+    outline-offset: 4px;
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+}
+.pl-pill option {
+    background: var(--tg-panel);
+    color: var(--tg-text);
+}
+.pl-lyrics {
+    position: relative;
+    max-height: 220px;
+    margin-top: 18px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    color: var(--tg-textSecondary);
+    font-size: 15px;
+    line-height: 1.9;
+    text-align: center;
+}
+.pl-lyrics [data-at] {
+    cursor: pointer;
+}
+.pl-lyrics .is-now {
+    color: var(--tg-text);
+    font-weight: 600;
+}
+.pl-head {
+    margin: 22px 0 4px;
+    color: var(--tg-textSecondary);
+    font-size: 12.5px;
+    font-weight: 500;
+}
+.pl-queue {
+    max-height: min(320px, 36vh);
+    margin: 0 -8px;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+}
+.pl-queue li {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 56px;
+}
+.pl-queue button {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    height: 56px;
+    padding: 0 8px;
+    border-radius: 10px;
+    text-align: start;
+}
+.pl-queue button:hover {
+    background: var(--tg-hover);
+}
+.pl-queue [aria-current] b {
+    color: var(--tg-blue);
+    font-weight: 600;
+}
+.pl-len {
+    flex: none;
+    color: var(--tg-textSecondary);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+#gallery-play i {
+    color: var(--tg-blue);
+}
+@media (max-width: 767.98px) {
+    body.has-audio-bar .fab {
+        bottom: calc(56px + 28px + 64px + 12px + env(safe-area-inset-bottom));
+    }
+}
+@media (max-width: 519.98px) {
+    .pl-wide {
+        display: none;
+    }
+    body.has-audio-bar .mini-player {
+        bottom: 160px;
+    }
+}
+#audio-cover .pl-cover {
+    width: min(240px, 60vw);
+    height: min(240px, 60vw);
+    margin-bottom: 24px;
+    border-radius: 16px;
+    background: rgba(42, 171, 238, 0.12);
+    font-size: 72px;
+}
+@media (max-height: 520px) {
+    #audio-cover {
+        display: none;
+    }
+}

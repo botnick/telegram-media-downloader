@@ -78,6 +78,7 @@ import * as Fonts from './fonts.js';
 import { showQueuePage, initQueue } from './queue.js';
 import { initHeaderMobile, pushLogToNotify } from './header-mobile.js';
 import { setupDragDropLink } from './dragdrop-link.js';
+import { playAll, setupPlayer } from './player.js';
 import { setupMiniPlayer, shrinkToMini, dismiss as dismissMiniPlayer } from './mini-player.js';
 import { initTrash, trashOn, deleteNote, showTrashed } from './trash.js';
 import { openAlbumPicker, removeFromAlbum, createAlbum, albumHref } from './albums.js';
@@ -834,6 +835,15 @@ async function init() {
     // detects so unsupported browsers silently no-op.
     setupDragDropLink();
     setupMiniPlayer();
+    setupPlayer({
+        follow: Viewer.followTrack,
+        // Every audio file of the list on screen, in its order.
+        listUrl: (limit) => {
+            if (state.files !== _galleryFilesRef || state.currentPage !== 'viewer') return null;
+            return _galleryPageUrl(state.currentGroupId, { page: 1, limit, type: 'audio' });
+        },
+    });
+    document.getElementById('gallery-play')?.addEventListener('click', () => playAll());
     wireChangelogTrigger();
     // Wake-lock visibility refresh — browser auto-releases on tab hide,
     // re-acquire when the tab comes back if jobs are still in flight.
@@ -2420,7 +2430,7 @@ function _setGallerySubtitle(total) {
 // or the search endpoint while the toolbar holds a query. Both honour the
 // type tab, the pinned mode and the federation scope.
 function _galleryPageUrl(groupId, opts = {}) {
-    const type = state.currentFilter && state.currentFilter !== 'all' ? state.currentFilter : 'all';
+    const type = opts.type || state.currentFilter || 'all';
     const common = `page=${opts.page ?? state.page}&limit=${opts.limit ?? FILES_PER_PAGE}&type=${encodeURIComponent(type)}${orderQs()}${_galleryScopeQs()}`;
     if (state.searchQuery) {
         const g = groupId ? `&groupId=${encodeURIComponent(groupId)}` : '';
@@ -4701,6 +4711,7 @@ function _paintTypeTabs() {
         t.classList.toggle('active', on);
         t.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    document.getElementById('gallery-play')?.classList.toggle('hidden', cur !== 'audio');
 }
 
 // Switch the type filter (tab click or the Sort & filter sheet). The

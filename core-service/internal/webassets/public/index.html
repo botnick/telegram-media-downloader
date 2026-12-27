@@ -549,6 +549,10 @@
                             <i class="ri-close-circle-fill" aria-hidden="true"></i>
                         </button>
                     </div>
+                    <button type="button" id="gallery-play" class="gallery-filter-btn hidden" data-i18n-title="player.play_all" title="Play all" data-i18n-aria-label="player.play_all" aria-label="Play all">
+                        <i class="ri-play-fill" aria-hidden="true"></i>
+                        <span class="gallery-filter-label" data-i18n="player.play">Play</span>
+                    </button>
                     <button type="button" id="gallery-filter-btn" class="gallery-filter-btn" aria-haspopup="dialog"
                         data-i18n-title="gallery.filter.title" title="Sort &amp; filter" aria-label="Sort &amp; filter">
                         <i class="ri-equalizer-line" aria-hidden="true"></i>
@@ -4614,6 +4618,8 @@
                 </div>
 
             </div>
+            <!-- Music goes on here when the viewer closes (js/player.js). -->
+            <div id="audio-bar" class="audio-bar hidden" role="region" data-i18n-aria-label="player.title" aria-label="Now playing"></div>
         </main>
         </div>
     </div>
@@ -5072,7 +5078,7 @@
             <!-- Audio player — large centered <audio controls>. -->
             <div id="audio-container"
                 class="relative w-full h-full flex flex-col items-center justify-center bg-black px-6 hidden">
-                <i class="ri-music-2-line text-7xl text-tg-blue/70 mb-6"></i>
+                <div id="audio-cover"></div>
                 <p id="audio-title" class="text-tg-text text-lg font-medium truncate max-w-full mb-1"></p>
                 <p id="audio-meta" class="text-sm text-tg-textSecondary mb-6"></p>
                 <audio id="modal-audio" controls preload="metadata" class="w-full max-w-2xl"></audio>

@@ -366,6 +366,8 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `GET` | `/api/downloads/undated` | Guest | `{left, reading}`: files whose post date was not read yet, and whether an account is connected to read them. |
 | `GET` | `/api/downloads/{id}` | Guest | Downloads of one chat (`{id}` is the chat ID). |
 | `GET` | `/api/albums` | Guest | Albums by name with `count`, `cover` (a download ID) and, for a saved search, `search`. |
+| `GET` | `/api/music?ids=1,2,3` | Guest | `files`: `title`, `artist`, `album`, `durationMs` and `lyrics` (whether there are any) of up to 50 audio files, read from the files themselves with ffprobe and kept. |
+| `GET` | `/api/music/{id}/lyrics` | Guest | `text`: the words in the file, plain or with `[mm:ss.xx]` times. |
 | `GET` | `/api/downloads/all?file={id}` | Guest | One file by its id, or an empty list. |
 | `GET` | `/api/downloads/all?gone=1` | Guest | Files whose post was deleted on Telegram, latest first; `goneAt` says when. `gone` of `/api/albums` has their `count` and `cover`. |
 | `GET` | `/api/albums/{id}` | Guest | Name and search of one album. Its files: `album={id}` on `/api/downloads/all` and `/api/downloads/search`. |

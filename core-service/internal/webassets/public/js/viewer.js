@@ -9,6 +9,7 @@ import { ws } from './ws.js';
 import { syncTranscript, closeTranscript } from './viewer-transcript.js';
 import { toggleCaptions } from './viewer-captions.js';
 import { captionInto } from './albums.js';
+import { left as leftAudio, show as showAudio } from './player.js';
 import { followPlayback, isFinished, resumeAllowed } from './watch.js';
 import { renderTextInto, renderCodeInto, renderMarkdownInto, langFromExt } from './viewer-text.js';
 import { renderArchiveInto } from './viewer-archive.js';
@@ -643,6 +644,7 @@ async function _showTgs(file, url, downloadUrl) {
 }
 
 function _resetAllPreviewContainers() {
+    const heard = !document.getElementById('audio-container')?.classList.contains('hidden');
     for (const id of [
         'image-container',
         'video-container',
@@ -666,18 +668,7 @@ function _resetAllPreviewContainers() {
     }
     // Detach any in-flight previews so abandoning a clip mid-load
     // doesn't leak its src into the background.
-    const audio = document.getElementById('modal-audio');
-    _audioWatch?.stop();
-    _audioWatch = null;
-    if (audio) {
-        try {
-            audio.pause();
-        } catch {}
-        try {
-            audio.removeAttribute('src');
-            audio.load();
-        } catch {}
-    }
+    leftAudio(heard);
     const pdfFrame = document.getElementById('pdf-frame');
     if (pdfFrame) {
         try {
@@ -706,16 +697,12 @@ function _setTypeChip(file) {
     chip.classList.toggle('hidden', !label);
 }
 
-// A long recording continues where any browser left it.
-let _audioWatch = null;
-async function _resumeAudio(audio, watch) {
-    const known = await watch.place();
-    if (!known || known.done || _audioWatch !== watch) return;
-    const seek = () => {
-        if (_audioWatch === watch && audio.currentTime < 5) audio.currentTime = known.position;
-    };
-    if (audio.readyState >= 1) seek();
-    else audio.addEventListener('loadedmetadata', seek, { once: true });
+/** The player went on to its next track: come along if it is on screen. */
+export function followTrack(file) {
+    if (document.getElementById('audio-container')?.classList.contains('hidden')) return;
+    const index = state.files.findIndex((f) => f.id === file.id && (f.peer_id || 'self') === (file.peer_id || 'self'));
+    if (index >= 0) openMediaViewer(index);
+    else closeMediaViewer();
 }
 
 export function openMediaViewer(index) {
@@ -801,17 +788,12 @@ export function openMediaViewer(index) {
             const metaEl = document.getElementById('audio-meta');
             if (c && audio) {
                 c.classList.remove('hidden');
-                audio.src = url;
-                // #t= is where a search hit is spoken.
-                if (file.startAt > 0) audio.src += `#t=${file.startAt}`;
-                audio.load();
-                _audioWatch = followPlayback(audio, file);
-                if (!(file.startAt > 0) && resumeAllowed()) _resumeAudio(audio, _audioWatch);
                 if (titleEl) titleEl.textContent = file.name || '';
                 if (metaEl) {
                     metaEl.textContent =
                         `${file.sizeFormatted || ''} • ${formatDate(file.modified) || ''}`.trim();
                 }
+                showAudio(file, state.files);
             } else {
                 _showFallback(file, downloadUrl);
             }

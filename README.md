@@ -121,6 +121,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
   length; download only at the hours you choose
 - File names of your own from date, caption, chat and more, also for the files
   you already have
+- A music player that goes on while you browse: queue, shuffle, lyrics, sleep
+  timer, lock-screen buttons
 - Send a post, a link or a file to your own bot and it is in your library;
   write a word to it and it sends you the files that match
 - A button on every post in Telegram Web (extension or userscript), and the
@@ -221,6 +223,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Ask your bot</b> — write a word, press a number, get the file</td>
     <td align="center"><b>Telegram bot</b> — finds, saves and warns, in your private chat</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/music-player.webp" alt="Player with cover, lyrics that follow the song and the queue"></td>
+    <td><img src="docs/screenshots/music-bar.webp" alt="Audio of a chat with the player bar below it"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Music player</b> — title, artist, cover and lyrics from the file</td>
+    <td align="center"><b>Plays on</b> — browse, open photos, change pages</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/webhooks.webp" alt="Settings with Discord, ntfy, Jellyfin and Home Assistant connected"></td>

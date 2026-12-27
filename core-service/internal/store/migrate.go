@@ -509,6 +509,13 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 		updated_at INTEGER NOT NULL)`); err != nil {
 		return 0, fmt.Errorf("watch schema: %w", err)
 	}
+	// What audio files say about themselves, read when they are played.
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS tgdl_music (
+		download_id INTEGER PRIMARY KEY REFERENCES downloads(id) ON DELETE CASCADE,
+		title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL,
+		duration_ms INTEGER NOT NULL, lyrics TEXT NOT NULL)`); err != nil {
+		return 0, fmt.Errorf("music schema: %w", err)
+	}
 	// Albums; one with a search (JSON) finds its files by itself.
 	for _, stmt := range []string{
 		`CREATE TABLE IF NOT EXISTS tgdl_albums (
