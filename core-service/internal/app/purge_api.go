@@ -538,6 +538,9 @@ func (a *App) commitPurge(ctx context.Context, p *purgeRecord) error {
 	if err != nil {
 		return err
 	}
+	if _, err := a.dropTrash(ctx, tx, where, args...); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM tgdl_processing_attempts WHERE `+where, args...); err != nil {
 		return err
 	}

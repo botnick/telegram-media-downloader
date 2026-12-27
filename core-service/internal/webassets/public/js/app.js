@@ -79,6 +79,7 @@ import { showQueuePage, initQueue } from './queue.js';
 import { initHeaderMobile, pushLogToNotify } from './header-mobile.js';
 import { setupDragDropLink } from './dragdrop-link.js';
 import { setupMiniPlayer, shrinkToMini, dismiss as dismissMiniPlayer } from './mini-player.js';
+import { initTrash, trashOn, deleteNote, showTrashed } from './trash.js';
 import { openAlbumPicker, removeFromAlbum, createAlbum, albumHref } from './albums.js';
 import { setupContinueRow, showContinueRow, watchedBarHtml } from './watch.js';
 import { wireChangelogTrigger } from './changelog-viewer.js';
@@ -805,6 +806,7 @@ async function init() {
     const isAdmin = state.role === 'admin';
     initStatusBar();
     if (isAdmin) {
+        initTrash();
         initCoreBanner();
         initOnboarding();
         // Must initialise AFTER initOnboarding so our monitor-status
@@ -1191,6 +1193,12 @@ function renderPage(page, params = {}) {
         el.className = 'hidden';
         document.getElementById('content-area')?.appendChild(el);
     }
+    if (page === 'trash' && !document.getElementById('page-trash')) {
+        const el = document.createElement('div');
+        el.id = 'page-trash';
+        el.className = 'hidden';
+        document.getElementById('content-area')?.appendChild(el);
+    }
     if (page === 'search' && !document.getElementById('page-search')) {
         const el = document.createElement('div');
         el.id = 'page-search';
@@ -1304,6 +1312,12 @@ function renderPage(page, params = {}) {
         import('./albums.js')
             .then((m) => m.showAlbums())
             .catch((e) => console.error('albums', e));
+    } else if (page === 'trash') {
+        _setPageText('title', 'trash.title', 'Trash');
+        _setPageText('subtitle', 'trash.subtitle', 'Deleted files you can bring back');
+        import('./trash.js')
+            .then((m) => m.showTrash())
+            .catch((e) => console.error('trash', e));
     } else if (page === 'search') {
         _setPageText('title', 'search.title', 'Search messages');
         _setPageText('subtitle', 'search.subtitle', 'Saved messages of every chat');
@@ -1558,6 +1572,7 @@ function registerRoutes() {
         renderPage('groups');
     });
     // Albums and hashtags (js/albums.js); one of them opens in the gallery.
+    router.route('/trash', () => renderPage('trash'));
     router.route('/albums', () => renderPage('albums'));
     router.route('/album/:id', ({ params }) => _openCollection({ kind: 'album', id: Number(params.id) || 0 }));
     router.route('/tag/:tag', ({ params }) => _openCollection({ kind: 'tag', id: params.tag, name: `#${params.tag}` }));
@@ -2213,6 +2228,7 @@ const PAGE_HEADER_ICON = {
     queue: 'ri-list-check-2',
     search: 'ri-search-eye-line',
     albums: 'ri-folder-image-line',
+    trash: 'ri-delete-bin-line',
     settings: 'ri-settings-3-line',
     maintenance: 'ri-tools-line',
     'maintenance-duplicates': 'ri-file-copy-2-line',
@@ -3903,10 +3919,13 @@ async function setupMediaSearch() {
         if (
             !(await confirmSheet({
                 title: i18nT('viewer.bulk.title', 'Delete selected files?'),
-                message: i18nTf(
-                    'viewer.bulk.confirm',
-                    { count: paths.length },
-                    `Delete ${paths.length} file(s)? This cannot be undone.`,
+                message: deleteNote(
+                    paths.length,
+                    i18nTf(
+                        'viewer.bulk.confirm',
+                        { count: paths.length },
+                        `Delete ${paths.length} file(s)? This cannot be undone.`,
+                    ),
                 ),
                 confirmLabel: i18nT('common.delete', 'Delete'),
                 danger: true,
@@ -4089,7 +4108,7 @@ function _wireGalleryDedupDone() {
     if (_galleryDedupWired) return;
     _galleryDedupWired = true;
     ws.on('dedup_delete_done', (m) => {
-        if (m?.error) return;
+        if (m?.error || m?.trash) return; // js/trash.js tells it, with Undo
         const removed = m?.unlinked ?? m?.removed ?? 0;
         if (removed > 0) {
             showToast(
@@ -4585,7 +4604,7 @@ async function confirmDeleteFile() {
     if (
         !(await confirmSheet({
             title: i18nT('viewer.delete.title', 'Delete file?'),
-            message: i18nTf('viewer.delete.confirm', { name: file.name }, `Delete "${file.name}"?`),
+            message: `${i18nTf('viewer.delete.confirm', { name: file.name }, `Delete "${file.name}"?`)}${trashOn() ? `\n${deleteNote(1)}` : ''}`,
             confirmLabel: i18nT('common.delete', 'Delete'),
             danger: true,
         }))
@@ -4597,7 +4616,7 @@ async function confirmDeleteFile() {
             file.id != null && (file.peer_id || 'self') === 'self'
                 ? `&id=${encodeURIComponent(file.id)}`
                 : '';
-        await api.delete(`/api/file?path=${encodeURIComponent(file.fullPath)}${idQuery}`);
+        const gone = await api.delete(`/api/file?path=${encodeURIComponent(file.fullPath)}${idQuery}`);
         // The server broadcasts `file_deleted` BEFORE this response lands,
         // so dropFileFromView() may already have spliced the file out —
         // splicing `currentFileIndex` again removed the NEXT file. Locate
@@ -4628,7 +4647,8 @@ async function confirmDeleteFile() {
             const from = idx >= 0 ? idx : state.currentFileIndex;
             Viewer.openMediaViewer(Math.min(Math.max(0, from), state.files.length - 1));
         }
-        showToast(i18nT('viewer.delete.success', 'File deleted'), 'success');
+        if (gone?.trash) showTrashed(gone.trash, 1);
+        else showToast(i18nT('viewer.delete.success', 'File deleted'), 'success');
     } catch (e) {
         showToast(
             i18nTf('viewer.delete.failed', { msg: e.message }, 'Failed to delete: ' + e.message),

@@ -1,3 +1,4 @@
+import { deleteNote } from './trash.js';
 import { api } from './api.js';
 import { showToast, escapeHtml, formatBytes, parseServerTime } from './utils.js';
 import * as Notifications from './notifications.js';
@@ -2656,10 +2657,13 @@ async function openDedupSheet(sets) {
         }
         const ok = await confirmSheet({
             title: i18nT('maintenance.dedup.confirm_title', 'Delete duplicate files?'),
-            body: i18nTf(
-                'maintenance.dedup.confirm_body',
-                { n: ids.length },
-                `Permanently delete ${ids.length} file(s) from disk and database?`,
+            body: deleteNote(
+                ids.length,
+                i18nTf(
+                    'maintenance.dedup.confirm_body',
+                    { n: ids.length },
+                    `Permanently delete ${ids.length} file(s) from disk and database?`,
+                ),
             ),
             confirmText: i18nT('maintenance.dedup.confirm_btn', 'Delete'),
             destructive: true,

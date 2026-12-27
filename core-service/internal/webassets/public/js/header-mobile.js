@@ -89,6 +89,7 @@ function setupOverflowMenu() {
     // the business logic single-sourced.
     const ACTIONS = {
         albums: () => (window.location.hash = '#/albums'),
+        trash: () => (window.location.hash = '#/trash'),
         'paste-url': () => document.getElementById('paste-url-btn')?.click(),
         stories: () => document.getElementById('stories-btn')?.click(),
         'backfill-chat': () => document.getElementById('backfill-chat-btn')?.click(),

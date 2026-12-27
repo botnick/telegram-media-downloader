@@ -465,7 +465,7 @@ func (a *App) nsfwAutoScan(ctx context.Context, job nsfwJob) error {
 		source := strings.ToLower(sourceHash.String)
 		var hit int
 		if sum != "" && a.db.Reader.QueryRowContext(ctx, `SELECT 1 FROM nsfw_hash_blocklist WHERE lower(file_hash) IN (?, ?)`, sum, source).Scan(&hit) == nil {
-			if _, err := a.deleteRows(contextRequest(ctx), []int64{row.id}, nil); err != nil {
+			if _, err := a.deleteRows(contextRequest(ctx), "", []int64{row.id}, nil); err != nil {
 				return err
 			}
 			a.hub.Broadcast(ws.Event{Type: "bulk_delete", Flat: true, Payload: map[string]any{"count": 1}})

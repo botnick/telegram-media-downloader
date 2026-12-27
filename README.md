@@ -162,6 +162,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
   verified database snapshot first, or scheduled automatic updates
 - Backups to local disk, S3-compatible storage, SFTP, FTP/FTPS, Google Drive
   and Dropbox, with encrypted archives and offline restore
+- Trash with Undo: deleted files can be brought back for 30 days, with their
+  albums, captions and texts
 - Archive locations: move older files to an external drive or NAS folder
   and keep them in the library, verified by SHA-256
 - Whole-app backup and restore in the dashboard: one encrypted file with the
@@ -229,6 +231,14 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Browser and apps</b> — a button in Telegram Web, sharing from a phone, keys for programs</td>
     <td align="center"><b>Two-step sign-in</b> — a code from your phone after the password</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/trash.webp" alt="The trash with three files selected and the Restore button"></td>
+    <td><img src="docs/screenshots/text-in-pictures.webp" alt="Settings for finding pictures by the words in them"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Trash</b> — deleted files come back with their albums, captions and texts</td>
+    <td align="center"><b>Text in pictures</b> — find a photo or video by the words in it</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/conversation.webp" alt="Saved conversation: messages with their photos and replies, read offline"></td>

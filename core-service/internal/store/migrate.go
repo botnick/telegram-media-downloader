@@ -662,6 +662,26 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("picture text schema: %w", err)
 		}
 	}
+	// The trash: deleted downloads with all that belonged to them (data), for a
+	// number of days. stored is where the file is now, path where it was; an id
+	// is never used twice, so a restored entry gets its own back. A file that
+	// another entry still uses stays in place and may be renamed with it.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_trash (
+			id INTEGER PRIMARY KEY, batch TEXT NOT NULL DEFAULT '', group_id TEXT NOT NULL, group_name TEXT, message_id INTEGER NOT NULL,
+			file_name TEXT, file_type TEXT, file_size INTEGER, path TEXT, stored TEXT, deleted_at INTEGER NOT NULL, data TEXT NOT NULL)`,
+		`CREATE INDEX IF NOT EXISTS idx_trash_deleted ON tgdl_trash(deleted_at, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_trash_batch ON tgdl_trash(batch)`,
+		`CREATE INDEX IF NOT EXISTS idx_trash_stored ON tgdl_trash(stored)`,
+		`CREATE TRIGGER IF NOT EXISTS tgdl_trash_follow AFTER UPDATE OF file_path ON downloads
+			WHEN old.file_path<>'' AND new.file_path<>'' AND new.file_path<>old.file_path AND new.file_hash IS old.file_hash BEGIN
+			UPDATE tgdl_trash SET stored=REPLACE(new.file_path,char(92),'/') WHERE stored=REPLACE(old.file_path,char(92),'/');
+		END`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("trash schema: %w", err)
+		}
+	}
 	var version int
 	// The old runtime placed stories in the message ID namespace. Relocate
 	// only positively identified story rows; keep row IDs, files and metadata.

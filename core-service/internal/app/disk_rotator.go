@@ -124,6 +124,17 @@ func (a *App) sweepDiskRotator(ctx context.Context) (diskRotatorResult, bool, er
 		return result, true, err
 	}
 	result.After = result.Before
+	// The trash counts toward the cap and goes before any file of the library.
+	emptied, trashErr := a.emptyTrashWhile(ctx, func() bool {
+		held, err := a.trashBytes(ctx)
+		return err == nil && held > 0 && result.Before+held > set.capBytes
+	})
+	if emptied > 0 {
+		a.trashChanged()
+	}
+	if trashErr != nil {
+		return result, true, trashErr
+	}
 	if result.Before <= set.capBytes {
 		return result, true, nil
 	}

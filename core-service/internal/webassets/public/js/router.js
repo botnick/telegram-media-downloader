@@ -48,6 +48,7 @@ const ADMIN_ROUTE_PREFIXES = [
     '/telegram',
     '/search',
     '/import',
+    '/trash',
 ];
 // Settings sub-routes guests CAN reach. Everything else under /settings
 // (system, accounts, downloads, network) bounces.

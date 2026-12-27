@@ -6,6 +6,7 @@
 // marked for deletion; the person can keep more, compare the files on top of
 // each other, or say that they are not the same.
 
+import { trashOn, deleteNote } from './trash.js';
 import { ws } from './ws.js';
 import { api } from './api.js';
 import { showToast, escapeHtml, parseServerTime, formatBytes, formatDuration } from './utils.js';
@@ -202,7 +203,9 @@ async function clean(sets) {
     if (!gone.length) return;
     const ok = await confirmSheet({
         title: i18nT('maintenance.similar.confirm_title', 'Delete the marked files?'),
-        message: i18nTf(
+        message: trashOn()
+            ? `${deleteNote(gone.length)} ${i18nT('maintenance.similar.takes_over', 'The kept file takes over their pin and caption.')}`
+            : i18nTf(
             'maintenance.similar.confirm_body',
             { n: num(gone.length), size: formatBytes(bytesOf(gone)) },
             `${num(gone.length)} files (${formatBytes(bytesOf(gone))}) are deleted for good. The kept file takes over their pin and caption.`,

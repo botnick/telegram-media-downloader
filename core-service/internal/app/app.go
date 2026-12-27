@@ -183,6 +183,7 @@ type App struct {
 	filesSweeping        atomic.Bool // one integrity pass at a time, manual or periodic
 	diskRotatorMu        sync.Mutex  // one rotation pass at a time
 	diskRotatorWake      chan struct{}
+	trashWake            chan struct{}
 	diskRotatorStatus    map[string]any // guarded by maintenanceMu
 	reindexStatus        map[string]any
 	reindexLastRun       map[string]any
@@ -373,6 +374,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	registerTelegramViewRoutes(mux, a)
 	registerWatchRoutes(mux, a)
 	registerAlbumRoutes(mux, a)
+	registerTrashRoutes(mux, a)
 	registerFaststartRoutes(mux, a)
 	registerThumbRoutes(mux, a)
 	registerSeekbarRoutes(mux, a)

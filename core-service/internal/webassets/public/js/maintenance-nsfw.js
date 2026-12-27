@@ -16,6 +16,7 @@
 // View state (tier + page + whitelisted toggle) lives in the URL hash so
 // refresh / back-button restore the operator's filter context.
 
+import { trashOn, deleteNote } from './trash.js';
 import { ws } from './ws.js';
 import { api } from './api.js';
 import { showToast, escapeHtml } from './utils.js';
@@ -584,10 +585,13 @@ function _reviewActionsFor() {
                 if (!id) return;
                 const ok = await confirmSheet({
                     title: i18nT('maintenance.nsfw.confirm_title', 'Delete selected photos?'),
-                    message: i18nTf(
-                        'maintenance.nsfw.confirm_body',
-                        { n: 1 },
-                        'Permanently delete 1 photo from disk and database?',
+                    message: deleteNote(
+                        1,
+                        i18nTf(
+                            'maintenance.nsfw.confirm_body',
+                            { n: 1 },
+                            'Permanently delete 1 photo from disk and database?',
+                        ),
                     ),
                     confirmLabel: i18nT('maintenance.nsfw.confirm_btn', 'Delete'),
                     danger: true,
@@ -598,7 +602,7 @@ function _reviewActionsFor() {
                         ids: [id],
                         confirm: true,
                     });
-                    showToast(i18nT('maintenance.nsfw.row.delete_done', 'Deleted'), 'success');
+                    if (!trashOn()) showToast(i18nT('maintenance.nsfw.row.delete_done', 'Deleted'), 'success');
                     return 'remove-and-advance';
                 } catch (e) {
                     onError(e);
@@ -932,9 +936,12 @@ async function _bulkAction(kind) {
                 { tier: tierLabel },
                 `Delete every photo in "${tierLabel}"?`,
             ),
-            message: i18nT(
-                'maintenance.nsfw.bulk.confirm_delete_body',
-                'Permanently deletes every file in this tier from disk and database. This cannot be undone.',
+            message: deleteNote(
+                0,
+                i18nT(
+                    'maintenance.nsfw.bulk.confirm_delete_body',
+                    'Permanently deletes every file in this tier from disk and database. This cannot be undone.',
+                ),
             ),
             confirmLabel: i18nT('maintenance.nsfw.confirm_btn', 'Delete'),
             danger: true,
@@ -1118,7 +1125,7 @@ function _wireWs() {
             return;
         }
         if (m?.op === 'delete') {
-            showToast(
+            if (!m.trash) showToast(
                 i18nTf(
                     'maintenance.nsfw.bulk.deleted',
                     { n: m?.deleted || 0 },

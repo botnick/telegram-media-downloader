@@ -296,6 +296,34 @@ on iPhone) for **Mark as seen**. The sidebar header has **New only** and
 browser. It never changes what is read in Telegram. After an upgrade,
 everything already in the library counts as seen.
 
+### Trash
+
+What you delete in the library, the duplicate and look-alike finders or the
+NSFW review goes to the trash for 30 days. Press **Undo** in the message that
+follows, or open **Trash** in the sidebar (on a phone: the ⋮ menu); it is
+there while something is in it. `#/trash` always opens it.
+
+![The trash with three files selected](screenshots/trash.webp)
+
+- Press a file to look at it, or its circle to select several, then
+  **Restore** or **Delete for good**.
+- A restored file goes back to its folder with everything that belonged to
+  it: albums, pin, caption, transcript, text in the picture, faces and share
+  links. If its name is taken by now, it gets a number.
+- **Keep deleted files for** 7, 30, 90 or 365 days, or turn the trash off.
+- The files are in `.trash` inside the downloads folder and still use disk
+  space. **Empty trash** frees it. When free space falls below
+  [`download.minFreeGB`](#advanced-settings), or the library is over its size
+  cap, the oldest go first.
+- If the post was downloaded again meanwhile, the file is not kept twice; its
+  albums and pin go to the new one.
+
+Not in the trash, but gone at once: a chat removed with **Purge** or **Delete
+files** (its files in the trash go too), and what the server removes by rules
+you set, such as disk rotation, rescue mode, cluster sweeps and *Delete after
+forward*. For a file in an archive location only its entry moves to the trash;
+the copy on that drive is not touched.
+
 ### Browser and apps
 
 **Settings → Browser and apps** gets posts into the library without opening
@@ -613,8 +641,9 @@ the range are clamped when saved.
 | `download.route` | `auto` | Where files are downloaded from, under **Settings → Downloads**. `auto` uses Telegram's file servers (media-only addresses), as the official apps do, and moves an account to the regular servers for 30 minutes when they stop answering, including downloads already running. `media` always uses the file servers and never switches. `regular` uses the regular servers, as before 3.21.1; Telegram limits those to a few MiB/s per account. Applies to downloads that start after saving. `TGDL_FILE_DC` overrides it. Since 3.21.3. |
 | `download.minFreeGB` | `1` (0 = off) | Minimum free space in GB on the downloads drive. Below it, no new download starts; queued jobs wait and continue by themselves once there is room again. A download that fails because the disk is full goes back to the queue without using up an attempt. Set under **Settings → Downloads**; the Queue page shows a banner with **Check again** and **Resume anyway**. Since 3.21.0. |
 | `advanced.history.defaultMode` | `pull-older` | Mode preselected in the Backfill dialog: `pull-older`, `catch-up`, `rescan` or `from-first` (from the first message, since 3.22.0). A run can choose another mode without changing this. Since 3.21.0. |
+| `trash.days` | `30` (0–3650) | Days deleted files stay in the [trash](#trash); `0` deletes at once. Set on the Trash page. Since 3.43.0. |
 | `diskManagement.enabled` | `false` | **Auto-rotate when full.** When on, the oldest downloads **and their files are deleted** until the library is under `maxTotalSize`. Pinned and rescued items, files still downloading and files outside the downloads folder are never deleted. |
-| `diskManagement.maxTotalSize` | `50GB` | Library cap, e.g. `500GB` or `1.5TB` (binary units). Measured as the sum of catalog file sizes, not free disk space. An unreadable value means no cap. |
+| `diskManagement.maxTotalSize` | `50GB` | Library cap, e.g. `500GB` or `1.5TB` (binary units). Measured as the sum of catalog file sizes plus the trash, not free disk space; the trash goes first. An unreadable value means no cap. |
 | `diskManagement.maxVideoSize` | none | Largest video to download, e.g. `1GB`. Bigger videos (also videos sent as files) are skipped before they are queued, for live messages and history backfills. A message link you paste in *Download from link* still downloads. Enforced since 3.11.1. |
 | `diskManagement.maxImageSize` | none | The same for photos and images sent as files, e.g. `10MB`. |
 | `diskManagement.sizeLimitExemptGroups` | `[]` | Chat IDs (strings) that ignore `maxVideoSize` and `maxImageSize`. Set in Settings → Downloads → *Chats exempt from per-file limits*; only chats in your download list are offered. The total cap (`maxTotalSize`) still applies, and an exemption follows a basic group to its supergroup. Since 3.12.0. |
@@ -831,6 +860,7 @@ data/
 ├── secret.key           # encrypts Telegram sessions: back it up
 ├── sessions/native/     # encrypted Telegram logins
 ├── downloads/<chat>/    # media (or TGDL_DOWNLOADS_DIR)
+│   └── .trash/          # deleted files that can still be restored
 ├── thumbs/              # generated thumbnails
 ├── photos/              # cached chat and profile photos
 ├── seekbar/             # video preview sprites (<id>.webp + <id>.json)

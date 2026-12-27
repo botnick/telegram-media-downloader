@@ -147,6 +147,12 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if value, present := patch["trash"]; present {
+		if msg := validateTrash(value); msg != "" {
+			writeJSONError(w, http.StatusBadRequest, msg)
+			return
+		}
+	}
 	if value, present := patch["pollingInterval"]; present && number(value, 0) < 1 {
 		writeJSONError(w, http.StatusBadRequest, "pollingInterval must be >= 1 (seconds)")
 		return
@@ -201,6 +207,9 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 		case a.rescueWake <- struct{}{}:
 		default:
 		}
+	}
+	if _, changed := patch["trash"]; changed {
+		a.wakeTrash()
 	}
 	if _, changed := patch["diskManagement"]; changed {
 		a.wakeDiskRotator()
@@ -696,8 +705,9 @@ func (a *App) runBulkDelete(idList []int64, paths []string) (map[string]any, err
 		}
 	}
 	deleted := int64(0)
+	batch := a.newTrashBatch(r.Context())
 	for ids := range slices.Chunk(ids, 500) {
-		n, err := a.deleteRows(r, ids, nil)
+		n, err := a.deleteRows(r, batch, ids, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -716,7 +726,7 @@ func (a *App) runBulkDelete(idList []int64, paths []string) (map[string]any, err
 	}
 	a.bulkDeleteProgress(map[string]any{"processed": requested, "total": requested, "stage": "purging_cache"})
 	a.hub.Broadcast(ws.Event{Type: "bulk_delete", Flat: true, Payload: map[string]any{"count": len(ids), "dbDeleted": deleted, "unlinked": unlinked}})
-	return map[string]any{"dbDeleted": deleted, "requested": requested, "unlinked": unlinked}, nil
+	return map[string]any{"dbDeleted": deleted, "requested": requested, "unlinked": unlinked, "trash": batch}, nil
 }
 
 func (a *App) handleAPIFileDelete(w http.ResponseWriter, r *http.Request) {
@@ -761,7 +771,8 @@ func (a *App) handleAPIFileDelete(w http.ResponseWriter, r *http.Request) {
 	if id > 0 {
 		paths = nil
 	}
-	deleted, err := a.deleteRows(r, ids, paths)
+	batch := a.newTrashBatch(r.Context())
+	deleted, err := a.deleteRows(r, batch, ids, paths)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "delete failed")
 		return
@@ -778,7 +789,7 @@ func (a *App) handleAPIFileDelete(w http.ResponseWriter, r *http.Request) {
 		remaining.Close()
 	}
 	a.hub.Broadcast(ws.Event{Type: "file_deleted", Flat: true, Payload: payload})
-	writeJSON(w, http.StatusOK, map[string]any{"success": true})
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "trash": batch})
 }
 
 func validateSchedule(value any) string {

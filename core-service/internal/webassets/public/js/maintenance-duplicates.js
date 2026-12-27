@@ -15,6 +15,7 @@
 //   - Verify-files-on-disk button — surfaces the integrity sweep next to
 //     dedup so users don't have to hunt for it on the Settings page.
 
+import { deleteNote } from './trash.js';
 import { ws } from './ws.js';
 import { api } from './api.js';
 import { showToast, escapeHtml, parseServerTime } from './utils.js';
@@ -616,10 +617,13 @@ async function _deleteSelected() {
     }
     const ok = await confirmSheet({
         title: i18nT('maintenance.dedup.confirm_title', 'Delete duplicate files?'),
-        message: i18nTf(
-            'maintenance.dedup.confirm_body',
-            { n: ids.length },
-            `Permanently delete ${ids.length} file(s) from disk and database?`,
+        message: deleteNote(
+            ids.length,
+            i18nTf(
+                'maintenance.dedup.confirm_body',
+                { n: ids.length },
+                `Permanently delete ${ids.length} file(s) from disk and database?`,
+            ),
         ),
         confirmLabel: i18nT('maintenance.dedup.confirm_btn', 'Delete'),
         danger: true,
@@ -828,7 +832,7 @@ function _wireWs() {
         }
         const removed = m?.removed ?? m?.deleted ?? 0;
         const freed = m?.freedBytes ?? 0;
-        showToast(
+        if (!m?.trash) showToast(
             i18nTf(
                 'maintenance.dedup.deleted',
                 { removed, freed: _formatBytes(freed) },
@@ -1017,11 +1021,11 @@ async function _bulkDeleteAll(keep) {
     const label = keep === 'newest' ? 'newest' : 'oldest';
     const ok = await confirmSheet({
         title: i18nT('maintenance.dedup.confirm_title', 'Delete duplicate files?'),
-        message: i18nTf(
+        message: `${i18nTf(
             'maintenance.dedup.bulk_delete_body',
             { n: ids.length, keep: label },
             `Delete ${ids.length} file(s), keeping the ${label} copy in each set?`,
-        ),
+        )}\n${deleteNote(ids.length, '')}`,
         confirmLabel: i18nTf(
             'maintenance.dedup.bulk_delete_btn',
             { n: ids.length },

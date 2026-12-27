@@ -41,7 +41,9 @@ func openMedia(root, stored string) (*os.File, error) {
 	return f, nil
 }
 
-func (a *App) deleteRows(r *http.Request, ids []int64, paths []string) (int64, error) {
+// deleteRows deletes library entries by id or path. With a trash batch they go
+// to the trash, without one they are gone at once.
+func (a *App) deleteRows(r *http.Request, batch string, ids []int64, paths []string) (int64, error) {
 	if len(ids)+len(paths) > 2000 {
 		return 0, errors.New("delete batch exceeds 2000 items")
 	}
@@ -70,7 +72,30 @@ func (a *App) deleteRows(r *http.Request, ids []int64, paths []string) (int64, e
 	if len(terms) == 0 {
 		return 0, nil
 	}
-	return a.deleteByWhere(r, strings.Join(terms, " OR "), args...)
+	where := strings.Join(terms, " OR ")
+	if batch == "" {
+		return a.deleteByWhere(r, where, args...)
+	}
+	a.mediaMu.RLock()
+	defer a.mediaMu.RUnlock()
+	tx, err := a.db.Writer.BeginTx(r.Context(), nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	gone, err := a.trashRows(r.Context(), tx, batch, where, args...)
+	if err != nil {
+		return 0, err
+	}
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+	// The files are safe where they are if moving them does not work now.
+	if err := a.moveToTrash(r.Context()); err != nil {
+		a.logf("trash: %v", err)
+	}
+	a.trashChanged()
+	return int64(len(gone)), nil
 }
 
 func (a *App) deleteByWhere(r *http.Request, where string, args ...any) (int64, error) {
@@ -179,7 +204,7 @@ func (a *App) drainFileCleanup(ctx context.Context) error {
 		return err
 	}
 	defer root.Close()
-	owned, err := queryPaths(ctx, tx, `SELECT DISTINCT file_path FROM downloads WHERE file_path IS NOT NULL AND file_path<>''`)
+	owned, err := queryPaths(ctx, tx, `SELECT DISTINCT file_path FROM downloads WHERE file_path IS NOT NULL AND file_path<>'' UNION SELECT stored FROM tgdl_trash WHERE stored IS NOT NULL`)
 	if err != nil {
 		return err
 	}

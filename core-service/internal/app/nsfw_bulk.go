@@ -252,10 +252,11 @@ func (a *App) nsfwBulkDelete(ctx context.Context, cfg nsfwConfig, ids []int64, p
 		}
 	}
 	var removed int64
+	batch := a.newTrashBatch(ctx)
 	progress(map[string]any{"stage": "deleting", "op": "delete", "processed": 0, "total": len(ids)})
 	for off := 0; off < len(ids); off += nsfwDeleteChunk {
 		chunk := ids[off:min(off+nsfwDeleteChunk, len(ids))]
-		n, err := a.deleteRows(contextRequest(ctx), chunk, nil)
+		n, err := a.deleteRows(contextRequest(ctx), batch, chunk, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -263,7 +264,7 @@ func (a *App) nsfwBulkDelete(ctx context.Context, cfg nsfwConfig, ids []int64, p
 		progress(map[string]any{"stage": "deleting", "op": "delete", "processed": off + len(chunk), "total": len(ids)})
 	}
 	a.hub.Broadcast(ws.Event{Type: "bulk_delete", Flat: true, Payload: map[string]any{"count": len(ids)}})
-	return map[string]any{"op": "delete", "deleted": removed, "removed": removed, "requested": len(ids)}, nil
+	return map[string]any{"op": "delete", "deleted": removed, "removed": removed, "requested": len(ids), "trash": batch}, nil
 }
 
 func (a *App) nsfwBlocklistAdd(ctx context.Context, ids []int64, source string) error {
@@ -348,8 +349,9 @@ func (a *App) handleNSFWDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var removed int64
+	batch := a.newTrashBatch(r.Context())
 	for off := 0; off < len(ids); off += nsfwDeleteChunk {
-		n, err := a.deleteRows(r, ids[off:min(off+nsfwDeleteChunk, len(ids))], nil)
+		n, err := a.deleteRows(r, batch, ids[off:min(off+nsfwDeleteChunk, len(ids))], nil)
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "nsfw delete failed")
 			return
@@ -358,7 +360,7 @@ func (a *App) handleNSFWDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	a.hub.Broadcast(ws.Event{Type: "bulk_delete", Flat: true, Payload: map[string]any{"count": len(ids)}})
 	a.broadcastNSFWStats(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "removed": removed})
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "removed": removed, "trash": batch})
 }
 
 func nsfwRequestIDs(body map[string]any) ([]int64, string) {

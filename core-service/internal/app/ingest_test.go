@@ -102,7 +102,7 @@ func TestRawTelegramIngestionSharesFileServesRangeAndSurvivesRestart(t *testing.
 	}
 	// Delete one catalog owner through the same mutation used by HTTP routes.
 	deletion := httptest.NewRequest("DELETE", "/api/file", nil)
-	if n, err := a.deleteRows(deletion, []int64{first.ID}, nil); err != nil || n != 1 {
+	if n, err := a.deleteRows(deletion, "", []int64{first.ID}, nil); err != nil || n != 1 {
 		t.Fatalf("delete=%d error=%v", n, err)
 	}
 	if _, err = os.Stat(filepath.Join(dir, "downloads", first.Path)); err != nil {

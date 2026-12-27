@@ -301,7 +301,16 @@ func (a *App) handleThumb(w http.ResponseWriter, r *http.Request) {
 			root = ""
 		}
 	}
-	if err != nil || !thumbnailKind(kind) || stored == "" {
+	if err != nil {
+		stored = ""
+	}
+	a.serveThumb(w, r, id, root, stored, kind)
+}
+
+// serveThumb sends the cached thumbnail of a file, or makes it first. Without
+// a root only a cached one is served.
+func (a *App) serveThumb(w http.ResponseWriter, r *http.Request, id int64, root, stored, kind string) {
+	if !thumbnailKind(kind) || stored == "" {
 		w.Header().Set("Cache-Control", "no-store")
 		writeText(w, r, http.StatusNotFound, "No thumb")
 		return

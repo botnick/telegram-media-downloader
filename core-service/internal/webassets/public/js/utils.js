@@ -230,7 +230,8 @@ function ensureToastStack() {
     return stack;
 }
 
-export function showToast(message, type = 'info', durationMs = 3000) {
+/** `action` ({ label, run }) adds a button that closes the toast. */
+export function showToast(message, type = 'info', durationMs = 3000, action = null) {
     const stack = ensureToastStack();
     const colorByType = {
         error: 'bg-tg-red text-white',
@@ -242,6 +243,17 @@ export function showToast(message, type = 'info', durationMs = 3000) {
     toast.className = `pointer-events-auto px-4 py-2 rounded-lg shadow-lg transition-opacity duration-300 ${colorByType[type] || colorByType.info}`;
     toast.textContent = message;
     toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    if (action) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'toast-action';
+        button.textContent = action.label;
+        button.addEventListener('click', () => {
+            toast.remove();
+            action.run();
+        });
+        toast.appendChild(button);
+    }
     stack.appendChild(toast);
     // Cap visible toasts so a flood doesn't push the screen content offscreen.
     while (stack.children.length > 6) stack.firstChild.remove();

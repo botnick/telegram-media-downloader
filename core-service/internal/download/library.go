@@ -434,6 +434,7 @@ func (l *Library) Taken(ctx context.Context, relative string) (bool, error) {
 	var taken bool
 	err = l.reader.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tgdl_ingest_files WHERE path=?1 COLLATE NOCASE)
 		OR EXISTS(SELECT 1 FROM tgdl_file_cleanup WHERE path=?1 COLLATE NOCASE)
+		OR EXISTS(SELECT 1 FROM tgdl_trash WHERE stored=?1 COLLATE NOCASE)
 		OR EXISTS(SELECT 1 FROM downloads WHERE file_path=?1) OR EXISTS(SELECT 1 FROM downloads WHERE archive_location IS NOT NULL AND archive_path=?1)`, path).Scan(&taken)
 	return taken, err
 }

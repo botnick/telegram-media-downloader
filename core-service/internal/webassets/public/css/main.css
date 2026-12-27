@@ -10515,7 +10515,7 @@ button.cv-file:hover {
 }
 @media (max-width: 767.98px) {
     /* The quick-actions button would cover the messages and the bar. */
-    body:has(:is(#page-messages, #page-telegram):not(.hidden)) .fab {
+    body:has(:is(#page-messages, #page-telegram, #page-trash):not(.hidden)) .fab {
         display: none;
     }
     body:not([data-role="guest"]) #content-area:has(> :is(#page-messages, #page-telegram):not(.hidden)) {
@@ -12930,4 +12930,189 @@ html.theme-light #media-modal :is(#audio-meta, #modal-meta) {
 }
 .fn-to {
     overflow-wrap: anywhere;
+}
+
+/* ---- Trash (js/trash.js) ---- */
+#page-trash {
+    container-type: inline-size;
+}
+.trash-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    margin: 4px 0 18px;
+}
+.trash-total {
+    margin: 0;
+    flex: 1 1 auto;
+    font-size: 14px;
+    color: var(--tg-textSecondary);
+}
+.trash-keep {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    font-size: 13px;
+    color: var(--tg-textSecondary);
+}
+.trash-keep select {
+    width: auto;
+    min-height: 40px;
+    font-size: 14px;
+}
+@container (max-width: 640px) {
+    .trash-keep {
+        order: 1;
+        flex-basis: 100%;
+        justify-content: space-between;
+    }
+}
+.trash-head .trash-empty,
+.trash-bar .tg-btn,
+.trash-bar .tg-btn-secondary,
+.trash-preview-foot button {
+    min-height: 40px;
+    font-size: 14px;
+}
+.trash-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    gap: 18px 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.trash-item {
+    position: relative;
+    min-width: 0;
+}
+.trash-open {
+    display: block;
+    width: 100%;
+    border-radius: 10px;
+    text-align: left;
+}
+.trash-name {
+    display: block;
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--tg-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.trash-pick {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.trash-pick i {
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.4);
+    color: #fff;
+    font-size: 24px;
+    line-height: 1;
+}
+.trash-item.is-picked .album-cover {
+    outline: 3px solid var(--tg-blue);
+    outline-offset: -3px;
+}
+.trash-item.is-picked .album-cover img {
+    filter: brightness(0.65);
+}
+.trash-item.is-picked .trash-pick i {
+    background: #fff;
+    color: var(--tg-blue);
+}
+.trash-open:focus-visible,
+.trash-pick:focus-visible,
+.trash-bar-icon:focus-visible {
+    outline: 2px solid var(--tg-blue);
+    outline-offset: 2px;
+}
+.trash-more {
+    margin: 20px 0;
+    text-align: center;
+}
+.trash-bar {
+    position: sticky;
+    bottom: 12px;
+    z-index: 15;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+    padding: 8px 10px;
+    border-radius: 14px;
+    background: var(--tg-panel);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+}
+.trash-bar.hidden {
+    display: none;
+}
+.trash-bar-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    font-size: 20px;
+    color: var(--tg-textSecondary);
+}
+.trash-bar-count {
+    margin-right: auto;
+    font-weight: 600;
+    color: var(--tg-text);
+    font-variant-numeric: tabular-nums;
+}
+.trash-danger {
+    color: var(--tg-red);
+}
+#page-trash.is-busy {
+    opacity: 0.6;
+    pointer-events: none;
+}
+.trash-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 120px;
+    font-size: 56px;
+    color: var(--tg-textSecondary);
+}
+.trash-preview img,
+.trash-preview video {
+    max-width: 100%;
+    max-height: 60vh;
+    border-radius: 10px;
+}
+.trash-preview audio {
+    width: 100%;
+}
+.trash-preview-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+}
+.toast-action {
+    margin: -4px -8px -4px 12px;
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 6px;
+    background: rgb(255 255 255 / 0.2);
+    color: inherit;
+    font-weight: 600;
+}
+.toast-action:hover {
+    background: rgb(255 255 255 / 0.32);
 }

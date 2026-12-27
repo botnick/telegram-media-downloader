@@ -308,6 +308,16 @@ In Docker the path has to exist *inside the container*: mount the disk in
 compose file has a commented example). Thumbnails and the database stay in
 the data folder.
 
+### A file was deleted by mistake
+
+Open `#/trash` in the dashboard and restore it: deleted files stay
+[30 days](CONFIGURATION.md#trash) unless the trash was turned off or emptied.
+
+### Deleting files does not free disk space
+
+They are in the [trash](CONFIGURATION.md#trash). Press **Empty trash** there,
+or choose fewer days.
+
 ### Old downloads disappeared
 
 Check **Settings → Downloads → Auto-rotate when full**. When it is on and the

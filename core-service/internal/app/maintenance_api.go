@@ -262,7 +262,7 @@ func (a *App) runReindex(ctx context.Context, status map[string]any, started tim
 	entries, _ := os.ReadDir(root)
 	groupDirs := make([]string, 0)
 	for _, entry := range entries {
-		if entry.IsDir() && entry.Name() != ".deleted" {
+		if entry.IsDir() && entry.Name() != ".deleted" && entry.Name() != trashDir {
 			groupDirs = append(groupDirs, entry.Name())
 		}
 	}
@@ -326,6 +326,12 @@ func (a *App) ingestReindexFile(ctx context.Context, abs, rel, _ string, groupID
 	*scanned++
 	st, err := os.Stat(abs)
 	if err != nil || !st.Mode().IsRegular() || st.Size() <= 0 {
+		*skipped++
+		return
+	}
+	// A deleted file that could not be moved out of its folder stays deleted.
+	var trashed bool
+	if a.db.Reader.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tgdl_trash WHERE stored=?)`, filepath.ToSlash(rel)).Scan(&trashed) == nil && trashed {
 		*skipped++
 		return
 	}

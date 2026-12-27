@@ -328,8 +328,9 @@ func (a *App) handleDedupDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	removed := int64(0)
+	batch := a.newTrashBatch(r.Context())
 	for ids := range slices.Chunk(ids, 500) {
-		n, err := a.deleteRows(r, ids, nil)
+		n, err := a.deleteRows(r, batch, ids, nil)
 		if err != nil {
 			writeJSONError(w, 500, "dedup delete failed")
 			return
@@ -337,7 +338,7 @@ func (a *App) handleDedupDelete(w http.ResponseWriter, r *http.Request) {
 		removed += n
 	}
 	for paths := range slices.Chunk(paths, 500) {
-		n, err := a.deleteRows(r, nil, paths)
+		n, err := a.deleteRows(r, batch, nil, paths)
 		if err != nil {
 			writeJSONError(w, 500, "dedup delete failed")
 			return
@@ -352,7 +353,7 @@ func (a *App) handleDedupDelete(w http.ResponseWriter, r *http.Request) {
 	previousAttempts, _ := a.dedupDeleteStatus["attempts"].(int)
 	previousSuccesses, _ := a.dedupDeleteStatus["successes"].(int)
 	a.dedupMu.Unlock()
-	result := map[string]any{"freedBytes": totalBytes, "missingFiles": missingFiles, "removed": removed, "requested": len(body.IDs)}
+	result := map[string]any{"freedBytes": totalBytes, "missingFiles": missingFiles, "removed": removed, "requested": len(body.IDs), "trash": batch}
 	finished := time.Now()
 	a.dedupMu.Lock()
 	status := dedupIdleStatus("dedupDelete")
@@ -370,7 +371,7 @@ func (a *App) handleDedupDelete(w http.ResponseWriter, r *http.Request) {
 	a.dedupMu.Unlock()
 	a.hub.Broadcast(ws.Event{Type: "dedup_delete_progress", Flat: true, Payload: map[string]any{"processed": len(body.IDs), "total": len(body.IDs)}})
 	a.hub.Broadcast(ws.Event{Type: "bulk_delete", Flat: true, Payload: map[string]any{"count": len(body.IDs)}})
-	a.hub.Broadcast(ws.Event{Type: "dedup_delete_done", Flat: true, Payload: map[string]any{"kind": "dedupDelete", "durationMs": finished.Sub(started).Milliseconds(), "freedBytes": totalBytes, "missingFiles": missingFiles, "removed": removed, "requested": len(body.IDs)}})
+	a.hub.Broadcast(ws.Event{Type: "dedup_delete_done", Flat: true, Payload: map[string]any{"kind": "dedupDelete", "durationMs": finished.Sub(started).Milliseconds(), "freedBytes": totalBytes, "missingFiles": missingFiles, "removed": removed, "requested": len(body.IDs), "trash": batch}})
 	writeJSON(w, 200, map[string]any{"queued": len(body.IDs), "started": true, "success": true})
 }
 

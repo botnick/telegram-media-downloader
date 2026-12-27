@@ -15,13 +15,28 @@ import (
 // InvalidateDerived removes analysis and journals cache cleanup in the caller's
 // writer transaction, before a download is replaced or deleted.
 func (l *Library) InvalidateDerived(ctx context.Context, tx *sql.Tx, id int64) error {
-	sum := sha256.Sum256([]byte(strconv.FormatInt(id, 10) + ":320"))
-	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO tgdl_derived_cleanup(area,path) VALUES('thumbs',?)`, hex.EncodeToString(sum[:])[:32]+".webp"); err != nil {
-		return err
-	}
 	var sprite, meta string
 	err := tx.QueryRowContext(ctx, `SELECT sprite_path,meta_path FROM seekbar_sprites WHERE download_id=?`, id).Scan(&sprite, &meta)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err := l.QueueDerived(ctx, tx, id, sprite, meta); err != nil {
+		return err
+	}
+	for _, table := range []string{"image_embeddings", "image_tags", "faces", "seekbar_sprites", "tgdl_looks"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE download_id=?", id); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE downloads SET nsfw_score=NULL,nsfw_checked_at=NULL,nsfw_whitelist=0,ai_indexed_at=NULL WHERE id=?`, id)
+	return err
+}
+
+// QueueDerived journals the cached thumbnail and seek-bar pictures of a
+// download for removal.
+func (l *Library) QueueDerived(ctx context.Context, tx *sql.Tx, id int64, sprite, meta string) error {
+	sum := sha256.Sum256([]byte(strconv.FormatInt(id, 10) + ":320"))
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO tgdl_derived_cleanup(area,path) VALUES('thumbs',?)`, hex.EncodeToString(sum[:])[:32]+".webp"); err != nil {
 		return err
 	}
 	for _, name := range []string{sprite, meta} {
@@ -42,13 +57,7 @@ func (l *Library) InvalidateDerived(ctx context.Context, tx *sql.Tx, id int64) e
 			return err
 		}
 	}
-	for _, table := range []string{"image_embeddings", "image_tags", "faces", "seekbar_sprites", "tgdl_looks"} {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE download_id=?", id); err != nil {
-			return err
-		}
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE downloads SET nsfw_score=NULL,nsfw_checked_at=NULL,nsfw_whitelist=0,ai_indexed_at=NULL WHERE id=?`, id)
-	return err
+	return nil
 }
 
 // CleanDerived drains persisted cache cleanup while holding the writer lock.

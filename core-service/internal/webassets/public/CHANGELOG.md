@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.43.0] — 2026-12-27
+### Added
+- **A trash with Undo.** Files you delete stay for 30 days. **Undo** shows right after deleting, and the **Trash** page brings back any of them, one by one or all at once.
+  - A file returns to its folder with everything that belonged to it: albums, pin, caption, transcript, text in the picture, faces and share links.
+  - It works for the library, the duplicate and look-alike finders and the NSFW review.
+  - Keep files for 7 to 365 days, or turn it off to delete at once, as before.
+  - When the disk runs short or the library is over its size cap, the oldest files in the trash go first, so downloads do not wait and nothing of your library is rotated out for them.
+- `/api/trash`, and `trash.days` in the settings.
+### Changed
+- Deleted files no longer free disk space at once. **Empty trash** does.
+- Deleting many files from a large library is faster.
+- Service worker cache version `v343000`.
+
 ## [3.42.0] — 2026-12-27
 ### Added
 - **A button in Telegram Web.** Point at a post on web.telegram.org or t.me and press the round button: your own server downloads it, with the rest of its album. A green tick shows what you already have. Links to posts have it in the right-click menu too.

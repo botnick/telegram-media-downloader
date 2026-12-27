@@ -125,6 +125,9 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 - **Skip duplicates before downloading** by Telegram media identity, then
   confirm by SHA-256 after transfer. A forwarded copy is stored once.
 - **Duplicate finder**: scan the library and bulk-delete the extra copies.
+- **[Trash](CONFIGURATION.md#trash)**: deleted files stay 30 days (0 to 3650, your
+  choice) and come back with their albums, pin, texts and faces. **Undo** shows
+  right after deleting. The oldest go first when the disk runs short.
 - **Look-alike finder**: the same photo or video saved again smaller, in worse
   quality or with a channel's name on it. Compare the files, keep the best and
   delete the others; the pin and caption move to the kept file.
@@ -269,7 +272,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   (5000) per sweep. Pinned and rescued items, files still being downloaded and
   files outside the downloads folder are never deleted; a file shared by
   several downloads stays until its last one goes. The size is the sum of the
-  catalog's file sizes, not free disk space. Status:
+  catalog's file sizes plus the [trash](CONFIGURATION.md#trash), which is
+  emptied before any file of the library goes; it is not free disk space. Status:
   `GET /api/maintenance/disk-rotator/status`. Leave it off unless you want
   old media to be removed.
 - **Integrity sweep**: 30 s after start and then every

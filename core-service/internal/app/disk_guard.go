@@ -74,6 +74,9 @@ func (a *App) publishDiskStatus(st engine.DiskStatus) {
 		}
 	}
 	a.broadcastDiskStatus(st)
+	if st.Paused {
+		a.wakeTrash() // the trash makes room first
+	}
 }
 
 func (a *App) broadcastDiskStatus(st engine.DiskStatus) {

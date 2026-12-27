@@ -17,7 +17,8 @@ func (a *App) startAmbient() {
 	a.diskRotatorWake = make(chan struct{}, 1)
 	a.clusterSockets = &clusterSockets{app: a, sessions: make(map[*websocket.Conn]*clusterSocket)}
 	a.power.wake = make(chan struct{}, 1)
-	a.ambientWG.Add(18)
+	a.trashWake = make(chan struct{}, 1)
+	a.ambientWG.Add(19)
 	go func() { defer a.ambientWG.Done(); a.runPowerKeeper(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.runMonitorWatchdog(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.runPushes(a.ctx, 3*time.Second, a.pushMonitorStatus) }()
@@ -26,6 +27,7 @@ func (a *App) startAmbient() {
 	go func() { defer a.ambientWG.Done(); a.runRescueSweeper(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.runIntegritySweeper(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.runDiskRotator(a.ctx) }()
+	go func() { defer a.ambientWG.Done(); a.runTrash(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.runClusterSync(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.clusterSockets.run(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.faces.run(a.ctx) }()

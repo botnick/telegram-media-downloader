@@ -25,6 +25,7 @@ import { groupOfTool, getGroup, groupHref } from './tools-catalog.js';
 const PLACE = {
     viewer: 'viewer',
     albums: 'viewer', // albums and hashtags (#/albums)
+    trash: 'viewer', // deleted files (#/trash)
     groups: 'groups',
     backfill: 'groups',
     chat: 'groups', // a chat's details page (#/groups/<id>, js/chat-details.js)
@@ -123,7 +124,7 @@ function _syncLibraryLinks(page) {
     const id = state.currentGroupId;
     const c = state.collection;
     let href = '#/viewer';
-    if (page !== 'viewer' && page !== 'albums') {
+    if (page !== 'viewer' && page !== 'albums' && page !== 'trash') {
         if (id != null) href = `#/viewer/${encodeURIComponent(String(id))}`;
         else if (c) href = `#/${c.kind}/${encodeURIComponent(c.id)}`;
     }

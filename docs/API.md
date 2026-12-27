@@ -95,6 +95,18 @@ curl -b jar http://localhost:3000/api/stats
 | `GET` | `/save.user.js` | Public | The same button as a userscript. Holds no key. |
 | `GET` | `/save?url=` | Public page | One button that saves the link; asks to sign in first when needed. |
 
+## Trash
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| `GET` | `/api/trash?limit=&offset=` | Admin | `{days, count, bytes, oldest, files: [{id, name, type, size, groupId, groupName, deletedAt}]}`, latest first; `bytes` is the disk space held. |
+| `POST` | `/api/trash/restore?after=` | Admin | `{ids}`, `{batch}` (one deletion) or `{all: true}` → `{restored, missing, blocked, next}`. Works on up to 200 files; while `next` is not 0, call again with `after=<next>`. `missing`: the file is gone from the disk. `blocked`: the library has another file from that post. |
+| `POST` | `/api/trash/delete` | Admin | The same body → `{deleted, next}`. Deletes for good; call again while `next` is not 0. |
+| `GET` | `/api/trash/{id}/thumb`, `/api/trash/{id}/file` | Admin | Look at a deleted file. |
+
+The days are `trash.days` in `POST /api/config` (0 to 3650, 0 = off). Sockets
+of admins get `trash_changed`.
+
 ## Tokens
 
 | Method | Path | Access | Notes |
@@ -328,10 +340,10 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `DELETE` | `/api/watch/{id}` | Admin | Take a file off the list. Its position is kept. |
 | `POST` | `/api/downloads/{id}/pin` | Admin | Pin or unpin one download. |
 | `POST` | `/api/downloads/pin` | Admin | Pin or unpin several downloads. |
-| `POST` | `/api/downloads/bulk-delete` | Admin | Delete several downloads and their files. |
+| `POST` | `/api/downloads/bulk-delete` | Admin | Delete several downloads and their files (background). They go to the [trash](#trash); `dedup_delete_done` has the batch as `trash`. |
 | `POST` | `/api/downloads/bulk-zip` | Admin | Stream the selected downloads as a ZIP. |
 | `GET` | `/api/files/archive-list` | Admin | List of files for an archive download. |
-| `DELETE` | `/api/file?path=` | Admin | Delete one file under the downloads folder. |
+| `DELETE` | `/api/file?path=` | Admin | Delete one file under the downloads folder → `{success, trash}`; `trash` is the batch to restore, empty while the trash is off. |
 | `GET` | `/api/thumbs/{id}` | Guest | Thumbnail image for a download. |
 | `GET` | `/api/seekbar/meta/{id}` | Guest | Video seekbar sprite metadata. |
 | `GET` | `/api/seekbar/sprite/{id}` | Guest | Video seekbar sprite image. |
