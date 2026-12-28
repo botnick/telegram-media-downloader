@@ -10,6 +10,7 @@
  * listeners but don't double-fire requests.
  */
 
+import { personHref } from './albums.js';
 import { api } from './api.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { showToast, escapeHtml } from './utils.js';
@@ -952,6 +953,14 @@ async function _showPersonPhotos() {
         } else {
             detailAvatar.innerHTML = `<i class="ri-user-line text-lg text-tg-textSecondary/40"></i>`;
         }
+    }
+
+    // Their files in the library, once they have a name.
+    const label = _peopleCache.find((p) => p.id === _selectedPerson)?.label;
+    const all = $('#ai-person-library');
+    if (all) {
+        all.classList.toggle('hidden', !label);
+        if (label) all.href = personHref(label);
     }
 
     const grid = $('#ai-people-photos-grid');

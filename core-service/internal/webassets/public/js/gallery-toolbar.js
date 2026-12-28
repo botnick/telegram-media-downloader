@@ -162,7 +162,7 @@ function _syncClear() {
     // hand-made album: a saved search cannot stand for that.
     const c = state.collection;
     $('gallery-share')?.classList.toggle('hidden', !(state.role === 'admin' && c?.kind === 'album' && c.name));
-    const savable = c?.kind === 'album' ? c.search && state.searchQuery : state.searchQuery || c?.kind === 'tag';
+    const savable = c?.kind === 'album' ? c.search && state.searchQuery : state.searchQuery || c?.kind === 'tag' || c?.kind === 'person';
     $('gallery-search-save')?.classList.toggle('hidden', !(state.role === 'admin' && savable && !state.viewerPeerScope));
 }
 

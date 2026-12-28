@@ -1641,6 +1641,7 @@ function registerRoutes() {
     router.route('/deleted', () => _openCollection({ kind: 'gone', id: 1, name: i18nT('gone.title', 'Deleted on Telegram') }));
     router.route('/album/:id', ({ params }) => _openCollection({ kind: 'album', id: Number(params.id) || 0 }));
     router.route('/tag/:tag', ({ params }) => _openCollection({ kind: 'tag', id: params.tag, name: `#${params.tag}` }));
+    router.route('/person/:name', ({ params }) => _openCollection({ kind: 'person', id: params.name, name: params.name }));
     router.route('/like/:id', ({ params }) => _openCollection({ kind: 'like', id: Number(params.id) || 0, name: i18nT('psearch.like', 'More like this') }));
     router.route('/file/:id', ({ params }) => _openFile(Number(params.id) || 0));
     // Search over every saved message (js/message-search.js).
@@ -2263,7 +2264,7 @@ async function _openCollection(c) {
     if (state.collection === c && state.currentPage === 'viewer') _paintCollectionHead();
 }
 
-const COLLECTION_ICON = { album: 'ri-folder-image-line', tag: 'ri-hashtag', gone: 'ri-chat-delete-line', like: 'ri-search-eye-line' };
+const COLLECTION_ICON = { album: 'ri-folder-image-line', tag: 'ri-hashtag', gone: 'ri-chat-delete-line', like: 'ri-search-eye-line', person: 'ri-user-line' };
 
 function _paintCollectionHead() {
     const c = state.collection;
@@ -3490,7 +3491,7 @@ function renderGalleryEmptyState() {
                 ? i18nT('gone.empty', 'When a post is deleted on Telegram and its file is here, it shows up in this place.')
                 : collection.kind === 'like'
                 ? i18nT('psearch.like_empty', 'No other file shows something like it. Files are found once the server has looked at them.')
-                : collection.kind === 'tag' || collection.search
+                : ['tag', 'person'].includes(collection.kind) || collection.search
                 ? i18nT('albums.empty_search', 'No file matches at the moment.')
                 : i18nT('albums.empty_album_hint', 'Select files in the library and press Album.');
         actions.push({
@@ -4807,7 +4808,7 @@ function setupMediaTabs() {
         saveSearch: async () => {
             const c = state.collection;
             const type = state.currentFilter && state.currentFilter !== 'all' ? state.currentFilter : '';
-            const base = c?.kind === 'tag' ? { tag: c.id } : c?.search || {};
+            const base = c?.kind === 'tag' ? { tag: c.id } : c?.kind === 'person' ? { q: c.id, person: c.id } : c?.search || {};
             const q = [base.q, state.searchQuery].filter(Boolean).join(' ');
             const made = await createAlbum({
                 search: { ...base, q, type: type || base.type || '', groupId: state.currentGroupId ? String(state.currentGroupId) : base.groupId || '' },

@@ -18,15 +18,15 @@ const num = (n) => Number(n || 0).toLocaleString();
 const filesText = (n) => (n === 1 ? i18nT('albums.files_one', '1 file') : i18nTf('albums.files', { n: num(n) }, `${num(n)} files`));
 
 let card = null;
-let data = null; // { automations, heard, trashDays }
+let data = null; // { automations, heard, trashDays, people, pictures }
 let albums = [];
 let failed = false;
 
-const blank = () => ({ name: '', enabled: true, existing: false, days: 0, when: { chats: [], types: [], words: [], notWords: [], minSize: 0, maxSize: 0 }, do: { album: 0, pin: false, forward: '', tell: false, trash: false } });
+const blank = () => ({ name: '', enabled: true, existing: false, days: 0, when: { chats: [], types: [], words: [], notWords: [], minSize: 0, maxSize: 0, people: [], shows: '', alike: '' }, do: { album: 0, pin: false, forward: '', tell: false, trash: false } });
 
 // What people start with. Each is an ordinary automation, filled in a little.
 const STARTS = {
-    album: { icon: 'ri-folder-image-line', title: () => i18nT('auto.start.album', 'Collect in an album'), help: () => i18nT('auto.start.album_help', 'Files with a word in the caption, the speech or the picture'), open: ['album'] },
+    album: { icon: 'ri-folder-image-line', title: () => i18nT('auto.start.album', 'Collect in an album'), help: () => i18nT('auto.start.album_help', 'Files with a word, a person or a thing in the picture'), open: ['album'] },
     forward: { icon: 'ri-share-forward-line', title: () => i18nT('auto.start.forward', 'Forward on Telegram'), help: () => i18nT('auto.start.forward_help', 'Send matching files on to another chat'), open: ['forward'] },
     tell: { icon: 'ri-notification-3-line', title: () => i18nT('auto.start.tell', 'Tell me'), help: () => i18nT('auto.start.tell_help', 'A message when something you wait for arrives'), set: { tell: true } },
     trash: { icon: 'ri-delete-bin-line', title: () => i18nT('auto.start.trash', 'Tidy up'), help: () => i18nT('auto.start.trash_help', 'Old files go to the trash after some days'), set: { trash: true }, days: 30 },
@@ -65,6 +65,8 @@ function problemText(r) {
         album: i18nT('auto.problem.album', 'Its album is gone. Choose another one.'),
         trash: i18nT('auto.problem.trash', 'It waits, because the trash is switched off.'),
         account: i18nT('auto.problem.account', 'It waits: choose the account that forwards on the page of the chat.'),
+        people: i18nT('auto.problem.people', 'Nobody has the name it looks for any more.'),
+        pictures: i18nT('auto.problem.pictures', 'It waits, because search by picture is not ready.'),
     }[r.problem];
 }
 
@@ -144,6 +146,13 @@ function chatsHtml(chats) {
     return known.map((g) => `<label><input type="checkbox" value="${escapeHtml(g.id)}" ${chats.includes(g.id) ? 'checked' : ''}><span>${escapeHtml(g.name)}</span></label>`).join('');
 }
 
+// Who can be chosen, and names that are gone but still chosen.
+function peopleHtml(chosen) {
+    const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+    const names = [...data.people, ...chosen.filter((n) => !data.people.some((p) => same(p, n)))].sort((a, b) => a.localeCompare(b));
+    return names.map((n) => `<label><input type="checkbox" value="${escapeHtml(n)}" ${chosen.some((c) => same(c, n)) ? 'checked' : ''}><span>${escapeHtml(n)}</span></label>`).join('');
+}
+
 function albumOptions(chosen) {
     return options([['', i18nT('auto.choose', 'Choose…')], ...albums.map((a) => [a.id, a.name]), ['new', i18nT('auto.new_album', 'New album…')]], chosen || '');
 }
@@ -159,6 +168,8 @@ function edit(r, open = [], fallbackName = '') {
     const form = document.createElement('form');
     form.className = 'aw-form au-form';
     form.noValidate = true;
+    const people = r.when.people || [];
+    const shows = r.when.shows || '';
     const types = TYPES.map(([id, label]) => [id, label()]);
     const chosenTypes = r.when.types.join(',');
     if (!types.some(([id]) => id === chosenTypes)) types.push([chosenTypes, chosenTypes]);
@@ -176,6 +187,18 @@ function edit(r, open = [], fallbackName = '') {
                 <div class="st-row st-row--field"><span class="st-text"><span class="st-label">${escapeHtml(i18nT('chat.rules.size', 'Size (MB)'))}</span></span>
                     <span class="au-size">${sizeInput('au-min', r.when.minSize, i18nT('chat.rules.from', 'From'))}<span aria-hidden="true">–</span>${sizeInput('au-max', r.when.maxSize, i18nT('chat.rules.to', 'To'))}</span></div>
             </div>
+            <div class="st-list">
+                ${
+                    data.people.length || people.length
+                        ? `${fieldRow('au-people', i18nT('auto.people', 'Who is in the picture'), `<select id="au-people" class="tg-input st-field">${options([['all', i18nT('auto.people.any', 'Does not matter')], ['some', i18nT('auto.people.some', 'One of these people')]], people.length ? 'some' : 'all')}</select>`)}
+                <div class="hk-chats au-who" ${people.length ? '' : 'hidden'}>${peopleHtml(people)}</div>`
+                        : ''
+                }
+            </div>
+            <div><label class="cd-label" for="au-shows">${escapeHtml(i18nT('auto.shows', 'What the picture shows'))}</label>
+                <input id="au-shows" type="text" maxlength="200" class="tg-input cd-input w-full" autocomplete="off" dir="auto" value="${escapeHtml(shows)}" placeholder="${escapeHtml(i18nT('auto.shows_example', 'a receipt on a table'))}" aria-describedby="au-shows-help" ${data.pictures || shows ? '' : 'disabled'}></div>
+            <p class="cd-help" id="au-shows-help">${escapeHtml(data.pictures ? i18nT('auto.shows_help', 'One thing, in your own words. Photos and videos count once the server has looked at them.') : i18nT('auto.shows_off', 'Switch on Search by picture in the settings to use this.'))}</p>
+            <div class="st-list" data-au-alike>${fieldRow('au-alike', i18nT('auto.alike', 'How well it must fit'), `<select id="au-alike" class="tg-input st-field">${options([['less', i18nT('auto.alike.less', 'Roughly')], ['', i18nT('auto.alike.normal', 'Normal')], ['more', i18nT('auto.alike.more', 'Very well')]], r.when.alike || '')}</select>`)}</div>
             ${word('au-words', i18nT('chat.rules.words', 'Only with one of these words'), r.when.words, i18nT('auto.words_example', 'invoice, .pdf, #recipe'))}
             ${word('au-not', i18nT('chat.rules.not_words', 'Skip with one of these words'), r.when.notWords, i18nT('chat.rules.not_words_example', 'trailer, sample'))}
             <p class="cd-help" id="au-words-help">${escapeHtml(i18nT('auto.words_help', 'Looks in file names and captions, and in speech and text in pictures where that is switched on. Put a comma between words.'))}</p>
@@ -242,12 +265,15 @@ function edit(r, open = [], fallbackName = '') {
             existing: $('[data-au-existing]').checked,
             days: Number($('#au-days').value),
             when: {
-                chats: $('#au-chats').value === 'some' ? [...form.querySelectorAll('.hk-chats input:checked')].map((el) => el.value) : [],
+                chats: $('#au-chats').value === 'some' ? [...form.querySelectorAll('.hk-chats:not(.au-who) input:checked')].map((el) => el.value) : [],
                 types: $('#au-types').value.split(',').filter(Boolean),
                 words: splitWords($('#au-words').value),
                 notWords: splitWords($('#au-not').value),
                 minSize: mb('#au-min'),
                 maxSize: mb('#au-max'),
+                people: $('#au-people')?.value === 'some' ? [...form.querySelectorAll('.au-who input:checked')].map((el) => el.value) : [],
+                shows: $('#au-shows').value.trim(),
+                alike: $('#au-alike').value,
             },
             do: {
                 album: !trash && on('album') ? Number($('#au-album').value) || 0 : 0,
@@ -263,6 +289,7 @@ function edit(r, open = [], fallbackName = '') {
     // What is missing or cannot be, '' when it can be saved.
     const problem = (body) => {
         if ($('#au-chats').value === 'some' && !body.when.chats.length) return i18nT('hooks.err.chats', 'Tick at least one chat.');
+        if ($('#au-people')?.value === 'some' && !body.when.people.length) return i18nT('auto.err.people', 'Tick at least one person.');
         if (body.when.maxSize && body.when.minSize > body.when.maxSize) return i18nT('auto.err.size', 'The first size is larger than the second one.');
         if (body.do.trash) return '';
         if (on('album') && !body.do.album) return i18nT('auto.err.album', 'Choose the album.');
@@ -271,11 +298,13 @@ function edit(r, open = [], fallbackName = '') {
         return '';
     };
     const sync = () => {
-        $('.hk-chats').hidden = $('#au-chats').value !== 'some';
+        $('.hk-chats:not(.au-who)').hidden = $('#au-chats').value !== 'some';
+        if ($('#au-people')) $('.au-who').hidden = $('#au-people').value !== 'some';
+        $('[data-au-alike]').hidden = !$('#au-shows').value.trim();
         $('[data-au-keep]').hidden = on('trash');
         // A name of its own, so that several are easy to tell apart.
         const album = !on('trash') && on('album') && albums.find((a) => a.id === Number($('#au-album').value));
-        const about = album ? album.name : splitWords($('#au-words').value)[0];
+        const about = album ? album.name : $('#au-shows').value.trim() || splitWords($('#au-words').value)[0] || form.querySelector('.au-who:not([hidden]) input:checked')?.value;
         $('#au-name').placeholder = [r.id ? r.name : fallbackName, r.id ? '' : about].filter(Boolean).join(': ').slice(0, 60);
         for (const more of form.querySelectorAll('[data-au-for]')) more.hidden = !on(more.dataset.auFor);
     };
@@ -304,7 +333,10 @@ function edit(r, open = [], fallbackName = '') {
         clearTimeout(timer);
         timer = setTimeout(preview, 400);
     };
-    form.addEventListener('input', (e) => e.target.id !== 'au-name' && later());
+    form.addEventListener('input', (e) => {
+        if (e.target.id === 'au-shows') sync();
+        if (e.target.id !== 'au-name') later();
+    });
     form.addEventListener('change', async (e) => {
         sync();
         say('');

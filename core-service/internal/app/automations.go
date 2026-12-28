@@ -40,6 +40,11 @@ type automationWhen struct {
 	NotWords []string `json:"notWords"`
 	MinSize  int64    `json:"minSize"`
 	MaxSize  int64    `json:"maxSize"`
+	People   []string `json:"people"` // names; one of them is enough
+	Shows    string   `json:"shows"`  // what the picture shows, in words
+	Alike    string   `json:"alike"`  // how sure: less, more, or as usual
+
+	Kinds []string `json:"kinds,omitempty"` // Types while stored, see spec
 }
 
 type automationDo struct {
@@ -59,13 +64,17 @@ type automation struct {
 	Days     int            `json:"days"`     // to wait after the download
 	Existing bool           `json:"existing"` // also what was here before it
 
-	since int64 // files up to this id came before it
+	since int64   // files up to this id came before it
+	who   []int64 // the people of these names now (look)
+	shown []int64 // the files that show it (look)
 }
 
 type automationService struct {
 	app  *App
 	mu   sync.Mutex // one part of the work, or one change of the settings
 	wake chan struct{}
+
+	sights automationSights
 }
 
 func newAutomationService(a *App) *automationService {
@@ -73,6 +82,7 @@ func newAutomationService(a *App) *automationService {
 }
 
 func (r *automation) clean() string {
+	r.When.Kinds = nil
 	r.Name = strings.Join(strings.Fields(r.Name), " ")
 	if r.Name == "" || utf8.RuneCountInString(r.Name) > 60 {
 		return "name must have 1 to 60 characters"
@@ -80,7 +90,7 @@ func (r *automation) clean() string {
 	if r.Days < 0 || r.Days > automationDays {
 		return fmt.Sprintf("days must be 0 to %d", automationDays)
 	}
-	for _, list := range []*[]string{&r.When.Chats, &r.When.Types, &r.When.Words, &r.When.NotWords} {
+	for _, list := range []*[]string{&r.When.Chats, &r.When.Types, &r.When.Words, &r.When.NotWords, &r.When.People} {
 		out := []string{}
 		for _, v := range *list {
 			if v = strings.TrimSpace(strings.ReplaceAll(v, "\x00", "")); v != "" && !slices.Contains(out, v) {
@@ -89,10 +99,10 @@ func (r *automation) clean() string {
 		}
 		*list = out
 	}
-	if len(r.When.Words) > automationWords || len(r.When.NotWords) > automationWords || len(r.When.Chats) > 2000 {
-		return fmt.Sprintf("at most %d words", automationWords)
+	if len(r.When.Words) > automationWords || len(r.When.NotWords) > automationWords || len(r.When.Chats) > 2000 || len(r.When.People) > automationWords {
+		return fmt.Sprintf("at most %d words and people", automationWords)
 	}
-	for _, w := range slices.Concat(r.When.Words, r.When.NotWords) {
+	for _, w := range slices.Concat(r.When.Words, r.When.NotWords, r.When.People) {
 		if utf8.RuneCountInString(w) > 100 {
 			return "a word may have 100 characters"
 		}
@@ -104,6 +114,13 @@ func (r *automation) clean() string {
 	}
 	if r.When.MinSize < 0 || r.When.MaxSize < 0 || r.When.MaxSize > 0 && r.When.MinSize > r.When.MaxSize {
 		return "minSize must not be larger than maxSize"
+	}
+	r.When.Shows = strings.Join(strings.Fields(strings.ReplaceAll(r.When.Shows, "\x00", "")), " ")
+	if utf8.RuneCountInString(r.When.Shows) > 200 {
+		return "shows may have 200 characters"
+	}
+	if !slices.Contains([]string{"", "less", "more"}, r.When.Alike) {
+		return "alike may be less or more"
 	}
 	r.Do.Forward = strings.TrimSpace(r.Do.Forward)
 	if len(r.Do.Forward) > 200 {
@@ -141,7 +158,8 @@ func automationWord(word string) (string, []any) {
 	return where + `)`, args
 }
 
-// matches is the condition for the files the automation is about, of any age.
+// matches is the condition for the files the automation is about, of any age,
+// once look has seen to the pictures.
 func (r *automation) matches() (string, []any) {
 	where, args := `d.status='completed' AND d.file_path IS NOT NULL`, []any{}
 	list := func(column string, values []string) {
@@ -168,6 +186,14 @@ func (r *automation) matches() (string, []any) {
 		if len(any) > 0 {
 			where += ` AND ` + []string{"", "NOT "}[i] + `(` + strings.Join(any, " OR ") + `)`
 		}
+	}
+	if len(r.When.People) > 0 {
+		who, whoArgs := showing("d.id", r.who)
+		where, args = where+` AND `+who, append(args, whoArgs...)
+	}
+	if r.When.Shows != "" {
+		raw, _ := json.Marshal(append([]int64{}, r.shown...))
+		where, args = where+` AND d.id IN (SELECT value FROM json_each(?))`, append(args, string(raw))
 	}
 	if r.Do.Trash {
 		where += ` AND COALESCE(d.pinned,0)=0`
@@ -198,7 +224,26 @@ func scanAutomation(row interface{ Scan(...any) error }, more ...any) (*automati
 		return nil, fmt.Errorf("read automation %d: %w", id, err)
 	}
 	r.ID, r.Name, r.Enabled = id, name, enabled
+	if slices.Equal(r.When.Types, []string{typesNewer}) {
+		r.When.Types = append([]string{}, r.When.Kinds...)
+	}
+	r.When.Kinds = nil
 	return r, nil
+}
+
+// typesNewer stands for the types of an automation that says more than versions
+// before 3.71 understand. They would pass over the rest and take every file;
+// this way they find none.
+const typesNewer = "3.71"
+
+// spec is the automation as it is stored.
+func (r *automation) spec() (string, error) {
+	out := *r
+	if len(out.When.People) > 0 || out.When.Shows != "" {
+		out.When.Kinds, out.When.Types = out.When.Types, []string{typesNewer}
+	}
+	raw, err := json.Marshal(out)
+	return string(raw), err
 }
 
 const automationColumns = `id,name,enabled,spec,since`
@@ -235,13 +280,13 @@ func (s *automationService) save(ctx context.Context, r *automation) error {
 	if err != nil {
 		return err
 	}
-	spec, err := json.Marshal(r)
+	spec, err := r.spec()
 	if err != nil {
 		return err
 	}
 	db := s.app.db.Writer
 	if r.ID == 0 {
-		result, err := db.ExecContext(ctx, `INSERT INTO tgdl_automations(name,enabled,spec,since,created_at) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM tgdl_automations)<?`, r.Name, r.Enabled, string(spec), r.since, time.Now().UnixMilli(), automationsMost)
+		result, err := db.ExecContext(ctx, `INSERT INTO tgdl_automations(name,enabled,spec,since,created_at) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM tgdl_automations)<?`, r.Name, r.Enabled, spec, r.since, time.Now().UnixMilli(), automationsMost)
 		if err != nil {
 			return err
 		}
@@ -255,7 +300,7 @@ func (s *automationService) save(ctx context.Context, r *automation) error {
 				return err
 			}
 		}
-		if _, err := db.ExecContext(ctx, `UPDATE tgdl_automations SET name=?,enabled=?,spec=?,since=?,problem='' WHERE id=?`, r.Name, r.Enabled, string(spec), r.since, r.ID); err != nil {
+		if _, err := db.ExecContext(ctx, `UPDATE tgdl_automations SET name=?,enabled=?,spec=?,since=?,problem='' WHERE id=?`, r.Name, r.Enabled, spec, r.since, r.ID); err != nil {
 			return err
 		}
 	}
@@ -306,6 +351,9 @@ func (s *automationService) work(ctx context.Context) {
 		s.logf(ctx, "%v", err)
 		return
 	}
+	if err := s.keepSights(ctx); err != nil {
+		s.logf(ctx, "%v", err)
+	}
 	for _, id := range ids {
 		if err := s.workOne(ctx, id); err != nil {
 			s.logf(ctx, "%v", err)
@@ -324,6 +372,7 @@ type automationRun struct {
 	count   int
 	names   []string
 	trashed int
+	looked  *automation // what the pictures were looked at for
 }
 
 func (s *automationService) workOne(ctx context.Context, id int64) error {
@@ -385,6 +434,16 @@ func (s *automationService) part(ctx context.Context, id int64, done *automation
 			return false, err
 		}
 	}
+	if err := s.lookForPeople(ctx, r); err != nil {
+		return false, err
+	}
+	// The pictures are gone over once for all parts.
+	if l := done.looked; l != nil && l.When.Shows == r.When.Shows && l.When.Alike == r.When.Alike {
+		r.shown = l.shown
+	} else if err := s.lookAtPictures(ctx, r); err != nil {
+		return false, err
+	}
+	done.looked = r
 	where, args := r.due(false)
 	rows, err := a.db.Reader.QueryContext(ctx, `SELECT d.id,COALESCE(d.file_name,'') FROM downloads d WHERE `+where+` ORDER BY d.id LIMIT ?`, append(args, automationChunk)...)
 	if err != nil {

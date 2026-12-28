@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 )
 
 func registerAutomationRoutes(mux *http.ServeMux, a *App) {
@@ -37,7 +38,7 @@ func (s *automationService) handleList(w http.ResponseWriter, r *http.Request) {
 		*automation
 		Handled int64  `json:"handled"`
 		LastAt  int64  `json:"lastAt"`
-		Problem string `json:"problem"` // album, trash or account
+		Problem string `json:"problem"` // album, trash, account, people or pictures
 	}
 	list := []*item{}
 	for rows.Next() {
@@ -53,7 +54,25 @@ func (s *automationService) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	days := s.app.trashDays(r.Context())
+	people, err := namedPeople(r.Context(), s.app.db.Reader)
+	if err != nil {
+		automationError(w, err)
+		return
+	}
+	names := []string{}
+	for _, p := range people {
+		if !slices.ContainsFunc(names, func(n string) bool { return slices.Equal(foldName(n), p.words) }) {
+			names = append(names, p.name)
+		}
+	}
+	pictures := s.app.pictureSearch.ready()
 	for _, it := range list {
+		if len(it.When.People) > 0 && len(peopleCalled(people, it.When.People...)) == 0 {
+			it.Problem = "people"
+		}
+		if it.When.Shows != "" && !pictures {
+			it.Problem = "pictures"
+		}
 		if it.Do.Trash && days == 0 {
 			it.Problem = "trash"
 		}
@@ -66,7 +85,7 @@ func (s *automationService) handleList(w http.ResponseWriter, r *http.Request) {
 	s.app.alerts.mu.Lock()
 	heard := s.app.alerts.wantsLocked("automation")
 	s.app.alerts.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"automations": list, "heard": heard, "trashDays": days})
+	writeJSON(w, http.StatusOK, map[string]any{"automations": list, "heard": heard, "trashDays": days, "people": names, "pictures": pictures})
 }
 
 // read takes an automation from the body, for {id} the one to replace.
@@ -128,6 +147,9 @@ func (s *automationService) handlePreview(w http.ResponseWriter, r *http.Request
 	}
 	ctx := r.Context()
 	again, err := s.prepare(ctx, rule)
+	if err == nil {
+		err = s.look(ctx, rule)
+	}
 	if err != nil {
 		automationError(w, err)
 		return

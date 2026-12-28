@@ -207,7 +207,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   buttons on the lock screen and headphones.
 - **[Automations](CONFIGURATION.md#automations)**: put files that fit into an
   album, pin or forward them, get a message, or move them to the trash after
-  some days. By chat, kind, size and words, also spoken ones.
+  some days. By chat, kind, size and words, also spoken ones, by who is in the
+  picture and by what it shows.
 - Live queue with progress, speed and ETA.
 - **[Share links](CONFIGURATION.md#sharing-an-album)**: signed, expiring and
   revocable links that open without a login, to one file or to a whole album
@@ -259,7 +260,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   bulk delete and whitelist, hash blocklist.
 - **[Face recognition](AI.md#face-recognition)**, built in, no graphics card, no
   picture leaves the server: scan, background
-  detection of new downloads, people clustering with names kept.
+  detection of new downloads, people clustering with names kept. Search finds
+  people by name, and each has a place on the page of albums.
 - **Hardware decoding** for thumbnails and previews with `FFMPEG_HWACCEL`
   (`vaapi`, `qsv`, `cuda`, …), falling back to the CPU.
 
@@ -363,7 +365,8 @@ for how to report a vulnerability.
 These existed in 2.x or appear in old settings, but the 3.x Go server does not
 do them. Saved settings are kept, so nothing is lost if they return.
 
-- **Semantic search and auto-tags** (removed in 2.16).
+- **Auto-tags** (removed in 2.16). [Automations](CONFIGURATION.md#automations)
+  can put pictures into albums by what they show.
 - **Cluster**: LAN discovery, relay through a third peer, backup peer and
   failover, settings replication and the *direct* stream mode. See
   [Cluster mode](CLUSTER.md#limitations).

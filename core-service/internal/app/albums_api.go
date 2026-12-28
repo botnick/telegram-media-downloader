@@ -7,12 +7,15 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/botnick/telegram-media-downloader/core-service/internal/auth"
 )
 
 // Albums: files a person put together, or a saved search that is always up to
@@ -25,6 +28,17 @@ type albumSearch struct {
 	Type    string `json:"type,omitempty"`
 	GroupID string `json:"groupId,omitempty"`
 	Tag     string `json:"tag,omitempty"`
+	// Who is in the picture. Q begins with the name, too: versions before 3.71
+	// only know that, and would show every file without it.
+	Person string `json:"person,omitempty"`
+}
+
+// words is what is searched for beside the person.
+func (s *albumSearch) words() string {
+	if s.Person == "" {
+		return s.Q
+	}
+	return strings.TrimSpace(strings.TrimPrefix(s.Q, s.Person))
 }
 
 func registerAlbumRoutes(mux *http.ServeMux, a *App) {
@@ -90,7 +104,14 @@ func (a *App) handleAlbums(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "database albums query failed")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"albums": out, "gone": gone})
+	body := map[string]any{"albums": out, "gone": gone}
+	if session, _ := auth.SessionFromContext(r.Context()); session.Role == "admin" {
+		if body["people"], err = a.peopleAlbums(r.Context()); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "database albums query failed")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func (a *App) handleAlbum(w http.ResponseWriter, r *http.Request) {
@@ -134,10 +155,13 @@ func (a *App) handleAlbumCreate(w http.ResponseWriter, r *http.Request) {
 		var search albumSearch
 		encoded, _ := json.Marshal(raw)
 		if json.Unmarshal(encoded, &search) != nil || len(encoded) > 2000 {
-			writeJSONError(w, http.StatusBadRequest, "`search` must be an object with q, type, groupId or tag")
+			writeJSONError(w, http.StatusBadRequest, "`search` must be an object with q, type, groupId, tag or person")
 			return
 		}
 		search.Q, search.Tag = strings.TrimSpace(search.Q), foldTag(search.Tag)
+		if search.Person = strings.TrimSpace(search.Person); search.Person != "" && search.Q != search.Person && !strings.HasPrefix(search.Q, search.Person+" ") {
+			search.Q = strings.TrimSpace(search.Person + " " + search.Q)
+		}
 		if search.Type == "all" {
 			search.Type = ""
 		}
@@ -363,8 +387,14 @@ func (a *App) narrowToAlbum(ctx context.Context, q *galleryQuery) error {
 		return nil
 	}
 	q.album = 0
-	q.search = strings.TrimSpace(search.Q + " " + q.search)
+	q.search = strings.TrimSpace(search.words() + " " + q.search)
 	q.tags = append(q.tags, search.Tag)
+	if search.Person != "" {
+		if q.person != "" && !slices.Equal(foldName(q.person), foldName(search.Person)) {
+			q.none = true
+		}
+		q.person = search.Person
+	}
 	if search.GroupID != "" {
 		if q.groupID != "" && q.groupID != search.GroupID {
 			q.none = true
@@ -376,6 +406,39 @@ func (a *App) narrowToAlbum(ctx context.Context, q *galleryQuery) error {
 			q.none = true
 		}
 		q.typeName = search.Type
+	}
+	return nil
+}
+
+// renamedInAlbums keeps saved searches about somebody who got another name.
+func (a *App) renamedInAlbums(ctx context.Context, before, after string) error {
+	rows, err := a.db.Reader.QueryContext(ctx, `SELECT id,search FROM tgdl_albums WHERE json_extract(search,'$.person') IS NOT NULL`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	changed := map[int64]albumSearch{}
+	for rows.Next() {
+		var id int64
+		var raw string
+		var search albumSearch
+		if err := rows.Scan(&id, &raw); err != nil {
+			return err
+		}
+		if json.Unmarshal([]byte(raw), &search) != nil || !slices.Equal(foldName(search.Person), foldName(before)) {
+			continue
+		}
+		search.Q, search.Person = strings.TrimSpace(after+" "+search.words()), after
+		changed[id] = search
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for id, search := range changed {
+		raw, _ := json.Marshal(search)
+		if _, err := a.db.Writer.ExecContext(ctx, `UPDATE tgdl_albums SET search=? WHERE id=?`, string(raw), id); err != nil {
+			return err
+		}
 	}
 	return nil
 }

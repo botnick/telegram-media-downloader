@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -167,6 +168,7 @@ func (s *facesService) startScan(cfg facesSettings, detect bool) error {
 	}, func(ctx context.Context, progress func(map[string]any)) (map[string]any, error) {
 		s.markPending(true)
 		err := s.runScan(ctx, cfg, detect, progress)
+		poke(s.app.automations.wake) // some may be about people
 		if s.app.ctx.Err() == nil {
 			// A scan interrupted by shutdown stays marked and resumes on boot.
 			s.markPending(false)
@@ -1177,6 +1179,8 @@ func (s *facesService) drain(ctx context.Context) {
 		return
 	}
 	defer s.client.eye.Rest()
+	var looked []int64
+	defer func() { s.sortNew(ctx, cfg, looked) }()
 	types := map[string]bool{}
 	for _, t := range cfg.BackgroundTypes {
 		types[t] = true
@@ -1224,8 +1228,108 @@ func (s *facesService) drain(ctx context.Context) {
 		}
 		if err := s.persist(ctx, stamp, result); err != nil {
 			s.logf("background detect: db write skipped for download %d: %v", id, err)
+		} else if len(result[id].faces) > 0 {
+			if looked = append(looked, id); len(looked) == 100 {
+				s.sortNew(ctx, cfg, looked)
+				looked = nil
+			}
 		}
 	}
+}
+
+// sortNew gives the faces of new files to the people known already: to who has
+// the closest face, when that is as close as a scan asks for. Strangers wait
+// for the next scan.
+func (s *facesService) sortNew(ctx context.Context, cfg facesSettings, downloads []int64) {
+	if len(downloads) == 0 || ctx.Err() != nil || s.scanRunning() {
+		return
+	}
+	if err := s.sortFaces(ctx, cfg, downloads); err != nil && ctx.Err() == nil {
+		s.logf("new faces were not sorted: %v", err)
+	}
+	poke(s.app.automations.wake)
+}
+
+func (s *facesService) sortFaces(ctx context.Context, cfg facesSettings, downloads []int64) error {
+	type newFace struct {
+		id       int64
+		vector   []float32
+		person   int64
+		distance float64 // squared
+	}
+	list, _ := json.Marshal(downloads)
+	rows, err := s.app.db.Reader.QueryContext(ctx, `SELECT id, embedding FROM faces WHERE person_id IS NULL AND download_id IN (SELECT value FROM json_each(?))`, string(list))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var fresh []newFace
+	for rows.Next() {
+		var f newFace
+		var blob []byte
+		if err := rows.Scan(&f.id, &blob); err != nil {
+			return err
+		}
+		f.vector = decodeEmbedding(blob)
+		eps := cfg.Epsilon
+		if len(f.vector) == faces.Size {
+			eps = cfg.BuiltInEpsilon
+		}
+		f.distance = eps * eps
+		fresh = append(fresh, f)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(fresh) == 0 {
+		return err
+	}
+	known, err := s.app.db.Reader.QueryContext(ctx, `SELECT person_id, embedding FROM faces WHERE person_id IS NOT NULL`)
+	if err != nil {
+		return err
+	}
+	defer known.Close()
+	var blob sql.RawBytes
+	for known.Next() {
+		var person int64
+		if err := known.Scan(&person, &blob); err != nil {
+			return err
+		}
+		for i := range fresh {
+			f := &fresh[i]
+			if len(blob) != 4*len(f.vector) {
+				continue // of another model
+			}
+			sum := 0.0
+			for k, v := range f.vector {
+				d := float64(v - math.Float32frombits(binary.LittleEndian.Uint32(blob[k*4:])))
+				if sum += d * d; sum > f.distance {
+					break
+				}
+			}
+			if sum <= f.distance {
+				f.person, f.distance = person, sum
+			}
+		}
+	}
+	if err := errors.Join(known.Err(), known.Close()); err != nil {
+		return err
+	}
+	tx, err := s.app.db.Writer.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	for _, f := range fresh {
+		if f.person == 0 {
+			continue
+		}
+		// Not to somebody who was merged or regrouped meanwhile.
+		if _, err := tx.ExecContext(ctx, `UPDATE faces SET person_id = ? WHERE id = ? AND person_id IS NULL AND EXISTS (SELECT 1 FROM people WHERE id = ?)`, f.person, f.id, f.person); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE people SET face_count = (SELECT COUNT(*) FROM faces WHERE person_id = people.id) WHERE id = ?`, f.person); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *facesService) peek() (int64, bool) {

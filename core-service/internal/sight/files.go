@@ -18,6 +18,9 @@ const Standard = "standard"
 const (
 	WordsLeast = 0.17
 	WordsBelow = 0.055
+	// Among the pictures of somebody the words only have to choose: 9 of 10
+	// that show it are this close.
+	WordsAmong = 0.125
 )
 
 // .github/workflows/release-sight-model.yml puts them there.
@@ -65,4 +68,18 @@ func (e *Engine) Remove() error {
 	e.eye, e.words = nil, nil
 	e.mu.Unlock()
 	return os.RemoveAll(e.dir)
+}
+
+// Shows is how close a picture has to be to words that somebody relies on:
+// "less" sure, as usual, or "more". Of 1700 photos with 39 kinds of things on
+// them, asked for in English and Thai, 6, 8 and 9 or 10 of 10 found are right,
+// and 7, 5 and 3 of 10 that show it are found.
+func Shows(sure string) float32 {
+	switch sure {
+	case "less":
+		return 0.175
+	case "more":
+		return 0.216
+	}
+	return 0.195
 }

@@ -357,7 +357,7 @@ const postedOrder = `COALESCE(NULLIF(d.posted_at,0), CAST(strftime('%s', d.creat
 // them. Words of three or more characters use the
 // trigram indexes. Scripts that write without spaces have no
 // word starts for the name index to find, so those look inside names too.
-func librarySearchWhere(q string) (string, []any) {
+func librarySearchWhere(q string, people []namedPerson) (string, []any) {
 	var where strings.Builder
 	var args []any
 	for _, term := range searchTerms(q) {
@@ -377,6 +377,11 @@ func librarySearchWhere(q string) (string, []any) {
 		if len(term) != utf8.RuneCountInString(term) {
 			where.WriteString(` OR d.file_name LIKE ? ESCAPE '\' OR d.group_name LIKE ? ESCAPE '\'`)
 			args = append(args, like, like)
+		}
+		if ids := peopleLike(people, term); len(ids) > 0 {
+			who, whoArgs := showing("d.id", ids)
+			where.WriteString(` OR ` + who)
+			args = append(args, whoArgs...)
 		}
 		where.WriteString(`)`)
 	}

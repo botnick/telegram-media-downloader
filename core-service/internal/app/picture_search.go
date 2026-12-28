@@ -135,6 +135,7 @@ func (s *pictureSearchService) store(ctx context.Context, id int64, status, mode
 		status, moments, model, truncateRunes(problem, 500), time.Now().UnixMilli(), id)
 	if err == nil {
 		s.app.hub.Broadcast(ws.Event{Type: "picture_search", Flat: true, Payload: map[string]any{"downloadId": id, "status": status}, Roles: []string{"admin"}})
+		poke(s.app.automations.wake)
 	}
 	return err
 }
@@ -232,7 +233,7 @@ func (a *App) sightings(ctx context.Context, tx *sql.Tx, vectors [][]float32, wo
 	}
 	least, below := float32(pictureLeast), float32(pictureBelow)
 	if words {
-		least, below = sight.WordsLeast, sight.WordsBelow
+		least, below = sight.WordsAmong, sight.WordsBelow
 	}
 	var found []sighting
 	var raw sql.RawBytes

@@ -538,6 +538,27 @@ func TestFacesBackgroundQueueDetectsNewDownloads(t *testing.T) {
 	}
 }
 
+// A new photo of somebody known is theirs at once; a stranger waits.
+func TestNewFacesGoToKnownPeople(t *testing.T) {
+	side := newFakeFaces(t, nil)
+	fx := newFacesFixture(t, map[string]any{"enabled": true, "faces": map[string]any{"sidecarUrl": side.srv.URL}})
+	old := fx.addPhoto("a1.jpg", "a1")
+	trashExec(t, fx.a, `UPDATE downloads SET ai_indexed_at=1`)
+	trashExec(t, fx.a, `INSERT INTO people(id,label,embedding_centroid,face_count,created_at,updated_at) VALUES(7,'Ann',x'00',1,1,1)`)
+	trashExec(t, fx.a, `INSERT INTO faces(download_id,x,y,w,h,embedding,person_id) VALUES(?,10,20,120,130,?,7)`, old, embeddingBlob(fakeEmbedding(0, 0)))
+	same, stranger := fx.addPhoto("a2.jpg", "a22"), fx.addPhoto("b1.jpg", "b1")
+	fx.a.faces.enqueue(same, true)
+	fx.a.faces.enqueue(stranger, true)
+	for start := time.Now(); fx.count(`SELECT face_count FROM people WHERE id=7`) != 2; time.Sleep(10 * time.Millisecond) {
+		if time.Since(start) > 5*time.Second {
+			t.Fatal("not sorted")
+		}
+	}
+	if fx.count(`SELECT COUNT(*) FROM faces WHERE download_id=? AND person_id=7`, same) != 1 || fx.count(`SELECT COUNT(*) FROM faces WHERE download_id=? AND person_id IS NULL`, stranger) != 1 {
+		t.Fatal("sorted wrongly")
+	}
+}
+
 func TestFacesPathMapAndSettings(t *testing.T) {
 	rules := parseFacesPathMap("/app/data/downloads=/media\n# comment; C:\\dl => /win ;/app/data=/data")
 	for in, want := range map[string]string{

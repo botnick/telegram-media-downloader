@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.71.0] — 2026-12-28
+### Added
+- **Find people by name.** Give somebody a name under **Maintenance → Faces**, and the search of the library finds their photos and videos. With search by picture on, both go together: `Anna on a bike`. Everybody with a name has a place on the page **Albums**, and their files can be saved as an album, which keeps itself up to date.
+- **Automations look at the picture.** *Who is in the picture* and *What the picture shows* join chat, kind, size and words: collect every photo of a person in an album, or forward pictures of receipts. A description is written in your own words and language, and you choose how well it must fit. The form shows what fits before you save.
+### Changed
+- A new photo of somebody known goes to them as soon as it was looked at. Before, it waited for the next scan.
+- `GET /api/downloads/all?person=<name>`; `people` in `GET /api/albums`; `people`, `shows` and `alike` in automations; `person` in saved searches. Only the admin gets names.
+- An older version started with this database leaves automations about people and pictures alone.
+- Service worker cache version `v371000`.
+### Fixed
+- A long name in Thai or Chinese was cut in the middle of a letter.
+- The size fields of an automation ran out of the form on narrow phones.
+
 ## [3.70.0] — 2026-12-28
 ### Added
 - **Face recognition is built in.** **Maintenance → Faces** needs no container, no download and no graphics card any more: switch on **Recognise people** and press **Scan now**. The models ([YuNet](https://github.com/ShiqiYu/libfacedetection), MIT, and [SFace](https://github.com/zhongyy/SFace), Apache 2.0) are 10 MB and part of the program, and no picture leaves the server. Videos are looked through as well, and the best view of each person is kept. A server that has the address of a `tgdl-faces` container keeps using it.

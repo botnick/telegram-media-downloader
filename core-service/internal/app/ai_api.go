@@ -155,11 +155,13 @@ func (a *App) handleAIMutation(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.Label != nil {
 			value := strings.TrimSpace(*body.Label)
-			if len(value) > 100 {
-				value = value[:100]
+			if runes := []rune(value); len(runes) > 100 {
+				value = string(runes[:100])
 			}
 			body.Label = &value
 		}
+		var before sql.NullString
+		_ = a.db.Reader.QueryRowContext(r.Context(), "SELECT label FROM people WHERE id = ?", id).Scan(&before)
 		result, err := a.db.Writer.ExecContext(r.Context(), "UPDATE people SET label = ?, updated_at = ? WHERE id = ?", body.Label, nowMillis(), id)
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "person update failed")
@@ -168,6 +170,13 @@ func (a *App) handleAIMutation(w http.ResponseWriter, r *http.Request) {
 		if count, _ := result.RowsAffected(); count == 0 {
 			writeJSONError(w, http.StatusNotFound, "person not found")
 			return
+		}
+		after := ""
+		if body.Label != nil {
+			after = *body.Label
+		}
+		if err := a.automations.renamed(r.Context(), before.String, after); err != nil {
+			a.logf("automations: %v", err)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "id": id, "label": body.Label})
 		return
@@ -193,6 +202,7 @@ func (a *App) handleAIMutation(w http.ResponseWriter, r *http.Request) {
 			_, _ = a.db.Writer.ExecContext(r.Context(), "UPDATE people SET face_count = (SELECT COUNT(*) FROM faces WHERE person_id = ?), updated_at = ? WHERE id = ?", id, nowMillis(), id)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "target": id, "other": body.OtherID, "moved": moved, "deleted": boolInt(exists == 1)})
+		poke(a.automations.wake)
 		return
 	}
 	if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/split") {
@@ -223,8 +233,8 @@ func (a *App) handleAIMutation(w http.ResponseWriter, r *http.Request) {
 		if label == "" {
 			label = strings.TrimSpace(body.Label)
 		}
-		if len(label) > 100 {
-			label = label[:100]
+		if runes := []rune(label); len(runes) > 100 {
+			label = string(runes[:100])
 		}
 		var labelValue any = label
 		if label == "" {
@@ -242,6 +252,7 @@ func (a *App) handleAIMutation(w http.ResponseWriter, r *http.Request) {
 		_, _ = a.db.Writer.ExecContext(r.Context(), "UPDATE people SET face_count = (SELECT COUNT(*) FROM faces WHERE person_id = ?), updated_at = ? WHERE id = ?", id, nowMillis(), id)
 		_, _ = a.db.Writer.ExecContext(r.Context(), "UPDATE people SET face_count = (SELECT COUNT(*) FROM faces WHERE person_id = ?), updated_at = ? WHERE id = ?", newID, nowMillis(), newID)
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "personId": newID, "moved": len(valid)})
+		poke(a.automations.wake)
 		return
 	}
 	if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/reassign") {
@@ -296,6 +307,7 @@ func (a *App) handleAIMutation(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = a.db.Writer.ExecContext(r.Context(), "UPDATE faces SET person_id = ? WHERE id = ?", personID, faceID)
 		writeJSON(w, 200, map[string]any{"success": true, "ok": true, "oldPersonId": nullableInt(old), "newPersonId": personID})
+		poke(a.automations.wake)
 		return
 	}
 	if r.Method == http.MethodDelete {

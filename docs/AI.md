@@ -159,7 +159,8 @@ before you rely on it.
   them together. With **Videos, too** (`faces.scanVideos`) it looks at up to
   120 frames of each video and keeps the best view of each person.
 - **New photos as they arrive** (`faceClustering`) are looked at in the
-  background; the next scan sorts their faces to their people. **Auto-scan**
+  background, and faces of people known already go to them at once. New people
+  are put together by the next scan. **Auto-scan**
   (`advanced.ai.autoScan` = `running`) also works through the backlog in small
   batches.
 - **How alike faces must be** (`faces.builtInEpsilon`: 0.75, 0.85 or 0.95):
@@ -167,7 +168,8 @@ before you rely on it.
   **Photos that make a person** (`faces.minPoints`) leaves out who is seen less
   often. Both put the people together anew at once.
 - **People**: browse, rename, merge, split, move a face, delete a person. Names
-  stay when people are put together anew. **Reindex** deletes every face and
+  stay when people are put together anew, and the search of the library finds
+  them; everybody with a name also has a place on the page **Albums**. **Reindex** deletes every face and
   person, names included, and looks at everything again.
 
 ### With the tgdl-faces container

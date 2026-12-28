@@ -1,6 +1,6 @@
 // Albums: files put together by hand, or a saved search that keeps itself up
 // to date. The page (#/albums) also lists the hashtags found in captions,
-// which work like albums nobody had to make. An album or a tag opens in the
+// and the people with a name, which work like albums nobody had to make. An album or a tag opens in the
 // gallery (#/album/<id>, #/tag/<tag>; see _showCollection in app.js).
 
 import { state } from './store.js';
@@ -18,6 +18,7 @@ const admin = () => state.role === 'admin';
 
 let _albums = null;
 let _tags = null;
+let _people = []; // with a name (Maintenance → Faces)
 let _gone = null; // files whose post was deleted on Telegram
 let _allTags = false;
 let _failed = false;
@@ -25,6 +26,7 @@ let _seq = 0;
 let _wired = false;
 
 export const albumHref = (id) => `#/album/${Number(id)}`;
+export const personHref = (name) => `#/person/${encodeURIComponent(name)}`;
 export const tagHref = (tag) => `#/tag/${encodeURIComponent(tag)}`;
 
 function _filesText(n) {
@@ -53,6 +55,7 @@ async function _load() {
     if (!_failed) {
         _albums = albums.value?.albums || [];
         _gone = albums.value?.gone || null;
+        _people = albums.value?.people || [];
     }
     _tags = tags.status === 'fulfilled' ? tags.value : { total: 0, tags: [] };
     _render();
@@ -103,6 +106,20 @@ function _render() {
                 </div>`
         }
         ${
+            _people.length
+                ? `<section class="albums-people" aria-labelledby="albums-people-title">
+                    <h3 id="albums-people-title">${escapeHtml(i18nT('albums.people', 'People'))}</h3>
+                    <div class="albums-people-list">${_people
+                        .map(
+                            (p) => `<a class="album-person" href="${escapeHtml(personHref(p.name))}">
+                                <span class="album-face"><i class="ri-user-line" aria-hidden="true"></i><img loading="lazy" decoding="async" alt="" src="/api/ai/person/${Number(p.id)}/face?w=160"></span>
+                                <span class="album-person-name">${escapeHtml(p.name)}</span><span class="album-count">${escapeHtml(_filesText(p.count))}</span></a>`,
+                        )
+                        .join('')}</div>
+                </section>`
+                : ''
+        }
+        ${
             tags.length
                 ? `<section class="albums-tags" aria-labelledby="albums-tags-title">
                     <h3 id="albums-tags-title">${escapeHtml(i18nT('albums.tags', 'Hashtags'))}</h3>
@@ -117,7 +134,7 @@ function _render() {
                 </section>`
                 : ''
         }`;
-    for (const img of root.querySelectorAll('.album-cover img')) img.addEventListener('error', () => img.remove(), { once: true });
+    for (const img of root.querySelectorAll('.album-cover img, .album-face img')) img.addEventListener('error', () => img.remove(), { once: true });
 }
 
 async function _onClick(e) {

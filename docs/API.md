@@ -120,8 +120,8 @@ of admins get `trash_changed`.
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/automations` | Admin | `{automations: [{id, name, enabled, existing, days, when, do, handled, lastAt, problem}], heard, trashDays}`. `problem` is `album` (it is gone), `trash` (switched off) or `account` (none to forward with); `heard`: a bot or webhook takes the messages. |
-| `POST` | `/api/automations` | Admin | `{name, enabled, existing, days, when: {chats, types, words, notWords, minSize, maxSize}, do: {album, pin, forward, tell, trash}}` → `{id}`. `types` are `photo`, `video`, `audio`, `document`; sizes in bytes; `album` is an ID; `forward` a chat ID, `me` or `storage`. `trash` goes only with `tell`. `409` with code `TRASH_OFF` or `TOO_MANY` (50). |
+| `GET` | `/api/automations` | Admin | `{automations: [{id, name, enabled, existing, days, when, do, handled, lastAt, problem}], heard, trashDays, people, pictures}`. `problem` is `album` (it is gone), `trash` (switched off), `account` (none to forward with), `people` (nobody has the name) or `pictures` (search by picture is not ready); `people` are the names to choose from, `pictures` whether `shows` works; `heard`: a bot or webhook takes the messages. |
+| `POST` | `/api/automations` | Admin | `{name, enabled, existing, days, when: {chats, types, words, notWords, minSize, maxSize, people, shows, alike}, do: {album, pin, forward, tell, trash}}` → `{id}`. `types` are `photo`, `video`, `audio`, `document`; sizes in bytes; `people` are names, `shows` a description of the picture, `alike` empty, `less` or `more` sure; `album` is an ID; `forward` a chat ID, `me` or `storage`. `trash` goes only with `tell`. `409` with code `TRASH_OFF` or `TOO_MANY` (50). |
 | `PUT` | `/api/automations/{id}` | Admin | The same fields, all of them. |
 | `POST` | `/api/automations/preview` | Admin | The same fields, with `id` for a saved one. Changes nothing → `{total, bytes, files, now}`; `now` is how many it would handle right after saving. |
 | `DELETE` | `/api/automations/{id}` | Admin | Remove it. What it did stays. |
@@ -424,7 +424,7 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `GET` | `/api/downloads/search` | Guest | Search the library: `q` is matched against file names, captions and chat names; every word has to be found, `"a phrase"` as it is. Best match first, `order=newest` for the latest download first, or `sort`. |
 | `GET` | `/api/downloads/undated` | Guest | `{left, uncounted, reading}`: files whose post date, and whose reactions, were not read yet, and whether an account is connected to read them. |
 | `GET` | `/api/downloads/{id}` | Guest | Downloads of one chat (`{id}` is the chat ID). |
-| `GET` | `/api/albums` | Guest | Albums by name with `count`, `cover` (a download ID) and, for a saved search, `search`. |
+| `GET` | `/api/albums` | Guest | Albums by name with `count`, `cover` (a download ID) and, for a saved search, `search`. For the admin also `people`: `{id, name, count}` of everybody with a name. |
 | `GET` | `/api/playable/{id}` | Guest | A copy of a video for browsers that cannot show it. Starts making it and answers `{state}`: `working` (`percent`, `ahead` = videos before it), `ready` (`url`) or `no` with a `reason`: `fine` (plays as it is), `no_picture`, `no_ffmpeg`, `no_room`, `away`, `failed`. Ask again every second or two; a waiting one nobody asks about is dropped after 30 seconds. |
 | `GET` | `/api/playable/{id}/file` | Guest | The copy, with `Range`. |
 | `GET` | `/api/music?ids=1,2,3` | Guest | `files`: `title`, `artist`, `album`, `durationMs` and `lyrics` (whether there are any) of up to 50 audio files, read from the files themselves with ffprobe and kept. |
@@ -439,9 +439,10 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `GET` | `/api/unsent/{id}/file` | Admin | The file of an unsent message. |
 | `DELETE` | `/api/unsent` | Admin | `{ids}` or `{all: true}`. |
 | `GET`, `PUT` | `/api/unsent/settings` | Admin | `{enabled, hours, private, groups, channels, files}`; what is left out stays. The answer adds `waiting`, `kept` and `watching` (an account is connected). |
+| `GET` | `/api/downloads/all?person={name}` | Admin | Files that show somebody of this name. A search (`q`) by the admin finds names, too. |
 | `GET` | `/api/albums/{id}` | Guest | Name and search of one album. Its files: `album={id}` on `/api/downloads/all` and `/api/downloads/search`. |
 | `GET` | `/api/albums/hashtags` | Guest | Hashtags in captions, most used first (`limit`). Their files: `tag=` on the same lists. |
-| `POST` | `/api/albums` | Admin | Create: `{name, ids}`, or `{name, search: {q, type, groupId, tag}}` for a saved search. |
+| `POST` | `/api/albums` | Admin | Create: `{name, ids}`, or `{name, search: {q, type, groupId, tag, person}}` for a saved search. `person` is a name of somebody on the page of faces. |
 | `PATCH` | `/api/albums/{id}` | Admin | Rename: `{name}`. |
 | `DELETE` | `/api/albums/{id}` | Admin | Delete the album. Its files stay. |
 | `POST` | `/api/albums/{id}/files` | Admin | Add `{ids}`, or take them out with `remove: true`. |

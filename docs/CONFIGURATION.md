@@ -849,6 +849,26 @@ files that fit.
   [text in pictures](#text-in-pictures) where that is switched on. Those are read
   some time after the file arrived; the file is found when they are there. Parts
   of words count too: `cat` also finds `category`.
+- *Who is in the picture*: people you gave a name under **Maintenance → Faces**
+  ([Face recognition](AI.md#face-recognition)). One of them is enough. A new
+  name goes along, unless somebody else has it already; when nobody has the name
+  any more, the automation says so.
+- *What the picture shows*, in your own words and language, like `a receipt on
+  a table`: needs [Search by picture](#search-by-picture). *How well it must
+  fit* is a trade. In a test with 1,700 photos and 39 kinds of things, of 10
+  files taken this many were right, and of 10 that show the thing this many
+  were taken:
+
+  | | Right | Found |
+  |---|---|---|
+  | *Roughly* | 6 | 7 |
+  | *Normal* | 8 | 5 |
+  | *Very well* | 9 to 10 | 3 |
+
+  Things that fill the picture do better, small ones in the back worse. Look at
+  the preview in the form before you let it move files to the trash.
+
+  ![An automation for portraits of one person](screenshots/automation-picture.webp)
 
 **Do this.** At once, or up to a year after the download:
 
@@ -1131,8 +1151,12 @@ Among 3,600 photos the one described was in the first ten results this often:
 |---|---|---|---|---|
 | 81% | 82% | 88% | 85% | 92% |
 
-It knows things, places and scenes, not names of people, and it can be wrong:
-a description always gets the closest files, not proven ones.
+It knows things, places and scenes, and it can be wrong: a description always
+gets the closest files, not proven ones. People are found by the names you give
+them under **Maintenance → Faces**, and both go together: `Anna on a bike` finds
+the pictures of Anna that show a bike.
+
+![People with a name on the page of albums](screenshots/people-albums.webp)
 
 - A photo takes about half a second on one core, less on several. It uses at
   most half of the cores, and about 200 MB of memory while it works. A search

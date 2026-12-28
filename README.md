@@ -296,6 +296,14 @@ recognition are built into the server. See [AI: faces, NSFW and previews](docs/A
     <td align="center"><b>You decide</b> — by chat, kind, size and words, and you see what fits</td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/people-albums.webp" alt="Page of albums with the people who have a name"></td>
+    <td><img src="docs/screenshots/automation-picture.webp" alt="Form of an automation: a person and a description of the picture"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>People in the library</b> — find them by name, alone or with what the picture shows</td>
+    <td align="center"><b>Automations that look</b> — collect or forward pictures by who and what is in them</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/webhooks.webp" alt="Settings with Discord, ntfy, Jellyfin and Home Assistant connected"></td>
     <td><img src="docs/screenshots/deleted-on-telegram.webp" alt="Files whose posts were deleted on Telegram"></td>
   </tr>

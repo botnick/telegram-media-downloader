@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/auth"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/sight"
 )
 
 func (a *App) handleAPIDownloadsAll(w http.ResponseWriter, r *http.Request) {
@@ -91,6 +92,7 @@ type galleryQuery struct {
 	months                                    *[]monthCount // count per month of the post instead of reading files
 	ahead                                     int           // seconds the reader's clock is ahead of UTC, for months
 	like                                      int64         // looks like this file
+	person                                    string        // shows somebody of this name
 	shown                                     bool          // search also finds by what pictures show
 	limit, offset                             int
 }
@@ -139,6 +141,16 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	}
 	q.gone = q.gone || truthy(r.URL.Query().Get("gone"))
 	q.tags = append(q.tags, r.URL.Query().Get("tag"))
+	if q.person == "" {
+		q.person = strings.TrimSpace(r.URL.Query().Get("person"))
+	}
+	session, signedIn := auth.SessionFromContext(r.Context())
+	// Names of people are for the admin, and for what the admin set up: the
+	// bot, and albums that are saved searches.
+	names := !signedIn || session.Role == "admin" || q.search == ""
+	if q.person != "" && signedIn && session.Role != "admin" {
+		return nil, 0, errNoAlbum
+	}
 	if personOf(r.Context()) != nil && (q.album != 0 || q.like != 0 && !a.mayRead(r.Context(), q.like)) {
 		return nil, 0, errNoAlbum // albums are not theirs to see, nor is that file
 	}
@@ -150,18 +162,33 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		return nil, 0, err
 	}
 	groups := configuredGroups(config)
-	session, _ := auth.SessionFromContext(r.Context())
 	include := r.URL.Query().Get("include")
 	peers := session.Role == "admin" && !q.watching && (include == "peers" || include == "all")
 	// Before the snapshot: a picture nobody looked at yet is looked at now.
 	var vectors [][]float32
+	var people []namedPerson // for the words of the search
+	var them []int64         // who is asked for by name
+	if q.search != "" && names || q.person != "" {
+		if people, err = namedPeople(r.Context(), a.db.Reader); err != nil {
+			return nil, 0, err
+		}
+		them = peopleCalled(people, q.person)
+		if !names {
+			people = nil
+		}
+	}
+	about, who := q.search, [][]int64(nil)
 	if q.like != 0 {
 		if vectors, err = a.pictureSearch.shownBy(r.Context(), q.like); err != nil {
 			return nil, 0, err
 		}
 	} else if q.shown && q.search != "" {
-		if v := a.pictureSearch.about(q.search); v != nil {
-			vectors = [][]float32{v}
+		// "Anna on a bike": pictures of a bike, among those of Anna.
+		who, about = peopleIn(people, q.search)
+		if about != "" {
+			if v := a.pictureSearch.about(about); v != nil {
+				vectors = [][]float32{v}
+			}
 		}
 	}
 	tx, err := a.db.Reader.BeginTx(r.Context(), &sql.TxOptions{ReadOnly: true})
@@ -173,7 +200,11 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	where, args := galleryNarrowing(q)
 	theirs, theirsArgs := onlyTheirs(r.Context(), "d.group_id")
 	where, args = where+theirs, append(args, theirsArgs...)
-	collected := q.like != 0 || q.album != 0 || q.none || q.gone || q.file != 0
+	collected := q.like != 0 || q.album != 0 || q.none || q.gone || q.file != 0 || q.person != ""
+	if q.person != "" {
+		shows, showsArgs := showing("d.id", them)
+		where, args = where+" AND "+shows, append(args, showsArgs...)
+	}
 	for _, tag := range q.tags {
 		if tag = foldTag(tag); tag == "" {
 			continue
@@ -186,7 +217,11 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 		args = append(args, ids)
 		collected = true
 	}
-	all, allArgs := where, args // before the search
+	all, allArgs := where, slices.Clone(args) // before the search
+	for _, ids := range who {
+		shows, showsArgs := showing("d.id", ids)
+		all, allArgs = all+" AND "+shows, append(allArgs, showsArgs...)
+	}
 	// Albums and tags are about this library's own files.
 	peers = peers && !collected
 	from := " FROM downloads d LEFT JOIN seekbar_sprites sb ON sb.download_id = d.id"
@@ -199,7 +234,7 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	var orderArgs []any
 	localWhere, localArgs := where, args
 	if q.search != "" {
-		match, matchArgs := librarySearchWhere(q.search)
+		match, matchArgs := librarySearchWhere(q.search, people)
 		if match != "" {
 			localWhere, localArgs = where+match, append(append([]any(nil), args...), matchArgs...)
 			if err := tx.QueryRowContext(r.Context(), "SELECT COUNT(*)"+from+" WHERE "+localWhere, localArgs...).Scan(&total); err != nil {
@@ -224,6 +259,9 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 	if len(vectors) > 0 {
 		if seen, err = a.sightings(r.Context(), tx, vectors, q.like == 0, all, allArgs); err != nil {
 			return nil, 0, err
+		}
+		if len(who) == 0 {
+			seen = slices.DeleteFunc(seen, func(s sighting) bool { return q.like == 0 && s.score < sight.WordsLeast })
 		}
 		join := " LEFT JOIN"
 		if q.like != 0 {
