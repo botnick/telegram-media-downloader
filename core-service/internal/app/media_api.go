@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,7 +22,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/auth"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/engine"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/front"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/seekbar"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
@@ -207,6 +210,10 @@ func renderGalleryThumb(ctx context.Context, source, tmp string, accels []string
 	if video {
 		seeks = [][]string{{"-ss", "1"}, nil}
 	}
+	bin := seekbar.FFmpegPath()
+	if bin == "" {
+		return false
+	}
 	for _, hw := range accels {
 		for _, seek := range seeks {
 			_ = os.Remove(tmp)
@@ -216,7 +223,7 @@ func renderGalleryThumb(ctx context.Context, source, tmp string, accels []string
 			}
 			args = append(args, seek...)
 			args = append(args, "-i", source, "-frames:v", "1", "-an", "-vf", "scale='min(320,iw)':-1:flags=fast_bilinear", "-pix_fmt", "yuv420p", "-c:v", "libwebp", "-quality", "62", "-compression_level", "6", "-f", "webp", "-y", tmp)
-			if _, err := exec.CommandContext(ctx, "ffmpeg", args...).CombinedOutput(); err == nil && thumbFileNonEmpty(tmp) {
+			if _, err := exec.CommandContext(ctx, bin, args...).CombinedOutput(); err == nil && thumbFileNonEmpty(tmp) {
 				return true
 			}
 			if ctx.Err() != nil {
@@ -516,7 +523,7 @@ func (a *App) handleGroupPhoto(w http.ResponseWriter, r *http.Request) {
 		if session, ok := auth.SessionFromContext(r.Context()); ok && session.Role == "admin" {
 			if found, fetchErr := a.ensureDialogPhoto(r.Context(), id); fetchErr == nil && found {
 				f, err = openMedia(filepath.Join(a.dataDir, "photos"), id+".jpg")
-			} else if fetchErr != nil && a.output != nil {
+			} else if fetchErr != nil && a.output != nil && !errors.Is(fetchErr, engine.ErrEngineNotRunning) {
 				fmt.Fprintf(a.output, "Telegram profile photo unavailable: %v\n", fetchErr)
 			}
 		}

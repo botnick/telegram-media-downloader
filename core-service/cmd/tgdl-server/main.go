@@ -22,6 +22,7 @@ import (
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/app"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/config"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/telegram"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/version"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/webassets"
 )
@@ -66,6 +67,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 2
 	}
+	telegram.ReadEnv()
 	cfg, err := config.FromFullEnv(os.Getenv)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)

@@ -11,9 +11,12 @@ browser assets, HTTP API, media and WebSocket connections, and owns SQLite and
 Telegram account lifetimes through [gotd](https://gotd.dev/). There is no
 JavaScript server or runtime fallback; the browser JavaScript is embedded in
 the binary and runs only in the browser. The build does not need npm, a bundler
-or generated source outside the Go module. ffmpeg (with ffprobe) is the only
-external program the server runs: thumbnails, seekbar previews and MP4
-faststart. The optional `tgdl-faces` and `tgdl-nsfw` sidecars are called over
+or generated source outside the Go module. ffmpeg (with ffprobe) does the
+media work: thumbnails, seekbar previews, MP4 faststart, copies of videos a
+browser cannot show, and reading sound and pictures for the built-in models. Two
+more programs run only when switched on: llama.cpp for a language model on this
+server (downloaded with it), and `caffeinate` or `systemd-inhibit` to keep the
+computer awake. The optional `tgdl-faces` and `tgdl-nsfw` sidecars are called over
 HTTP; the server has models of its own for both.
 
 ```mermaid
@@ -43,7 +46,11 @@ flowchart LR
 | `webassets/public` | Browser ES modules, prebuilt styles and static pages embedded in the binary |
 | `backup`, `cluster`, `rescue` | Backups and offline restore, peer pairing and catalog sync, rescue retention |
 | `thumbs`, `faststart`, `seekbar`, `jobs` | Thumbnails, MP4 faststart rewrites, seekbar sprites and tracked background jobs |
-| `faces`, `graph`, `neural` | The built-in face models and the code small networks run on |
+| `asr`, `speech`, `speechserver` | Clients of speech engines, the built-in engine, and the same engine as a server for other computers |
+| `ocr`, `sight`, `looks` | Text in pictures, search by picture, and look-alike photos and videos |
+| `llm` | Language models: the local one and the client for cloud services |
+| `faces`, `graph`, `neural`, `modelfile` | The built-in face models, the code small networks run on, and model downloads with checksums |
+| `botapi`, `power` | The Telegram Bot API client, and keeping the computer awake |
 | `nsfw` | The built-in NSFW model, and the client for the `tgdl-nsfw` sidecar (the faces client lives in `app`) |
 
 The `front`, `dbscan` and `seekbar` packages started in `tgdl-core`, the 2.x
@@ -64,10 +71,13 @@ bytes still referenced by another owner.
 This behavior is covered by native fixture and integration tests in
 `internal/download`, `internal/engine` and `internal/app`.
 
+Files deleted in the dashboard move to `.trash` in the downloads folder and are
+removed for good after 30 days (`trash.days`).
+
 ## State and process boundaries
 
 `TGDL_DATA_DIR` contains `db.sqlite`, encrypted account sessions, downloads,
-private keys, logs, generated previews and backups. Start exactly one server
+private keys, logs, generated previews, downloaded models and backups. Start exactly one server
 writer per library. Process and account locks prevent duplicate ownership.
 Configuration and web sessions are stored in SQLite; migrations run before
 health becomes ready. Native setup talks to the running server over loopback,

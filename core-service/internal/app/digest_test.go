@@ -28,7 +28,7 @@ func TestBotSumsUpChosenChats(t *testing.T) {
 		if !strings.Contains(system, "Write in Thai") {
 			t.Errorf("%s", system)
 		}
-		return 200, fmt.Sprintf("- %d lines [1]", strings.Count(text, "\n"))
+		return 200, fmt.Sprintf("- %d lines [1]", strings.Count(text[:max(0, strings.LastIndex(text, "\n\n("))], "\n"))
 	})
 	n := 0
 	say := func(chat string, count int) {

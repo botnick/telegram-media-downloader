@@ -2,17 +2,28 @@
 
 > Self-hosted Telegram media downloader with a web dashboard. It downloads and archives photos, videos, documents, voice messages, GIFs, stickers and Stories from Telegram channels, groups and private chats (including private ones you belong to) using your own account over MTProto. Version 3.x is a single Go binary, tgdl-server, with the dashboard embedded; it runs from the Docker image ghcr.io/botnick/telegram-media-downloader (amd64, arm64) or as a native binary on Linux, Windows and macOS. MIT licensed.
 
-Key facts for 3.x (current 3.11): no Node.js runtime; Telegram via gotd; state in SQLite under TGDL_DATA_DIR (./data), media optionally under TGDL_DOWNLOADS_DIR; dashboard on port 3000; first password set with `tgdl-server setup --password-stdin`; 2.x installs upgrade in place. Since 3.4 the 2.x background features are back: auto-forward, self-destructing (TTL) media capture, disk rotation (deletes the oldest downloads over diskManagement.maxTotalSize), periodic integrity sweep, Google Drive and Dropbox backups (`tgdl-server backup-oauth`), cluster dedup sweep, backfill date window, FFMPEG_HWACCEL, real /metrics. Since 3.5: a durable forward queue (survives restarts, per-account FloodWait gate, forum topic routes, several destinations, direct scan route without downloading, protected copies, custom captions; uncertain deliveries are never resent automatically), processing history on the Logs page, and an Indonesian interface. Since 3.6: QR-code sign-in. 3.7: Simplified Chinese interface. 3.8: archive locations (move older files to another drive or NAS folder and keep them in the library). 3.9: optional folders per forum topic (download.folderLayout, or per chat). 3.10: per-chat message archive (archiveMessages: saves every message's text, read offline as a conversation, full-text search, HTML/JSON export). 3.11: import an existing collection downloaded by another app, matched to Telegram messages by message ID, name and size so it is never downloaded again. Also: adaptive download concurrency (advanced.downloader), FloodWait protection, self-restarting monitor with a watchdog, scheduled watchtower updates, built-in seekbar previews. Face recognition is built in (since 3.70), the tgdl-faces container (FACES_SERVICE_URL / TGDL_FACES_SIDECAR_URL) is optional; NSFW scoring is built in (since 3.69), the tgdl-nsfw container (TGDL_NSFW_SIDECAR_URL) is optional;
+Key facts for 3.x (current 3.71): no Node.js runtime; Telegram via gotd; state in SQLite under TGDL_DATA_DIR (./data), media optionally under TGDL_DOWNLOADS_DIR; dashboard on port 3000; first password set with `tgdl-server setup --password-stdin`; 2.x installs upgrade in place.
+
+- Downloading: realtime monitor with a watchdog, history backfill, look through a chat on Telegram and play or pick files before downloading (3.35, 3.53), rules by words, file type, size, length and reactions, download hours, file name templates, optional folders per forum topic, several accounts, proxies, adaptive concurrency, FloodWait protection.
+- Forwarding: a durable queue (survives restarts, per-account FloodWait gate, forum topic routes, several destinations, direct route without downloading, protected copies, custom captions; uncertain deliveries are never resent automatically).
+- Library: albums, hashtags, music player, continue watching, on this day, sort by reactions, trash with Undo, exact duplicates and look-alikes, copies made with ffmpeg of videos a browser cannot show (3.54), archive locations on another drive, signed links to files and albums.
+- Messages: per-chat message archive (archiveMessages: text, edits and deletions; full-text search; HTML/JSON export), unsent messages (3.52, off at first), import of Telegram Desktop exports (3.64) and of folders another app downloaded.
+- Built in, on the processor, no picture or sound leaves the server: speech to text (3.29), text in pictures (3.39), search by picture (3.58; returns the closest files, which can be wrong), the check for adult content (3.69) and face recognition with search by name (3.70, 3.71). The first three download their models once. The tgdl-nsfw (TGDL_NSFW_SIDECAR_URL) and tgdl-faces (FACES_SERVICE_URL / TGDL_FACES_SIDECAR_URL) containers are optional.
+- Needs a connected language model (own server: 2.9 or 5.2 GB download; Ollama; or a cloud service, which then receives the text): questions about saved messages, summaries, translation (3.57 to 3.61). Answers can be wrong; they link to the messages they use.
+- Other programs: own Telegram bot (alerts, saving, finding files, the dashboard inside Telegram), webhooks for Discord, ntfy, Jellyfin and Home Assistant, automations, a button in Telegram Web, info files for media servers (3.68, off at first, tried with Jellyfin only).
+- Access: one admin, a read-only guest password, people who see chosen chats only (3.65), two-step sign-in, passkeys (3.66), a key for each program.
+- Operations: backups (local, S3, SFTP, FTP/FTPS, Google Drive, Dropbox), whole-app backup, disk rotation (off at first; deletes the oldest downloads over diskManagement.maxTotalSize), hourly integrity sweep, processing history, cluster, Prometheus /metrics, one-click or scheduled updates with watchtower.
+- Interface languages: English, Thai, Indonesian, Simplified Chinese.
 
 ## Quick answers
 
 - What it is: a free, MIT-licensed, self-hosted app that downloads media from Telegram channels, groups and chats with your own user account (not a bot). Website: https://botnick.github.io/telegram-media-downloader/ (Thai: https://botnick.github.io/telegram-media-downloader/th/).
 - Install: `docker compose up -d` with the repository's docker-compose.yml, then `tgdl-server setup --password-stdin` for the first password; open http://localhost:3000. Needs a free apiId/apiHash from my.telegram.org.
 - Private channels: yes, if the signed-in account is a member.
-- Download a whole channel: Chats > pick the channel > backfill (0 = all messages); turn on the realtime monitor to keep it current.
+- Download a whole channel: Chats > pick the channel > Backfill (0 = all messages); turn on monitoring for the chat and start the engine to keep it current.
 - Single message or Stories: paste a t.me link, or look up Stories by username.
 - Platforms: Docker amd64/arm64; release binaries for Linux (amd64, arm64, arm, 386), Windows and macOS; Scoop bucket for Windows; Synology compose file included.
-- Duplicates: skipped before download by Telegram media identity, confirmed by SHA-256; optional "Skip duplicates" setting stops repeat library entries.
+- Duplicates: skipped before download by Telegram media identity, confirmed by SHA-256; optional "Skip duplicates" setting stops repeat library entries. Look-alike photos and videos are found on request.
 - Upgrading from 2.x: in place, same image, port, data folder and logins.
 - Latest version and release notes: https://github.com/botnick/telegram-media-downloader/releases/latest and CHANGELOG.md.
 
@@ -21,12 +32,12 @@ Key facts for 3.x (current 3.11): no Node.js runtime; Telegram via gotd; state i
 - [README](https://github.com/botnick/telegram-media-downloader/blob/main/README.md): features, quick start (Docker and native), FAQ
 - [Install and deploy](https://github.com/botnick/telegram-media-downloader/blob/main/docs/DEPLOY.md): Docker Compose, release binaries, systemd, reverse proxy, updating
 - [Upgrading from 2.x](https://github.com/botnick/telegram-media-downloader/blob/main/docs/UPGRADING.md): what carries over, what changed, rollback
-- [Configuration](https://github.com/botnick/telegram-media-downloader/blob/main/docs/CONFIGURATION.md): dashboard settings, environment variables, data folder
+- [Configuration](https://github.com/botnick/telegram-media-downloader/blob/main/docs/CONFIGURATION.md): dashboard settings and features, environment variables, data folder
 - [Troubleshooting](https://github.com/botnick/telegram-media-downloader/blob/main/docs/TROUBLESHOOTING.md): common errors and fixes
 
 ## Docs
 
-- [Features](https://github.com/botnick/telegram-media-downloader/blob/main/docs/FEATURES.md): everything 3.x does and what is still missing
+- [Features](https://github.com/botnick/telegram-media-downloader/blob/main/docs/FEATURES.md): what 3.x does and what is still missing
 - [Backup](https://github.com/botnick/telegram-media-downloader/blob/main/docs/BACKUP.md): local, S3, SFTP, FTP/FTPS, Google Drive, Dropbox, encrypted archives, offline restore
 - [Cluster mode](https://github.com/botnick/telegram-media-downloader/blob/main/docs/CLUSTER.md): pairing instances, catalog sync, peer media, cross-peer dedup sweep
 - [Forward queue](https://github.com/botnick/telegram-media-downloader/blob/main/docs/GO-FORWARD-QUEUE.md): auto-forward jobs, states, retries, FloodWait, restart recovery, uncertain deliveries
@@ -49,11 +60,12 @@ Key facts for 3.x (current 3.11): no Node.js runtime; Telegram via gotd; state i
 
 ## Code map
 
-- core-service/cmd/tgdl-server: the server plus `setup`, `backup-restore`, `backup-decrypt`, `backup-oauth` and `version` commands
+- core-service/cmd/tgdl-server: the server plus `setup`, `config`, `autostart`, `speech-server`, `backup-restore`, `backup-decrypt`, `backup-oauth` and `version` commands
 - core-service/internal/app: HTTP and WebSocket routes, authorization, settings, integration
 - core-service/internal/accounts, telegram, session: account ownership, gotd sessions, login, Telegram updates
 - core-service/internal/engine, download, filepublish: durable queue, ingestion, download-time dedup, streaming SHA-256, atomic publication and recovery
 - core-service/internal/store, dbread: SQLite schema, migrations and read projections
 - core-service/internal/backup, cluster, rescue: backups and restore, peer pairing and sync, rescue retention
+- core-service/internal/asr, speech, speechserver, ocr, sight, looks, nsfw, faces, llm, graph, neural: speech to text, text in pictures, search by picture, look-alikes, the check for adult content, faces, the local language model and the code small networks run on
 - core-service/internal/webassets/public: browser dashboard (ES modules) embedded in the binary
-- Build and test with `make build`, `make test`, `make check`. The removed Node backend and its 2.x HTTP/WS snapshots are in Git at commit aa83eed. faces-service (tgdl-faces) and nsfw-service (tgdl-nsfw) are separate sidecar projects the server calls over HTTP; seekbar-service is no longer used (sprites are built in the server).
+- Build and test with `make build`, `make test`, `make check`. The removed Node backend and its 2.x HTTP/WS snapshots are in Git at commit aa83eed. faces-service (tgdl-faces) and nsfw-service (tgdl-nsfw) are separate, optional projects the server calls over HTTP when it has their address; seekbar-service is no longer used (sprites are built in the server).

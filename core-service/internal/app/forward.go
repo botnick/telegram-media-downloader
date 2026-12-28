@@ -1057,7 +1057,7 @@ func (a *App) handleForwardQueueReconcile(w http.ResponseWriter, r *http.Request
 }
 
 func (a *App) handleForwardQueueRetryAll(w http.ResponseWriter, r *http.Request) {
-	res, err := a.db.Writer.ExecContext(r.Context(), `UPDATE tgdl_forward_queue SET status='pending',reason='',retry_at=0,completed_at=0,updated_at=? WHERE status IN ('failed','interrupted')`, time.Now().UnixMilli())
+	res, err := a.db.Writer.ExecContext(r.Context(), `UPDATE tgdl_forward_queue SET status='pending',reason='',retry_at=0,attempts=0,completed_at=0,updated_at=? WHERE status IN ('failed','interrupted')`, time.Now().UnixMilli())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -2446,9 +2446,50 @@ func routeCaption(settings map[string]any, job forwardJob) (string, []tg.Message
 	}
 }
 
+// deleteForwardedLater deletes what waited for a backup.
+func (a *App) deleteForwardedLater(ctx context.Context) error {
+	rows, err := a.db.Reader.QueryContext(ctx, `SELECT p.id,d.id,d.group_id,d.message_id,COALESCE(d.file_path,'') FROM tgdl_processing_attempts p
+		JOIN downloads d ON d.group_id=p.group_id AND d.message_id=p.message_id
+		WHERE p.local_delete_status='deferred_backup_pending' AND p.id=(SELECT MAX(id) FROM tgdl_processing_attempts WHERE group_id=p.group_id AND message_id=p.message_id)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var jobs []forwardJob
+	for rows.Next() {
+		var job forwardJob
+		if err := rows.Scan(&job.historyID, &job.recordID, &job.groupID, &job.messageID, &job.path); err != nil {
+			return err
+		}
+		jobs = append(jobs, job)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(jobs) == 0 {
+		return err
+	}
+	cfg, err := a.config.Load(ctx)
+	if err != nil {
+		return err
+	}
+	groups := configuredGroups(cfg)
+	for _, job := range jobs {
+		if ctx.Err() != nil {
+			return nil
+		}
+		// Somebody may have thought better of it meanwhile.
+		if objectAt(groups[job.groupID], "autoForward")["deleteAfterForward"] != true {
+			a.setProcessingDeleteStatus(ctx, job.historyID, "not_requested", "")
+			continue
+		}
+		a.deleteForwarded(ctx, job)
+	}
+	return nil
+}
+
 // deleteForwarded evicts local bytes only after forward completion, preserving
 // the catalog and backup rows so future scans remain idempotent.
 func (a *App) deleteForwarded(ctx context.Context, job forwardJob) {
+	defer a.forwardDeletes.Unlock()
+	a.forwardDeletes.Lock()
 	name, err := mediaName(job.path)
 	if err != nil {
 		a.setProcessingDeleteStatus(context.WithoutCancel(ctx), job.historyID, "failed", err.Error())

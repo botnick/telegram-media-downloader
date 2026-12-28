@@ -11,7 +11,7 @@ Most installs pull the prebuilt multi-arch image (`ghcr.io/botnick/telegram-medi
 
 ## Running on a 1 GiB host (Raspberry Pi 4 and similar)
 
-1. In **Settings → Advanced**, press **Use low-resource profile**. It lowers download and backfill concurrency and turns off automatic seekbar, NSFW and AI work. Queued jobs and files are kept.
+1. In **Settings → Advanced**, press **Use low-resource profile**. It lowers download and backfill concurrency and turns off automatic seekbar previews, the check for adult content and face recognition, and speech to text, text in pictures and search by picture for new files. Queued jobs and files are kept. Speech to text (up to about 800 MB while it works), text in pictures (about 450 MB) and search by picture (about 250 MB) have their own switches in the settings; leave them off or use [another computer for speech](CONFIGURATION.md#speech-engine-on-another-computer). A language model on this server does not fit into 1 GiB.
 2. In `.env`, uncomment the small-host block from `.env.example`:
 
    ```sh
@@ -23,7 +23,9 @@ Most installs pull the prebuilt multi-arch image (`ghcr.io/botnick/telegram-medi
 
 3. Keep the data directory on a USB disk for large libraries.
 
-`GOMEMLIMIT` is only a target for the Go heap; `TGDL_MEM_LIMIT` is the hard container limit. Leave headroom between them.
+`GOMEMLIMIT` is only a target for the Go heap; `TGDL_MEM_LIMIT` is the hard container limit. Leave headroom between them. `docker-compose.synology.yml` passes only `TGDL_MEM_LIMIT` on; add the other three under `environment:` there if you need them.
+
+There is no Docker image for 32-bit systems. On those, run the native `linux-arm` binary from the [release](DEPLOY.md#release-binary).
 
 ## Building the image on a small host
 

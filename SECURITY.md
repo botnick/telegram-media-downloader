@@ -7,7 +7,8 @@ How to report a vulnerability in Telegram Media Downloader, what is in scope, an
 | Component | Supported |
 |---|---|
 | App (`tgdl-server`, Docker image) | the latest stable [app release](https://github.com/botnick/telegram-media-downloader/releases/latest) |
-| faces-service, nsfw-service, seekbar-service | the latest release of each |
+| `tgdl-faces` and `tgdl-nsfw` containers (optional) | the latest release of each |
+| seekbar-service | not used by 3.x |
 
 Older versions, including 2.x, do not receive fixes; update first (see
 [Updating](README.md#updating)).
@@ -27,7 +28,10 @@ Out of scope: anything that requires a compromised Telegram account, self-XSS, o
 ## Hardening tips for operators
 
 - **Set a dashboard password** (`tgdl-server setup --password-stdin` inside the running container, or the setup form on the same machine). Until then the dashboard fails closed.
-- **Turn on [two-step sign-in](docs/CONFIGURATION.md#two-step-sign-in)**, above all when the dashboard can be reached from the internet.
+- **Turn on [two-step sign-in](docs/CONFIGURATION.md#two-step-sign-in)**, above all when the dashboard can be reached from the internet. [Passkeys](docs/CONFIGURATION.md#passkeys) work, too, over HTTPS.
+- **Give others only what they need**: a link under [People](docs/CONFIGURATION.md#people) shows chosen chats, the guest password shows the whole library. Programs get a [key of their own](docs/CONFIGURATION.md#browser-and-apps), never the dashboard password.
+- **Guard your Telegram bot's token** if you use one. With *Open the dashboard in Telegram* on, whoever has the token or your Telegram account can open the dashboard.
+- **Know what leaves the server.** The built-in models send nothing. A cloud service connected under *AI* or *Speech to text* receives the messages or the sound.
 - **Don't expose port 3000 directly.** Put it behind a reverse proxy with TLS, then set `TGDL_SECURE_COOKIES=1` and a `TRUST_PROXY` value that matches only your proxy. For a native install with the proxy on the same host, set `TGDL_BIND_HOST=127.0.0.1`.
 - **Back up `data/secret.key`.** It encrypts the saved Telegram sessions; without it you have to sign in to Telegram again.
 - **Run one server per data folder** (one writer to `data/db.sqlite`); the server refuses a second one.

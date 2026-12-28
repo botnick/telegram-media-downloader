@@ -9,7 +9,7 @@ nav_order: 2
 
 Cluster mode links several installs of Telegram Media Downloader (each one is
 a **peer**) so that an admin on any of them can see, search and play the files
-the others downloaded. Every peer stays a complete, independent install: its
+the others downloaded. Each peer stays a complete, independent install: its
 own Telegram accounts, downloads folder, SQLite database and dashboard. Nothing
 is moved or copied between disks; a peer only keeps a cached list (catalog) of
 what the others have and fetches the bytes on demand when you open a file.
@@ -23,8 +23,9 @@ Typical uses:
 - Making sure only one machine downloads a given chat.
 
 Cluster mode does nothing until you pair a peer. There is no public directory
-and no automatic discovery: every pairing is started by an admin with a URL
-and a pairing code.
+and no automatic discovery: a pairing is started by an admin with a URL and a
+pairing code. A paired peer can read your library and delete files in it, so pair
+only servers you run or trust; see [Security](#security).
 
 ## What 3.x does and does not do
 
@@ -37,17 +38,14 @@ brought back peer thumbnails and the cross-peer duplicate sweep.
 | Pairing with a one-time code (or the remote peer's cluster token) | LAN auto-discovery (the UDP beacon is gone) |
 | Per-pair secrets, signed requests, replay protection, revocation | Relay through a third peer |
 | Automatic catalog sync of added, edited and deleted files | Backup peer / automatic failover |
-| *All peers* gallery view and search over the synced catalog | Replicating settings between peers (Settings → Federation) |
+| *All peers* gallery view and search over the synced catalog | Replicating settings between peers |
 | Streaming peer files through your peer, with seeking (HTTP ranges) | *Direct* stream mode (browser fetches from the owner) |
-| *Owner peer* per chat (only that peer downloads it) | Retrying queued peer deletes (they are recorded, not sent later) |
+| *Owner peer* per chat (only that peer downloads it) | |
 | Peer status, manual *Ping*, manual sync, audit log | |
 | Peer thumbnails in the gallery (since 3.4) | |
-| Cross-peer duplicate sweep, conflicts and remote delete (since 3.4) | |
+| Cross-peer duplicate sweep, conflicts and remote delete (since 3.4); a peer that is offline gets the delete when it is back within 7 days | |
 
-Some 2.x controls are still visible in the dashboard but have no effect on the
-3.x server: the **Backup peer** dropdown, **Settings → Federation**
-(replication policy and failover grace) and the *Browser fetches direct*
-stream mode. They are described
+The limits are described
 under [Limitations](#limitations). The engineering status is tracked in
 [GO-CLUSTER.md](GO-CLUSTER.md#remaining-cluster-work).
 
@@ -55,7 +53,7 @@ under [Limitations](#limitations). The engineering status is tracked in
 
 ### Versions
 
-Run the same major version on every peer. Pairing between 3.x peers is the
+Run the same major version on all peers. Pairing between 3.x peers is the
 supported setup; see [Upgrading peers](#upgrading-peers) for 2.x peers.
 
 ### Network
@@ -140,7 +138,7 @@ Follow [DEPLOY.md → Reverse proxy](DEPLOY.md#reverse-proxy-and-https), and als
 ## Pair two peers
 
 Pairing is done by an **admin** in the dashboard. The page is
-**Settings → Tools → Cluster**. Call the peers *A* (where you start) and *B*
+**Settings → Tools → Backup & sync → Cluster**. Call the peers *A* (where you start) and *B*
 (the one you add).
 
 1. **Optional: name both peers.** In the *This peer* card, click **Edit** next
@@ -158,7 +156,7 @@ Pairing is done by an **admin** in the dashboard. The page is
 5. Click **Ping** on the peer card to confirm that A can reach B with the new
    secret. Ping from B as well to confirm the way back.
 
-Within about 30 seconds A and B start syncing their catalogs. Repeat for every
+Within about 30 seconds A and B start syncing their catalogs. Repeat for each
 pair of peers that should see each other: pairings are point-to-point, so in a
 cluster of three, pair A–B, A–C and B–C if all three should see everything.
 
@@ -198,14 +196,11 @@ the owning peer and streams the bytes back through itself. Seeking works
 are never forwarded to the other peer. If the owning peer cannot be reached,
 the request fails with *Peer stream unavailable* (`storage_offline`).
 
-Each peer's **Edit** sheet has a *Stream mode*. Keep **Proxy through this
-peer**: the *Browser fetches direct* option is not implemented in 3.x and
-makes the file request fail with `unsupported_stream_mode` (HTTP 501).
-
 ### Search
 
-With the gallery scope set to **All peers**, the search box matches file name
-and chat name across your own files and the cached catalogs of every peer.
+With the gallery scope set to **All peers**, the search box matches the file name
+and chat name of the files in the cached catalogs, besides your own files, where
+it also finds captions.
 Peers are not contacted while you type, so results reflect the last sync, and
 an offline peer's files are still found (they just cannot be opened until it
 is back).
@@ -216,7 +211,7 @@ When at least one peer is paired, a chat's details page (**Chats** → the chat,
 or the ⚙ in its gallery) shows an **Owner peer** dropdown under *Accounts*.
 If a chat's owner is set to another peer, this peer does not download that
 chat at all: live monitoring, history backfill, Stories and pasted message
-links for that chat are all skipped here.
+links are skipped here.
 
 Chat settings are not shared between peers, so set this on **every peer except
 the owner**. On the owner itself leave it empty (its own name is not in its
@@ -226,27 +221,29 @@ across peers are not removed automatically; use the
 [cross-peer duplicate sweep](#cross-peer-duplicate-sweep) to find and resolve
 them.
 
-The **Backup peer** dropdown next to it is saved but not acted on in 3.x;
-there is no automatic failover.
+There is no automatic failover to another peer.
 
 ### Cross-peer duplicate sweep
 
-**Maintenance → Cluster → Cross-peer dedup → Run sweep** groups your own files
-and the cached catalogs of every peer by SHA-256 and size (files of at least
-1 KiB, up to 500 groups). Every group with more than one copy is listed as a
-conflict. Only one sweep runs at a time, and it can be cancelled; a cancelled
+**Settings → Tools → Backup & sync → Cluster → Cross-peer dedup → Run sweep**
+groups your own files and the cached catalogs of the peers by SHA-256 and size
+(files of at least 1 KiB, up to 500 groups). A group with more than one entry is
+listed as a conflict; two entries on the same server count, too, also when they
+share one file. Files without a SHA-256 yet are not compared. Only one sweep runs at a time, and it can be cancelled; a cancelled
 sweep keeps the previous list. Conflicts saved by 2.x are kept.
 
-To resolve a conflict, pick the copy to keep. The other copies are deleted:
+To resolve a conflict, pick the copy to keep. The other copies are deleted on
+this server and on the peers. They go to the [trash](CONFIGURATION.md#trash) of the server they
+were on (on a peer from version 3.72):
 
 - local copies only while their row still has the conflict's hash and size,
   and the file only once no other download references it;
 - copies on a peer through a signed delete request to that peer (recorded as
   `cross_delete` in its audit log).
 
-If a peer is offline or still on 2.x, its delete is recorded as pending but
-not retried later; delete that copy on the peer itself. A keeper that is not
-one of the group's copies is refused, so a resolve never deletes every copy.
+If a peer is offline, the delete is sent when it is back within 7 days. After
+that, or if it is still on 2.x, delete that copy on the peer itself. A keeper that is not
+one of the group's copies is refused.
 
 ## What syncs between peers
 
@@ -254,7 +251,7 @@ one of the group's copies is refused, so a resolve never deletes every copy.
 |---|---|---|
 | Catalog of downloaded files (name, path, size, type, SHA-256, chat id/name, message id, date, status, NSFW score) | Yes, one way per pair (each side pulls the other) | Durable change feed, see below |
 | Added, edited and deleted file records | Yes | Deletions are sent as tombstones and remove the cached row |
-| Media files | No | Streamed on demand when opened; never copied |
+| Media files | No | Streamed on demand when opened, not copied. Files in an [archive location](BACKUP.md#archive-locations) disappear from the peers' lists until they are restored |
 | Thumbnails | On demand | Fetched through your peer when the gallery shows a peer file |
 | Chat settings, accounts, Telegram sessions, dashboard settings | No | Each peer is configured separately |
 | Dashboard passwords, share links | No | Each peer has its own |
@@ -297,9 +294,9 @@ The gallery refreshes on its own when a sync changes something.
 - **Admin only.** All dashboard cluster pages and `/api/cluster/*` management
   routes require an admin session. Guests cannot switch the gallery scope or
   open peer files.
-- **Per-pair secrets.** Every pairing creates a new random 32-byte secret that
+- **Per-pair secrets.** Each pairing creates a new random 32-byte secret that
   only those two peers know. Removing one peer does not affect other pairings.
-- **Signed requests.** Every peer-to-peer request carries `X-Peer-Id`,
+- **Signed requests.** Peer-to-peer requests carry `X-Peer-Id`,
   `X-Peer-Ts` (milliseconds) and `X-Peer-Signature`, an HMAC-SHA256 over the
   method, path with query, timestamp and SHA-256 of the body. The WebSocket
   link and each of its messages are signed the same way. The receiver checks
@@ -313,12 +310,17 @@ The gallery refreshes on its own when a sync changes something.
 - **What a peer can read from you:** your file catalog (the fields listed
   above), file contents inside your downloads folder (path-confined; no other
   files), a list of your chats' settings and a list of account labels, phone
-  numbers and enabled state. Session data, API credentials and any setting
-  whose name contains *secret*, *password*, *token* or *session* are never
-  sent. Pair only with servers you trust with that information.
+  numbers and enabled state. Session data, API credentials and settings
+  whose name contains *secret*, *password*, *token* or *session* are not
+  sent.
+- **What a peer can delete:** any file of your library. It goes to the
+  [trash](CONFIGURATION.md#trash) of your server while that is on. The duplicate
+  sweep of the peer uses this, and your server does not ask you first; the
+  deletion is in *Recent cluster events* as `cross_delete`. Pair only with servers
+  you trust with that.
 - **Limits.** Peer request and JSON response bodies are capped at 1 MiB,
-  WebSocket frames at 1 MiB; peer requests time out after 10 seconds (file
-  streams after 30 seconds of inactivity).
+  WebSocket frames at 1 MiB; peer requests time out after 10 seconds (a remote
+  delete after 5, file streams after 30 seconds of inactivity).
 
 ## Upgrading peers
 
@@ -342,7 +344,7 @@ Whether a pairing needs to be redone depends on how it was made:
 
 ### Mixed 2.x and 3.x peers
 
-Upgrade every peer to 3.x. A mixed cluster only partly works:
+Upgrade all peers to 3.x. A mixed cluster only partly works:
 
 - A 3.x peer syncs only through `/api/cluster/catalog/changes`, which 2.x does
   not have. It **cannot list a 2.x peer's files**; sync to that peer fails
@@ -376,24 +378,20 @@ Errors appear in the pairing dialog, in the *Ping* result and in
 | Ping works from A but B shows A *Offline* | A announced an address B cannot reach (for example `localhost`) | Set `PUBLIC_URL` on A, then pair again |
 | Sync shows `HTTP 404` | The peer is still on 2.x | Upgrade it to 3.x |
 | Peer file opens with `storage_offline` | The owning peer is down or unreachable from this peer | Bring it back; Ping to confirm |
-| Peer file fails with `unsupported_stream_mode` | Stream mode is set to *direct* | Edit the peer → *Proxy through this peer* |
 | New peer files take ~30 s to appear | The WebSocket link is blocked, so only the 30 s timer runs | Allow WebSocket upgrades for `/ws/cluster` on the proxy |
 | *Run sweep* answers `ALREADY_RUNNING` | A sweep is in progress | Wait for it or cancel it |
-| A resolved conflict still shows a copy on a peer | That peer was offline or on 2.x when you resolved it | Delete the copy on that peer, then run the sweep again |
+| A resolved conflict still shows a copy on a peer | That peer was offline, or is on 2.x | Wait until it is back; after 7 days, or with 2.x, delete the copy on that peer. Then run the sweep again |
 
 For general server problems see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## Limitations
 
 - No LAN discovery, relay through a third peer, automatic failover, settings
-  replication or direct (browser-to-owner) streaming. The dashboard still
-  shows some of these controls from 2.x; they do nothing on a 3.x server.
-- Peer deletes that could not be delivered during a conflict resolve are
-  recorded but not retried.
+  replication or direct (browser-to-owner) streaming.
 - No NAT traversal. Peers that cannot reach each other directly need a VPN
   such as Tailscale or WireGuard.
 - Removing a peer does not stop a file stream that is already playing.
-- Deleted-file tombstones and cluster audit entries are kept indefinitely.
+- Deleted-file tombstones and cluster audit entries are not cleaned up.
 - Pairing is not one transaction across two machines. If the connection drops
   at the wrong moment, one side may list the pairing and the other not; pair
   again with a new code.
@@ -424,7 +422,7 @@ Admin routes (dashboard session, admin role):
 | `GET /api/cluster/sweep/status` | Sweep progress |
 | `POST /api/cluster/sweep/cancel` | Cancel the sweep |
 | `GET /api/cluster/conflicts` | Conflicts found by the last sweep |
-| `POST /api/cluster/conflicts/{id}/resolve` | Keep one copy, delete the others |
+| `POST /api/cluster/conflicts/{id}/resolve` | Keep one copy, delete the others: `{"keep": {"peerId", "remoteId"}}` |
 | `GET /api/cluster/thumbs/{peerId}/{remoteId}` | A peer file's thumbnail, fetched through this peer |
 
 Gallery and media routes that read peer data (admin only):
@@ -447,7 +445,7 @@ with the code- or token-derived key):
 | `GET /api/cluster/groups/snapshot` | Chat settings without credentials |
 | `GET /api/cluster/accounts/snapshot` | Account ID, label, phone, disabled |
 | `GET`, `HEAD /api/cluster/files/<path>` | File bytes with HTTP ranges |
-| `POST /api/cluster/files/delete` | Delete a copy during a conflict resolve |
+| `POST /api/cluster/files/delete` | Delete a file of this library (used by a conflict resolve) |
 | `GET /api/cluster/peer-thumbs/{id}` | Thumbnail of one of this peer's files |
 | `GET /ws/cluster` | Signed WebSocket for change hints and heartbeats |
 

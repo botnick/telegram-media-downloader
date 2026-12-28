@@ -28,7 +28,10 @@ the change requires.
 | `core-service/internal/engine`, `download`, `filepublish` | Durable queue, dedup, publication |
 | `core-service/internal/store`, `dbread` | SQLite schema, migrations, read queries |
 | `core-service/internal/backup`, `cluster`, `rescue` | Backups, cluster peers, rescue mode |
+| `core-service/internal/speech`, `ocr`, `sight`, `looks`, `faces`, `nsfw`, `llm` | Built-in models for speech, text in pictures, search by picture, look-alikes, faces, adult content and language |
 | `core-service/internal/webassets/public` | Dashboard (ES modules, prebuilt CSS, locales `en`, `th`, `id`, `zh-CN`) |
+| `tools/` | Scripts that pack the built-in models |
+| `tests/` | End-to-end and browser checks (Python) run by CI |
 | `docs/` | User docs and the GitHub Pages site (Jekyll, just-the-docs) |
 
 See [Architecture](docs/ARCHITECTURE.md) and the
@@ -44,14 +47,15 @@ See [Architecture](docs/ARCHITECTURE.md) and the
   come with tests for the behaviour they touch. New tests go in the Go packages.
 - The removed 2.x Node backend is in Git at commit `aa83eed`.
 - `faces-service/`, `nsfw-service/` and `seekbar-service/` are separate
-  projects with their own release workflows.
+  projects with their own release workflows. The server does not need them:
+  the first two are optional, the last is not used by 3.x.
 - User-visible changes need a `CHANGELOG.md` entry; keep
   `core-service/internal/webassets/public/CHANGELOG.md` identical to it.
 
 ## CI and releases
 
-CI checks formatting, vet and race tests, builds the server and cross-compiles
-every release target. The Docker workflow tests a fresh non-root container
+CI checks formatting, vet and race tests, builds the server, runs the end-to-end
+and browser checks in `tests/` and cross-compiles the release targets. The Docker workflow tests a fresh non-root container
 (health, embedded setup page, clean shutdown) before publishing
 `ghcr.io/botnick/telegram-media-downloader` for amd64 and arm64. Version tags
 run `scripts/build-server-release.sh`, which builds the release archives and

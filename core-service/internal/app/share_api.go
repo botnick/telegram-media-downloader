@@ -322,7 +322,7 @@ func (a *App) handleShareServe(w http.ResponseWriter, r *http.Request) {
 	var expires int64
 	var revoked sql.NullInt64
 	var stored, name sql.NullString
-	err = a.db.Reader.QueryRowContext(r.Context(), `SELECT s.expires_at,s.revoked_at,d.file_path,d.file_name FROM share_links s JOIN downloads d ON d.id=s.download_id WHERE s.id=?`, id).Scan(&expires, &revoked, &stored, &name)
+	err = a.db.Reader.QueryRowContext(r.Context(), `SELECT s.expires_at,s.revoked_at,COALESCE(NULLIF(d.file_path,''),d.archive_path),d.file_name FROM share_links s JOIN downloads d ON d.id=s.download_id WHERE s.id=?`, id).Scan(&expires, &revoked, &stored, &name)
 	reason := ""
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -353,7 +353,7 @@ func (a *App) handleShareServe(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 401, map[string]any{"error": "Share link is not valid", "code": "bad_sig"})
 		return
 	}
-	f, err := openMedia(a.downloadsDir, stored.String)
+	f, err := a.openLibraryFile(r.Context(), stored.String)
 	if err != nil {
 		writeText(w, r, 404, "File not found")
 		return

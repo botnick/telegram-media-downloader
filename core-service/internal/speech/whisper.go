@@ -698,8 +698,9 @@ func (m *whisper) lines(a *attempt, seconds float64) {
 	}
 }
 
-// read writes down a recording of any length.
-func (m *whisper) read(ctx context.Context, samples []float32, first heard, language string) ([]phrase, error) {
+// read writes down a recording of any length, except what is less sure of
+// itself than least.
+func (m *whisper) read(ctx context.Context, samples []float32, first heard, language string, least float64) ([]phrase, error) {
 	var all []phrase
 	for at := 0; at < len(samples); {
 		part := samples[at:min(at+whisperWindow, len(samples))]
@@ -717,6 +718,9 @@ func (m *whisper) read(ctx context.Context, samples []float32, first heard, lang
 		one, err := m.write(ctx, h, language, seconds)
 		if err != nil {
 			return nil, err
+		}
+		if one.circles || one.sure < least {
+			one.phrases = nil
 		}
 		offset := float64(at) / sampleRate
 		for _, p := range one.phrases {

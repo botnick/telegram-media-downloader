@@ -3,16 +3,21 @@
 Face detection + 512-dim embedding HTTP sidecar for **telegram-media-downloader**.
 
 Wraps the [insightface](https://github.com/deepinsight/insightface) `buffalo_l` model
-(ArcFace, 512-dim, MIT-licensed) behind a tiny FastAPI service. The `tgdl-server`
-dashboard calls it over HTTP and clusters the returned faces into people itself, so the
-server carries no Python or native-model dependency.
+(ArcFace, 512-dim) behind a small FastAPI service. The code of insightface is MIT-licensed;
+its authors allow the model **for non-commercial use only**.
 
-End users run the prebuilt multi-arch image `ghcr.io/botnick/tgdl-faces:<version>` next to
-the server and point the server at it (`FACES_SERVICE_URL` or Safety & AI → Faces → External
-URL). The server does not download or start the sidecar on its own. See
-[AI: faces, NSFW and previews](../docs/AI.md#face-recognition-with-the-tgdl-faces-sidecar)
-for the compose block. Prebuilt PyInstaller binaries are also published for running it
-without Docker (`python -m tgdl_faces` works too).
+> **Optional since 3.70.** `tgdl-server` recognises faces itself with two small models.
+> A server that has the address of this sidecar uses it instead, for its larger model or a
+> graphics card.
+
+The server calls it over HTTP and puts the returned faces together into people itself. To
+use it, run the image `ghcr.io/botnick/tgdl-faces:latest` (amd64 and arm64; `cuda-latest` for
+NVIDIA) and give the server its address: `TGDL_FACES_SIDECAR_URL`, `FACES_SERVICE_URL`, or
+**Settings → Tools → Safety & AI → Faces → Where it runs → In a container of its own**. The
+server does not download or start the sidecar. See
+[AI: faces, NSFW and previews](../docs/AI.md#with-the-tgdl-faces-container)
+for the compose block. PyInstaller binaries are attached to the `faces-v*` releases for
+running it without Docker (`python -m tgdl_faces` works too).
 
 This README is for contributors who want to run the sidecar from source.
 
@@ -27,10 +32,13 @@ This README is for contributors who want to run the sidecar from source.
 | `POST` | `/detect` | `{ path \| image_b64, min_score?, min_box_px?, ar_range? }` | `{ faces[], image_w, image_h }` |
 | `POST` | `/detect-embed` | _alias of `/detect` — same body, same response_ | — |
 | `POST` | `/detect/batch` | `{ files: string[], min_score?, min_box_px?, ar_range? }` | `{ results[], total_files, total_faces }` |
+| `POST` | `/detect/batch-b64` | `{ images: string[], min_score?, min_box_px?, ar_range? }` | `{ results[], total_images, total_faces }` |
+| `POST` | `/detect/video` | `{ path, max_frames?, min_score?, min_box_px?, ar_range? }` | same as `/detect`, one face per person |
+| `POST` | `/preload/{model}` | — | starts loading the model; `GET /preload/{model}/status` tells how far it is |
 | `POST` | `/detect/upload` | raw image bytes; `?min_score=&min_box_px=&ar_lo=&ar_hi=` (0.5.1+) | same as `/detect` |
 
-`/health` lists `features` (0.5.1+; `upload` = `/detect/upload` exists) and
-`max_upload_bytes`. With `TGDL_FACES_API_TOKEN` set, every route but
+`/health` also lists `features` (0.5.1+; `upload` = `/detect/upload` exists) and
+`max_upload_bytes`, which the example below leaves out. With `TGDL_FACES_API_TOKEN` set, every route but
 `/health` needs `X-API-Token: <token>` or `Authorization: Bearer <token>`.
 
 ### `/health` response format
@@ -74,7 +82,10 @@ Non-2xx responses (and per-item batch errors) use:
 | Status | Code | Meaning |
 |---|---|---|
 | `400` | `bad_request` | Missing/invalid body. |
+| `401` | `unauthorized` | `TGDL_FACES_API_TOKEN` is set and the token is missing or wrong. |
 | `403` | `path_not_allowed` | `path` falls outside `TGDL_FACES_ALLOW_ROOTS`. |
+| `413` | `too_large` | Body of `/detect/upload` above `TGDL_FACES_MAX_UPLOAD_MB`. |
+| `415` | `image_decode_failed` | `image_b64` is not valid base64. |
 | `503` | `model_loading` | Model is still loading at startup — retry shortly. |
 | `503` | `model_load_failed` | Model failed to load permanently. |
 | `500` | `detect_failed` | Unexpected model-side failure. |
@@ -110,7 +121,7 @@ curl -X POST http://127.0.0.1:8011/detect/batch \
 ### `/detect/batch-b64` example
 
 GPU-pipelined batch detection from base64 images. Designed for the
-video-b64-fallback path (frames extracted locally, sent in bulk). Skips
+frames of a video that the caller extracted itself. `tgdl-server` 3.x does not use it. Skips
 quality-score computation for throughput.
 
 ```bash
@@ -134,7 +145,7 @@ curl -X POST http://127.0.0.1:8011/detect/batch-b64 \
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `TGDL_FACES_HOST` | `127.0.0.1` | Bind address. Docker compose flips this to `0.0.0.0`. |
+| `TGDL_FACES_HOST` | `127.0.0.1` | Bind address. The Docker images set `0.0.0.0`. |
 | `TGDL_FACES_PORT` | `8011` | TCP port. |
 | `TGDL_FACES_MODEL_DIR` / `TGDL_FACES_MODELS_DIR` | `~/.cache/tgdl-faces/models` | Where insightface caches the buffalo_l weights. Plural form wins when both are set. |
 | `TGDL_FACES_ALLOW_ROOTS` | _empty_ | Comma-separated absolute paths the sidecar may read from. If empty, path-mode is rejected (403); only base64 works. |
@@ -147,6 +158,8 @@ curl -X POST http://127.0.0.1:8011/detect/batch-b64 \
 | `TGDL_FACES_INTRA_OP_THREADS` | budget ÷ concurrency | Explicit onnxruntime intra-op threads per session. |
 | `TGDL_FACES_ORT_SPIN` | `0` | `1` re-enables onnxruntime busy-wait spinning (off by default on CPU so idle threads don't burn cores). |
 | `TGDL_FACES_SKIP_QUALITY` | _empty_ | Set to `1` to skip per-face quality score computation for higher throughput. |
+| `TGDL_FACES_MAX_IMAGE_DIM` | `2048` | Longer pictures are made smaller before detection; `0` = never. |
+| `TGDL_FACES_THROTTLE_MS` | `0` | Pause before each file of `/detect/batch`, in milliseconds. |
 | `TGDL_FACES_LOG_LEVEL` | `INFO` | Standard Python `logging` level. |
 | `TGDL_FACES_API_TOKEN` | _empty_ | Require this token on every route but `/health`. |
 | `TGDL_FACES_MAX_UPLOAD_MB` | `64` | Cap for `/detect/upload` bodies (413 above it). |
@@ -155,10 +168,13 @@ curl -X POST http://127.0.0.1:8011/detect/batch-b64 \
 
 | Platform | First-choice provider |
 |---|---|
-| Windows | `DmlExecutionProvider` (DirectML — works on any DX12 GPU) |
-| Linux | `CUDAExecutionProvider` (falls back to CPU if no `nvidia-smi`) |
+| Windows | `CUDAExecutionProvider`. DirectML only on request (`directml`): it can crash the process |
+| Linux x86_64 | `CUDAExecutionProvider`, then `OpenVINOExecutionProvider` |
+| Linux ARM64 | `OpenVINOExecutionProvider` |
 | macOS | `CoreMLExecutionProvider` |
-| Other | `CPUExecutionProvider` |
+
+Only providers of the installed onnxruntime package count; without one of them it runs on
+the CPU.
 
 ## Dev setup
 
@@ -173,7 +189,8 @@ source .venv/bin/activate
 pip install -e ".[test]"
 
 # Auto-detect platform and install the matching onnxruntime EP
-# (DirectML on Windows, CUDA on NVIDIA Linux, OpenVINO on Intel Linux,
+# (DirectML on Windows, which then needs TGDL_FACES_PROVIDERS=directml,
+# CUDA on NVIDIA Linux, OpenVINO on Intel Linux,
 # CoreML on macOS — uninstalls any conflicting wheel first).
 python -m tgdl_faces.install        # or: tgdl-faces-install
 # Flags: --dry-run | --force {cpu,gpu,directml,openvino} | --no-uninstall
@@ -243,7 +260,7 @@ docker run --runtime=nvidia --gpus all -p 8011:8011 tgdl-faces:cuda
 
 ### Pre-baked model cache
 
-Both Dockerfiles download the buffalo_l weights at build time so the runtime image boots
+The Dockerfiles download the buffalo_l weights at build time so the runtime image boots
 offline. The model is stored at `/root/.cache/tgdl-faces/models` inside the container.
 
 ## Standalone binary (PyInstaller)

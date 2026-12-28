@@ -96,7 +96,7 @@ function pictureCard(kind) {
             i18nT('ptext.packs', 'Languages'),
             `<select id="${kind.id}-pack" class="tg-input st-field">${kind.packs
                 .map((pack) => {
-                    const name = pack === 'th-en' ? i18nT('speech.pack_th', 'Thai and English') : i18nT('ptext.pack_all', 'Thai, English, Chinese, Japanese and more');
+                    const name = pack === 'th-en' ? i18nT('speech.pack_th', 'Thai and English') : i18nT('ptext.pack_all', 'Thai, English, Chinese, Japanese, and others in Latin letters');
                     return `<option value="${pack}" ${pack === chosen ? 'selected' : ''}>${escapeHtml(name)} · ${escapeHtml(megabytes(status.sizes[pack]))}</option>`;
                 })
                 .join('')}</select>`,

@@ -7,17 +7,16 @@ sitemap: false
 noindex: true
 ---
 
-# Native recovery cleanup
+# Recovery
 
-The maintenance recovery page now calls Go for its list, count, status, resolve,
-disable, ignore/unignore, account assignment and delete operations. Existing
-HTTP shapes and recovery WebSocket events are retained. These routes require
-administrator authentication.
+The recovery page (Settings → Tools → System → Recovery) lists chats that no
+account can open, and resolves, disables, ignores, reassigns or deletes them.
+The routes are admin-only.
 
 ## Resolution and account selection
 
 The resolver reads active and archived dialogs from each connected account with
-complete pagination, independent of the 500-entry UI limit. RPCs have 30-second
+complete pagination ([dialogs](GO-DIALOGS.md)). RPCs have 30-second
 deadlines; the account-bound index/probe context lasts at most ten minutes and
 cancels when that monitor stops. A failed folder/account aborts enumeration.
 The 100,000-entry per-folder/account guard returns an error rather than claiming
@@ -61,48 +60,28 @@ Disable/remove joins old transfers and skips remaining native work for the
 affected group; historical download rows remain unless purging was requested.
 
 Recovery edits and purge requests exclude conflicting mutations. Monitor
-restart occurs once per bulk operation, has a 30-second deadline, and does not
-start while failed durable cleanup remains pending. Shutdown joins recovery
+restart occurs once per bulk operation and does not happen while failed durable
+cleanup remains pending. It has no deadline: starting can repair missed history
+for a long time. Shutdown joins recovery
 workers before SQLite closes.
 
-## Corrected deletion behavior
+## Deletion
 
 `delete` with `purgeDownloads:false` removes configuration/access records and
 keeps downloaded files/catalog rows. With `purgeDownloads:true`, each group's
-request and cleanup plan use the [durable native purge](GO-PURGE.md). It removes
+request and cleanup plan use the [durable purge](GO-PURGE.md). It removes
 unshared source files and derived caches, preserves other groups' references,
 and resumes unfinished plans after restart or a retry of the same request.
 An interrupted bulk request can have completed earlier groups; success is
 returned only after every requested group completes.
 
-The frozen legacy recovery scenario expected `totalFiles:0` while leaving its
-source file orphaned. Go deletes that file and returns `totalFiles:1`. This is
-the sole remaining recovery contract difference (8/9 pass). The old snapshot
-is unchanged, and native tests assert physical deletion plus shared-file
-retention. The eventual Go-only contract runner must encode the corrected
-behavior explicitly, not hide the difference or recreate the orphan.
+## Tests
 
-## Verification and limits
-
-- Full `go test -race -timeout 120s ./...` and `go vet ./...` pass. Targeted
-  app/engine/Telegram/store race tests also pass after final changes.
-- Native tests cover full enumeration beyond the UI cap, username/hash lookup,
-  failed probes, pins, ambiguous names, catalog collisions, transactional
-  rollback, concurrent config edits, single-flight/shutdown, genuine injected
-  byte-transfer cancellation, account-specific reference renewal, existing
-  database migration, durable cleanup retry and shared-file retention.
-- Latest complete frozen HTTP/WebSocket suite: 210/324 pass, 114 fail in 14
-  files. Three failed scenarios reflect documented cleanup corrections (two
-  purge, one recovery); other required domains remain incomplete.
-- `BenchmarkRecoveryList1000Groups`, ten iterations on Linux amd64 / Core Ultra
-  7 270K Plus: 14,827,269 ns/op (14.8 ms), 4,507,543 B/op, 55,293 allocs/op.
-  Setup is excluded; the benchmark includes authenticated HTTP handling,
-  SQLite aggregation and JSON output for 1,000 groups. It measures local list
-  serving, not Telegram/network performance or a comparison with the old server.
-
-Telegram RPCs and account transports in these tests are injected fixtures.
-Live Telegram and browser E2E, old queue import and the broader migration
-release gates remain required. No production deployment is implied.
+`recovery_test.go` covers complete enumeration, username and hash lookup, failed
+probes, pins, ambiguous names, catalog collisions, rollback, concurrent config
+edits, single-flight and shutdown, cancelled transfers, reference renewal after a
+reassignment, cleanup retry and shared files. Telegram is injected.
+`BenchmarkRecoveryList1000Groups` measures the list for 1,000 groups.
 
 ## References
 

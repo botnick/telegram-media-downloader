@@ -30,13 +30,13 @@ const $ = (id) => document.getElementById(id);
 let _wsWired = false;
 let _pageWired = false;
 
-// Tier colour palette mirrors the spec: red / orange / gray / blue / green.
+// From surely not adult content (green) to surely so (red).
 const TIER_COLOR = {
-    def_not: '#E53935',
-    maybe_not: '#FB8C00',
+    def_not: '#43A047',
+    maybe_not: '#1E88E5',
     uncertain: '#9E9E9E',
-    maybe: '#1E88E5',
-    def: '#43A047',
+    maybe: '#FB8C00',
+    def: '#E53935',
 };
 
 // Local view state — persists for the lifetime of the SPA. Hydrated
@@ -1248,7 +1248,7 @@ export function init() {
             status
                 .then((s) => {
                     try {
-                        localStorage.setItem('tgdl.nsfw.lastSeen', String(s?.candidates || 0));
+                        localStorage.setItem('tgdl.nsfw.lastSeen', String(s?.keep || 0));
                     } catch {}
                 })
                 .catch(() => {});

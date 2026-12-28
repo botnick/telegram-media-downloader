@@ -19,7 +19,7 @@
 - q: Can I download Stories or a single t.me link?
   a: Yes. Look up a user's Stories by username and pick what to save, or paste `t.me/...` message links into the dashboard. Channel, group, forum-topic and private links are supported.
 - q: How do I upgrade from 2.x to 3.x?
-  a: Nothing has to change. Press Install update in Settings > Maintenance, or run `docker compose pull && docker compose up -d`. The image, port, data folder, password and Telegram logins carry over. See [Upgrading from 2.x](https://botnick.github.io/telegram-media-downloader/UPGRADING.html).
+  a: Nothing has to change. Press Install update in Settings > Tools > System > Updates, or run `docker compose pull && docker compose up -d`. The image, port, data folder, password and Telegram logins carry over. See [Upgrading from 2.x](https://botnick.github.io/telegram-media-downloader/UPGRADING.html).
 - q: Where are the files stored, and can I back them up?
   a: Downloads live under `data/downloads/<chat>/`, or `TGDL_DOWNLOADS_DIR` on another disk. Backups go to a local folder, S3-compatible storage, SFTP, FTP/FTPS, Google Drive or Dropbox, with optional encryption and an offline restore command. See the [backup guide](https://botnick.github.io/telegram-media-downloader/BACKUP.html).
 - q: Can it save the text of messages, not only media?

@@ -10,8 +10,11 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/frames"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/seekbar"
@@ -295,4 +298,84 @@ func withoutWords(ctx context.Context, tx *sql.Tx, all []sighting, where string,
 		known[id] = true
 	}
 	return slices.DeleteFunc(all, func(s sighting) bool { return known[s.id] }), rows.Err()
+}
+
+// lesserWords looks at what a search found by its words, before pictures join
+// in. Files that only have parts of the words in the middle of others are no
+// match for several words: "a cat" is not about education. Those that have them
+// in a long text, on a screenshot or in what is said, come after the pictures
+// that clearly show it. Languages without spaces are left out of this.
+func lesserWords(ctx context.Context, tx *sql.Tx, search string, people []namedPerson, where string, args []any) (none, late []int64, err error) {
+	all := searchTerms(strings.ToLower(search))
+	var terms []string
+	for _, term := range all {
+		if len(peopleLike(people, term)) == 0 && !strings.ContainsFunc(term, func(r rune) bool { return !unicode.In(r, unicode.Latin, unicode.Cyrillic, unicode.Greek) }) {
+			terms = append(terms, term)
+		}
+	}
+	if len(terms) == 0 {
+		return nil, nil, nil
+	}
+	const most = 3000
+	rows, err := tx.QueryContext(ctx, `SELECT d.id,COALESCE(d.file_name,''),COALESCE(d.group_name,'')||' '||COALESCE(d.caption,''),
+		COALESCE((SELECT text FROM tgdl_picture_texts WHERE download_id=d.id),'')||' '||COALESCE((SELECT text FROM tgdl_transcripts WHERE download_id=d.id),'')
+		FROM downloads d WHERE `+where+` ORDER BY d.id DESC LIMIT ?`, append(slices.Clone(args), most)...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var name, said, shown string
+		if err := rows.Scan(&id, &name, &said, &shown); err != nil {
+			return nil, nil, err
+		}
+		name, said = strings.ToLower(name), strings.ToLower(name+" "+said)
+		lacks := func(text string) bool {
+			return slices.ContainsFunc(terms, func(term string) bool { return !beginsWord(text, term) })
+		}
+		switch {
+		case !lacks(said) || len(all) == 1 && strings.Contains(name, terms[0]):
+		case len(all) == 1 || !lacks(said+" "+strings.ToLower(shown)):
+			late = append(late, id)
+		default:
+			none = append(none, id)
+		}
+	}
+	return none, late, rows.Err()
+}
+
+// afterPictures puts files between the pictures that clearly show what is
+// searched for and the rest.
+func afterPictures(seen []sighting, late []int64) []sighting {
+	have := map[int64]bool{}
+	for _, s := range seen {
+		have[s.id] = true
+	}
+	at := slices.IndexFunc(seen, func(s sighting) bool { return s.score < sight.Shows("") })
+	if at < 0 {
+		at = len(seen)
+	}
+	var more []sighting
+	for _, id := range late {
+		if !have[id] {
+			more = append(more, sighting{id: id})
+		}
+	}
+	return slices.Insert(seen, at, more...)
+}
+
+// beginsWord tells whether a word of the text starts with the term.
+func beginsWord(text, term string) bool {
+	for at := 0; ; {
+		i := strings.Index(text[at:], term)
+		if i < 0 {
+			return false
+		}
+		at += i
+		if before, _ := utf8.DecodeLastRuneInString(text[:at]); at == 0 || !unicode.IsLetter(before) {
+			return true
+		}
+		at += len(term)
+	}
 }

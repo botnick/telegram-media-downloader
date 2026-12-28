@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/botnick/telegram-media-downloader/core-service/internal/telegram"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
@@ -25,7 +24,6 @@ func registerSystemRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("GET /api/maintenance/logs/download", admin(a.handleLogDownload))
 	mux.Handle("GET /api/maintenance/logs/recent", admin(a.handleLogRecent))
 	registerProcessingHistoryRoutes(mux, a)
-	mux.Handle("POST /api/maintenance/session/export", admin(a.handleSessionExport))
 	mux.Handle("POST /api/maintenance/sessions/revoke-all", admin(a.handleRevokeAll))
 }
 
@@ -110,11 +108,6 @@ func (a *App) handleLogDownload(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(text))
 }
 
-func (a *App) handleLogRecent(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
-	writeJSON(w, http.StatusOK, map[string]any{"bufferSize": 2000, "logs": []any{}, "total": 0})
-}
-
 func (a *App) verifyAdminPassword(ctx context.Context, password string) error {
 	role, configured, err := a.config.Login(ctx, password)
 	if err != nil {
@@ -124,51 +117,6 @@ func (a *App) verifyAdminPassword(ctx context.Context, password string) error {
 		return errors.New("invalid password")
 	}
 	return nil
-}
-
-func (a *App) handleSessionExport(w http.ResponseWriter, r *http.Request) {
-	body, _ := readAuthBody(w, r)
-	if body["confirm"] != true {
-		writeJSONError(w, http.StatusBadRequest, `Pass {"confirm": true} in the request body to proceed.`)
-		return
-	}
-	password, ok := body["password"].(string)
-	if !ok || password == "" {
-		writeJSONError(w, http.StatusBadRequest, "Password required")
-		return
-	}
-	if err := a.verifyAdminPassword(r.Context(), password); err != nil {
-		writeJSONError(w, http.StatusForbidden, "Invalid password")
-		return
-	}
-	accountID, _ := body["accountId"].(string)
-	if accountID == "" {
-		writeJSONError(w, http.StatusBadRequest, "accountId required")
-		return
-	}
-	if filepath.Base(accountID) != accountID || strings.ContainsAny(accountID, `/\\`) {
-		writeJSONError(w, http.StatusBadRequest, "Invalid accountId")
-		return
-	}
-	sessions, _ := telegram.SavedSessions(a.dataDir)
-	var target *telegram.SavedSession
-	for i := range sessions {
-		if sessions[i].ID == accountID {
-			target = &sessions[i]
-			break
-		}
-	}
-	if target == nil {
-		writeJSONError(w, http.StatusNotFound, "Session file not found for that account")
-		return
-	}
-	// Native session files are encrypted and are deliberately never exposed
-	// as raw bytes. The contract's broken fixture exercises the failure path.
-	if _, err := os.Stat(target.NativePath); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Unsupported state or unable to authenticate data")
-		return
-	}
-	writeJSONError(w, http.StatusInternalServerError, "Unsupported state or unable to authenticate data")
 }
 
 func (a *App) handleRevokeAll(w http.ResponseWriter, r *http.Request) {

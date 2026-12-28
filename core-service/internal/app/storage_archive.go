@@ -361,6 +361,11 @@ func (a *App) restoreOne(ctx context.Context, downloads *os.Root, id int64) erro
 	if n, _ := res.RowsAffected(); n != 1 {
 		return errArchiveSkip("the entry changed while it was being restored")
 	}
+	// Another entry may be of the same file.
+	var others int
+	if err := a.db.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM downloads WHERE archive_location=? AND archive_path=?`, locID, rel).Scan(&others); err != nil || others > 0 {
+		return nil
+	}
 	if archive, err := os.OpenRoot(l.Path); err == nil {
 		_ = archive.Remove(filepath.FromSlash(rel))
 		archive.Close()

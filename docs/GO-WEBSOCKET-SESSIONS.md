@@ -9,23 +9,24 @@ noindex: true
 
 # Dashboard session and WebSocket lifetime
 
-The Go dashboard now closes established sockets when their sessions lose access.
-Password changes also invalidate previous admin HTTP sessions. This deliberately
-changes two insecure behaviors recorded by the frozen legacy contracts.
+The server closes established sockets when their sessions lose access. Password
+changes also end the previous admin sessions.
 
 ## Revocation scopes
 
 | Successful operation | Invalidated sessions and sockets |
 | --- | --- |
 | Logout | All tabs/connections using that cookie token |
-| Change admin password | Every previous admin session; the response issues a new admin cookie |
+| Change admin password, or confirm two-step sign-in | Every previous admin session; the response issues a new admin cookie |
 | Change, clear or disable guest password | Every guest session |
 | Save `web.guestEnabled=false` through the config API | Every guest session |
 | Save `web.enabled=false` through the config API | Every session; login remains disabled |
 | Operator-token password reset | Every session; the response issues a new admin cookie |
 | Maintenance revoke-all | Every session |
+| Change, new code for, or removal of a [person](CONFIGURATION.md#people) | Their sessions (a change keeps them, with the new rights); an open socket, which carries nothing for them, closes at the next heartbeat |
 
-Admin password changes leave guest access intact. Logout leaves other tokens,
+"Every session" includes those of people. Admin password changes leave guest
+access intact. Logout leaves other tokens,
 including other sessions with the same role, intact. Failed credential/config
 transactions preserve both the old credentials and the existing sessions and
 sockets. If issuing the replacement cookie fails after a successful credential
@@ -81,43 +82,13 @@ the writer handlers and reader goroutines before closing SQLite. Registration
 validation is also counted while using the database. This explicitly covers
 hijacked connections that `http.Server.Shutdown` does not own.
 
-## Verification and compatibility
+## Tests
 
-Native tests use actual loopback HTTP/WebSocket connections for logout across
-multiple tabs, role isolation, password/guest/config/reset/revoke-all changes,
-replacement cookies, expiry and HTTP renewal, duplicate cookies and shutdown.
-Deterministic transport barriers exercise revocation during the HTTP 101 write
-with a full event queue, and interrupt a stalled event writer during logout and
-shutdown. Other regressions cover stale middleware contexts, invalid persisted
-roles/config, and a failed SQLite DELETE trigger rolling back a password change.
-
-Full `go test -race -timeout 180s ./...` passes (app package 48.828 seconds).
-Additional blocked-writer/revalidation race cases pass after that run; final
-`go vet ./...` passes. An independent Python standard-library client validates
-the raw RFC6455 handshake against the compiled executable, then tests multiple
-tabs, logout, guest disable, password rotation, short-lived expiry, SIGTERM,
-exit status zero and a persisted replacement session after restart. Windows
-amd64 and macOS arm64 builds are cross-compiled, not executed there. These are
-local transport/process checks, not live Telegram or browser E2E.
-
-The full immutable Go-executable legacy run reports **236/324 passing, 88
-failing**, with **22/36 files passing** (56.51 seconds). No golden expectations
-were edited and no cases were skipped:
-
-- Four failures in `auth-password`: the old-session-keeps-working assertion now
-  fails; stopping that test before its two login requests changes the limiter
-  counters expected by three following reset cases. Native tests independently
-  verify successful reset and new-session behavior.
-- One failure in `system`: it waits for `sessions_revoked` on an already-revoked
-  guest socket. Immediate transport closure replaces that delivery guarantee.
-- A snapshot-backup case captured its messages before the final queue-drained
-  event. It waits for HTTP idle and earlier socket events, not that final event.
-  An isolated rerun passes this case (backup 16/17, provider metadata still
-  differs). The full run's failure remains in the count. The native contract
-  runner must synchronize on terminal events instead of assuming HTTP idle
-  means a browser has received every frame.
-- The other 82 failures remain listed in the migration status. Earlier token
-  clock-normalization and VACUUM-size assumptions also remain test-runner work.
+`websocket_session_test.go` and `websocket_handshake_test.go` use loopback
+HTTP/WebSocket connections: logout across several tabs, role isolation, password,
+guest, config, reset and revoke-all changes, replacement cookies, expiry and HTTP
+renewal, duplicate cookies, shutdown, revocation while HTTP 101 is written, and a
+stalled event writer.
 
 ## References
 

@@ -44,7 +44,7 @@
 {%- if site.github.latest_release.published_at %}
       "datePublished": {{ site.github.latest_release.published_at | date_to_xmlschema | jsonify }},
 {%- endif %}
-      "featureList": "Realtime Telegram channel and group monitor, history backfill, t.me link and Stories downloads, auto-forward, duplicate skipping, web dashboard and PWA, backups to S3, SFTP, FTP, Google Drive and Dropbox, cluster mode, optional face and NSFW sidecars",
+      "featureList": "Realtime Telegram channel and group monitor, history backfill, t.me link and Stories downloads, auto-forward, duplicate skipping, web dashboard and PWA, backups to S3, SFTP, FTP, Google Drive and Dropbox, cluster mode, built-in search by picture, speech to text and face recognition",
       "screenshot": {{ tgdl_base | append: "/screenshots/library.webp" | jsonify }},
       "image": {{ tgdl_base | append: "/assets/og.png" | jsonify }},
       "downloadUrl": {{ tgdl_repo_url | append: "/releases/latest" | jsonify }},

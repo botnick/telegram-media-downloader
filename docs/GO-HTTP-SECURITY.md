@@ -7,12 +7,12 @@ sitemap: false
 noindex: true
 ---
 
-# Native HTTP policy and compression
+# HTTP policy and compression
 
-The Go application now applies reverse-proxy trust, HTTPS enforcement, live CSP,
-optional API quotas and text compression before public route dispatch. Settings
-apply to the actual HTTP server, authentication quotas and generated share URLs.
-This does not complete the wider migration or establish a security audit.
+The server applies reverse-proxy trust, HTTPS enforcement, live CSP, optional API
+quotas and text compression before route dispatch. The same resolved client
+address and scheme are used for the sign-in limits and for share URLs. This is
+not a security audit.
 
 ## Configuration
 
@@ -27,8 +27,9 @@ This does not complete the wider migration or establish a security audit.
 | `COMPRESSION_LEVEL=6` | gzip/zlib-deflate/Brotli quality 1–9; 6 is the default; 0 disables compression |
 
 Invalid proxy specifications and compression levels stop startup with an error.
-Compose forwards these options; its proxy default is loopback, and an explicit
-empty `TRUST_PROXY` remains empty. A container proxy usually has a non-loopback
+The bundled Compose files set `TRUST_PROXY=1` when `.env` does not say otherwise,
+because Docker's own gateway is the first hop; an explicit empty `TRUST_PROXY=`
+remains empty. Without Compose, a container proxy usually has a non-loopback
 address: configure the real source IP/network or hop count. A trusted proxy
 must overwrite incoming forwarding headers. Hop-count trust assumes clients
 cannot bypass part of the configured proxy chain.
@@ -58,9 +59,9 @@ older policy. The SQLite projection preserves JSON booleans using `->`.
 With `web.forceHttps=true`, insecure remote GET/HEAD requests receive a 308
 redirect preserving the host, escaped path and query. Other remote methods
 receive 403 without executing the mutation. Direct/effective loopback clients
-retain HTTP access for recovery. Secure responses receive one-year HSTS with
+retain HTTP access for recovery. With it on, secure responses receive one-year HSTS with
 includeSubDomains and CSP upgrade-insecure-requests. Disabling forceHttps sends
-`Strict-Transport-Security: max-age=0`, matching the released behavior.
+`Strict-Transport-Security: max-age=0`.
 Secure cookie flags remain the explicit process option described above.
 
 `web.csp` supports `enabled`, `reportOnly` and a `directives` object. Saving this
@@ -88,18 +89,19 @@ Each limiter has at most 10,000 live client buckets. Capacity is refused rather
 than evicting active buckets and granting a fresh quota. An expiry min-heap
 reclaims each expired bucket once, replacing a full map scan for every new IP.
 These are process-local limits, reset by restart; this is not a distributed
-anti-abuse service. IPv6 keys are individual normalized addresses, not subnets.
+anti-abuse service. IPv6 clients count by their `/64` network, since one
+connection has a whole one to ask from.
 
 ## Compression and resource bounds
 
 gzip and zlib-wrapped deflate use Go's standard library; Brotli uses the pinned
-pure-Go `github.com/andybalholm/brotli v1.2.6`. Accept-Encoding weights and q=0
+pure-Go `github.com/andybalholm/brotli`. Accept-Encoding weights and q=0
 exclusions are honored, with br/gzip/deflate priority for equal weights. An
 explicit higher-priority identity encoding keeps the response uncompressed.
-In keeping with the released middleware, lack of an acceptable supported
+Lack of an acceptable supported
 encoding leaves the existing representation; this layer does not generate 406.
 
-Eligible text/JSON/XML/script responses are compressed at 1,024 bytes. Only
+Eligible text/JSON/XML/script responses are compressed from 1,024 bytes on. Only
 that prefix is buffered to make the decision, after which encoding streams.
 The downstream JSON handler may still marshal its full response: the 1 KiB
 bound describes this middleware, not all application allocations. Existing
@@ -112,80 +114,26 @@ removed. Go may add the correct compressed length for small buffered output.
 
 Each application permits at most eight active encoders, retaining at most two
 idle writers per encoding. Brotli's window is fixed to 256 KiB. A full encoder
-pool waits at most 30 seconds or until request cancellation, then reports 503;
-it does not switch to another runtime. Encoder socket writes and flushes have
+pool waits at most 30 seconds or until request cancellation, then reports 503.
+Encoder socket writes and flushes have
 30-second deadlines. Those deadlines are cleared between writes, so local
 application pauses do not count as a stalled client. Shutdown, failed writes
 and handler panics release encoders; incomplete streams abort the connection.
 These bounds do not replace the HTTP server's overall connection limits.
 
-## Verification and limits
+## Tests
 
-Native tests cover proxy chains/CIDRs/hop counts, spoofed headers, IPv4-mapped
-addresses, TLS, malformed chains, runtime policy changes through authenticated
-HTTP handlers, invalid CSP writes and reset, denied insecure mutations, global
-quota isolation/concurrency/capacity, independent login throttling, and explicit
-recovery from corrupt saved CSP.
+`http_policy_test.go` and `http_compression_test.go` in
+`core-service/internal/app` cover proxy chains, CIDRs and hop counts, spoofed
+headers, IPv4-mapped addresses, malformed chains, policy changes through the
+HTTP handlers, invalid CSP writes and reset, denied insecure changes, quota
+isolation and capacity, sign-in throttling on its own, recovery from a corrupt
+saved CSP, all three encodings, range and media behaviour, WebSocket upgrade,
+early flush and stalled clients. They run over loopback, not behind a real proxy.
 
-Actual loopback HTTP tests decode all three formats, including fragmented
-writes, thresholds, opt-out/range/media behavior, WebSocket upgrade and early
-flush. A stalled net.Pipe client verifies socket timeout and encoder release;
-a separate delayed producer verifies that application pauses remain valid.
-A native executable check uses independent curl/zlib/Brotli decoding of the
-embedded SPA and verifies live HTTPS/CSP/API-limit changes and Secure cookies
-after restart. This is loopback process integration, not browser or public TLS
-deployment E2E.
-
-A parser fuzz run found an invalid-UTF-8 source whose JSON replacement changed
-its length. The validator now rejects that input and retains the regression
-fixture. A subsequent 30-second, two-worker run passed 240,808 executions;
-this is bounded testing, not exhaustive validation or an independent audit.
-
-The full Go race suite and vet pass; subsequent transport deadline changes also
-pass focused race regressions. Windows amd64/macOS arm64 binaries are
-cross-compiled, not executed on those platforms. The legacy development
-contract launcher now maps its production-cookie scenario to
-`TGDL_SECURE_COOKIES=1` for Go; no production NODE_ENV alias was added and no
-frozen expectations were changed. The HTTP security contract passes 4/5 cases;
-the remaining redirect case expects `X-Powered-By: Express`. Go omits that
-framework header. Native tests exercise the subsequent HEAD/mutation/HSTS
-branches which that stopped legacy test cannot reach. The difference remains
-counted as a failure in the contract totals.
-
-A subsequent increment now closes established WebSockets on revocation, expiry
-and shutdown, and invalidates old admin sessions on password changes. This
-deliberately changes the legacy contracts. See [session lifetime, tests and
-limits](GO-WEBSOCKET-SESSIONS.md); this is not a claim that every security issue
-in the application has been resolved.
-
-## Measured local cost
-
-On Linux amd64, Go 1.26.8, Intel Core Ultra 7 270K Plus, three runs of 100
-iterations of `BenchmarkHTTPCompression` processed a preallocated, repetitive
-192,000-byte JSON-shaped input with warm encoder pools and discarded output:
-
-| Encoding | Time per response | Allocated bytes / objects per response |
-| --- | --- | --- |
-| gzip | 0.389–0.450 ms | 2,920–2,923 / 42 |
-| Brotli | 0.318–0.346 ms | 2,521–2,523 / 22 |
-| deflate | 0.646–1.311 ms | 2,922–2,924 / 42 |
-
-Other checks belonging to this task were stopped. Setup/input allocation and
-initial encoder allocation are excluded; retained encoder workspaces are not
-counted as new allocations. These figures exclude sockets, JSON marshaling,
-SQLite policy lookup, peak RSS and real browser/WAN latency. They are not a
-comparison against Node. The higher variation in deflate is retained as measured.
-
-`BenchmarkRateLimiterManyClients`, three runs of 100,000 iterations, reports
-36.6–48.7 ns for one already-known client and 77.2–152.4 ns while rotating over
-10,000 existing clients, with zero new allocations. This measures warm quota
-checks; it excludes insertion, expiry, policy lookup, request handling and
-concurrent contention. Capacity/expiry correctness is checked separately.
-
-The final unstripped Linux executable is 40,297,749 bytes, 1,198,605 bytes more
-than the FTP checkpoint. This includes Brotli and the HTTP policy changes;
-it is file size, not resident memory. The final immutable executable's frozen
-API/WS run at this HTTP-policy checkpoint passes 242/324 tests in 57.18 seconds, with 82 failures retained.
+Changes that close WebSockets are in
+[session lifetime](GO-WEBSOCKET-SESSIONS.md). `BenchmarkHTTPCompression` and
+`BenchmarkRateLimiterManyClients` measure the encoders and the quota check.
 
 ## References
 
@@ -195,12 +143,11 @@ API/WS run at this HTTP-policy checkpoint passes 242/324 tests in 57.18 seconds,
   documents deadline, flushing and wrapper behavior.
 - [Go compress/gzip](https://pkg.go.dev/compress/gzip) and
   [compress/zlib](https://pkg.go.dev/compress/zlib) provide native encoders.
-- [Pinned Brotli source](https://github.com/andybalholm/brotli/tree/v1.2.6)
+- [Brotli source](https://github.com/andybalholm/brotli)
   documents its Go encoder options and streaming API.
 - [SQLite JSON operators](https://www.sqlite.org/json1.html#the_and_operators)
   distinguish preserving JSON values from scalar SQL extraction.
-- [Released proxy-trust semantics](https://expressjs.com/en/guide/behind-proxies/)
-  describe the right-to-left trust boundary and deployment assumptions retained
-  by the native implementation.
+- [Express: behind proxies](https://expressjs.com/en/guide/behind-proxies/)
+  describes the right-to-left trust boundary that 2.x had and this keeps.
 - [Compose variable interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
   distinguishes an unset variable from an explicitly empty value.

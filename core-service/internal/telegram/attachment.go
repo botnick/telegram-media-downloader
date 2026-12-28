@@ -651,6 +651,13 @@ const downloadPartSize = 1024 * 1024
 // verifyChunks turns on per-chunk hash verification (see DownloadMedia).
 var verifyChunks = os.Getenv("TGDL_VERIFY_CHUNKS") == "1"
 
+// ReadEnv takes the variables again, for those the startup file sets.
+func ReadEnv() {
+	maxDownloadThreads = downloadThreadsFromEnv(os.Getenv("TGDL_DOWNLOAD_THREADS"))
+	verifyChunks = os.Getenv("TGDL_VERIFY_CHUNKS") == "1"
+	routeEnv = normalRoute(os.Getenv("TGDL_FILE_DC"))
+}
+
 // Download routes (Settings → Downloads, download.route; #149):
 //   - auto: Telegram's media-only file addresses, moving an account to its
 //     regular pools for a while when they stop answering (mediaRoute);

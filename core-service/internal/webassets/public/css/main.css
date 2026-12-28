@@ -158,6 +158,9 @@ html.theme-light .text-tg-textSecondary {
 html.theme-light .text-white {
     color: #1f2937 !important;
 }
+html.theme-light .bg-tg-blue.text-white {
+    color: #fff !important;
+}
 html.theme-light .border-tg-border {
     border-color: #e1e5ea !important;
 }
@@ -582,6 +585,12 @@ html.theme-light .text-yellow-400 {
 }
 html.theme-light .text-yellow-300 {
     color: #b45309 !important;
+}
+html.theme-light .text-yellow-200 {
+    color: #92400e !important;
+}
+html.theme-light .logline .text-red-300 {
+    color: #b91c1c !important;
 }
 html.theme-light .bg-yellow-500\/10 {
     background-color: rgba(245, 158, 11, 0.14) !important;

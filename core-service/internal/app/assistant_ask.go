@@ -778,7 +778,7 @@ func (s *assistantService) summarizeIn(ctx context.Context, q summaryAsk, all []
 				}
 				text = string(short[len(short)-(room-1500):])
 			}
-			return llm.Ask{Messages: []llm.Message{{Role: "system", Text: fmt.Sprintf(summaryPrompt, q.Lang, points)}, {Role: "user", Text: text}}, Most: 1500, Heard: heard}
+			return llm.Ask{Messages: []llm.Message{{Role: "system", Text: fmt.Sprintf(summaryPrompt, q.Lang, points)}, {Role: "user", Text: text + "\n\n(Sum this up in " + q.Lang + ".)"}}, Most: 1500, Heard: heard}
 		}, func() {
 			if heard != nil {
 				emit("again", nil)

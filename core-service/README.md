@@ -3,8 +3,10 @@
 `cmd/tgdl-server` is the Telegram Media Downloader application: one Go binary
 that serves the embedded dashboard (`internal/webassets/public`), the HTTP API,
 media and WebSocket connections, and owns SQLite and the Telegram (gotd)
-accounts. It never starts or proxies to a Node.js server. ffmpeg is the only
-external program it calls (thumbnails and MP4 faststart).
+accounts. It never starts or proxies to a Node.js server. ffmpeg does the media
+work (thumbnails, previews, faststart, copies for browsers, sound and pictures for
+the built-in models). llama.cpp is downloaded and started only when a language
+model on this server is switched on.
 
 User documentation: [install and deploy](../docs/DEPLOY.md),
 [configuration](../docs/CONFIGURATION.md) and [features](../docs/FEATURES.md).
@@ -28,6 +30,10 @@ Commands:
 ```sh
 ./tgdl-server version
 ./tgdl-server help
+./tgdl-server config --help                             # startup settings file (tgdl-server.env)
+./tgdl-server --tray                                    # Windows notification-area icon
+./tgdl-server autostart on|off                          # start with Windows
+./tgdl-server speech-server --help                      # speech engine for other dashboards
 ./tgdl-server setup --password-stdin < password-file   # first dashboard password, via the running server
 ./tgdl-server backup-restore --help                     # offline snapshot restore
 ./tgdl-server backup-decrypt --help                     # decrypt a TGDB archive
@@ -48,6 +54,10 @@ Commands:
   bounded workers. Source-delete receipts survive queued transfers and restart;
   expiry retains pinned and shared-file owners. See
   [rescue behavior, events and limitations](../docs/GO-RESCUE.md).
+- Speech to text, text in pictures, search by picture, faces, the check for adult
+  content, automations, the Telegram bot, webhooks, albums, the trash and sharing
+  are described in [configuration](../docs/CONFIGURATION.md) and [AI](../docs/AI.md);
+  their routes are in the [API reference](../docs/API.md).
 - `/v1/db/*` exposes the read projections used by the gallery, maintenance,
   AI, NSFW, integrity, dedup and cluster surfaces. They run directly against
   a query-only pool, require an admin session and are not a public API.
@@ -69,7 +79,7 @@ Commands:
 - Stories listing and selected downloads use the same native accounts and durable
   dedup queue, with distinct story/message keys. The proxy test performs a bounded
   TCP probe. See [story behavior and compatibility](../docs/GO-STORIES.md).
-- Configured SOCKS4/5 and MTProxy connections now cover accounts, login and media
+- Configured SOCKS4/5, HTTP and MTProxy connections cover accounts, login and media
   DCs. Handshakes are bounded and invalid settings cannot silently select direct
   connections. See [proxy configuration and verification](../docs/GO-PROXIES.md).
 
@@ -137,8 +147,9 @@ For a specific non-loopback interface, configure the initial password while
 bound to loopback, then restart with the intended bind address. The setup command
 never sends the password to a remote address or a different loopback service.
 Native HTTP policy now honors `TRUST_PROXY`, live HTTPS/CSP/API-limit settings,
-and bounded gzip/deflate/Brotli response compression. Compose forwards these
-options. See [HTTP policy, verification and limits](../docs/GO-HTTP-SECURITY.md).
+and bounded gzip/deflate/Brotli response compression (`COMPRESSION_LEVEL`). The
+Compose files pass `TRUST_PROXY` and `TGDL_SECURE_COOKIES` on; add others under
+`environment:`. See [HTTP policy, verification and limits](../docs/GO-HTTP-SECURITY.md).
 
 References:
 
@@ -146,7 +157,7 @@ References:
 - [gotd first client](https://gotd.dev/docs/getting-started/first-client/)
 - [Telegram API](https://core.telegram.org/api)
 - [Telegram update sequence and differences](https://core.telegram.org/api/updates)
-- [Pinned gotd update manager](https://github.com/gotd/td/tree/v0.166.1/telegram/updates)
+- [Pinned gotd update manager](https://github.com/gotd/td/tree/v0.180.0/telegram/updates)
 - [Go net/http](https://pkg.go.dev/net/http)
 - [modernc SQLite](https://pkg.go.dev/modernc.org/sqlite)
 
@@ -160,5 +171,6 @@ make check    # gofmt, go vet, go test -race ./...
 make build    # core-service/tgdl-server
 ```
 
-The production process tree contains only `tgdl-server` (plus ffmpeg while it
-generates media).
+The production process tree contains `tgdl-server`, ffmpeg while it works on
+media, llama.cpp while a language model on this server answers, and the helper that
+keeps the computer awake when that is switched on.

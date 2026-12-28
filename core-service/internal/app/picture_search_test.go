@@ -103,6 +103,23 @@ func TestSearchByPicture(t *testing.T) {
 			t.Errorf("%v", one["shownAt"])
 		}
 	}
+	// Parts of other words are no reason to come first, one word alone may be.
+	trashExec(t, a, `UPDATE downloads SET caption='Education, nothing 20 people need' WHERE id=2`)
+	trashExec(t, a, `UPDATE downloads SET caption='Something 20 thingies' WHERE id=1`)
+	if got, _ := found("/api/downloads/search?q=thing+20"); got != "1 3 4*" && got != "3 1 4*" {
+		t.Errorf("parts of words: %s", got)
+	}
+	if got, _ := found("/api/downloads/search?q=ducation"); !strings.Contains(got, "2") {
+		t.Errorf("part of one word: %s", got)
+	}
+	// A picture that shows it goes before one that only has the words on it.
+	trashExec(t, a, `INSERT OR REPLACE INTO tgdl_picture_texts(download_id,status,text,folded,updated_at) VALUES(2,'done','other thing 20','other thing 20',1)`)
+	trashExec(t, a, `UPDATE downloads SET caption=''`)
+	if got, _ := found("/api/downloads/search?q=thing+20"); got != "3 4* 1* 2*" && got != "3 1* 4* 2*" {
+		t.Errorf("words on a picture: %s", got)
+	}
+	trashExec(t, a, `DELETE FROM tgdl_picture_texts`)
+	trashExec(t, a, `UPDATE downloads SET caption=''`)
 	if got, _ := found("/api/downloads/search?q=thing+20&type=images"); got != "3 1*" {
 		t.Errorf("photos only: %s", got)
 	}

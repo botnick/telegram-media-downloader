@@ -346,13 +346,13 @@ func TestClusterProxyAbortsTruncatedChunkedBody(t *testing.T) {
 	}
 }
 
-func TestClusterDirectModeDoesNotSilentlyProxy(t *testing.T) {
+func TestClusterDirectModeOf2xIsServedThroughHere(t *testing.T) {
 	a, api := socketTestApp(t)
 	token := socketToken(t, a, "admin", time.Hour)
 	var requests atomic.Int64
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Background catalog sync may contact the new peer; only a proxied
-		// media request would break the direct-mode contract.
+		// media request counts.
 		if strings.Contains(r.URL.String(), "test.bin") {
 			requests.Add(1)
 		}
@@ -368,9 +368,16 @@ func TestClusterDirectModeDoesNotSilentlyProxy(t *testing.T) {
 	if _, err := a.cluster.Update(ctx, id, map[string]any{"streamMode": "direct"}); err != nil {
 		t.Fatal(err)
 	}
-	status, body := clusterCall(t, api, "GET", "/files/test.bin?peer="+id, token, nil)
-	if status != 501 || body["error"] != "unsupported_stream_mode" || requests.Load() != 0 {
-		t.Fatal(status, body, requests.Load())
+	// Kept from 2.x and without a control now: the file comes through here.
+	r, _ := http.NewRequest(http.MethodGet, api.URL+"/files/test.bin?peer="+id, nil)
+	r.AddCookie(&http.Cookie{Name: "tg_dl_session", Value: token})
+	res, err := api.Client().Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || requests.Load() != 1 {
+		t.Fatal(res.StatusCode, requests.Load())
 	}
 }
 

@@ -765,165 +765,12 @@ export async function loadSettings() {
             // Guest password sub-block (lives inside Dashboard Security).
             wireGuestPassword();
 
-            // Federation (cluster) — replication policy editor + failover slider
-            // + this-peer summary. Reads /api/cluster/identity + /api/cluster/peers
-            // independently so a non-cluster install (cluster never paired) gets
-            // the empty-hint banner without errors. Idempotent.
-            _initFederation(config).catch(() => {});
         }
     } catch (e) {
         console.error('Failed to load settings', e);
     }
 }
 
-// ---------------------------------------------------------------------------
-// Federation (cluster) sub-panel — replication policy + failover grace.
-// ---------------------------------------------------------------------------
-//
-// Replication keys covered: a curated set that matches what most operators
-// want to share across peers. The list is the canonical surface; if a power
-// user has set `cluster.replicate.<other-key>` outside the UI it still works
-// at runtime, this panel just doesn't expose it. config-sync.js reads
-// `cluster.replicate` server-side; we only PATCH that map plus the failover
-// grace tunable. No new server endpoint is needed.
-const _FEDERATION_KEYS = [
-    { key: 'groups', icon: 'ri-group-line', i18nKey: 'settings.federation.replicate.key.groups' },
-    {
-        key: 'accounts',
-        icon: 'ri-user-line',
-        i18nKey: 'settings.federation.replicate.key.accounts',
-    },
-    {
-        key: 'web',
-        icon: 'ri-shield-keyhole-line',
-        i18nKey: 'settings.federation.replicate.key.web',
-    },
-    {
-        key: 'download',
-        icon: 'ri-download-line',
-        i18nKey: 'settings.federation.replicate.key.download',
-    },
-    {
-        key: 'rescue',
-        icon: 'ri-lifebuoy-line',
-        i18nKey: 'settings.federation.replicate.key.rescue',
-    },
-];
-const _FEDERATION_POLICIES = ['local', 'cluster', 'cluster_excl'];
-let _federationWired = false;
-
-async function _initFederation(config) {
-    const card = document.getElementById('settings-card-federation');
-    if (!card) return;
-    const replicate = config?.cluster?.replicate ?? {};
-    const failoverGrace = Math.max(
-        1,
-        Math.min(60, Number(config?.cluster?.failover_grace_minutes) || 5),
-    );
-
-    // Render the replication editor as one row per curated key. Segmented
-    // control = 3 small buttons; clicking one updates the in-memory map and
-    // PATCHes /api/config (which routes through saveConfig → config-sync).
-    const list = document.getElementById('federation-replicate-list');
-    if (list) {
-        list.innerHTML = _FEDERATION_KEYS
-            .map((entry) => {
-                const current = replicate[entry.key] || 'local';
-                const segs = _FEDERATION_POLICIES
-                    .map((p) => {
-                        const active = p === current ? 'data-active="1"' : '';
-                        const label = i18nT(`settings.federation.policy.${p}`, p);
-                        return `<button type="button" class="federation-policy-btn text-[11px] px-2 py-1 rounded" data-key="${entry.key}" data-policy="${p}" ${active}>${escapeHtml(label)}</button>`;
-                    })
-                    .join('');
-                const label = i18nT(entry.i18nKey, entry.key);
-                return `
-                <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <div class="text-xs text-tg-text inline-flex items-center gap-1.5 min-w-0">
-                        <i class="${entry.icon} text-tg-textSecondary"></i>
-                        <span class="truncate"><code class="text-[11px] text-tg-textSecondary mr-1">${entry.key}</code>${escapeHtml(label)}</span>
-                    </div>
-                    <div class="federation-segmented inline-flex bg-tg-bg/60 rounded-md p-0.5 gap-0.5">${segs}</div>
-                </div>`;
-            })
-            .join('');
-
-        if (!_federationWired) {
-            _federationWired = true;
-            // One delegated handler — every policy click PATCHes /api/config
-            // with the new map, then re-renders the active state.
-            list.addEventListener('click', async (e) => {
-                const btn = e.target.closest('.federation-policy-btn');
-                if (!btn) return;
-                const key = btn.dataset.key;
-                const policy = btn.dataset.policy;
-                if (!key || !_FEDERATION_POLICIES.includes(policy)) return;
-                try {
-                    const cfg = await api.get('/api/config');
-                    const next = { ...(cfg?.cluster ?? {}) };
-                    next.replicate = { ...(cfg?.cluster?.replicate ?? {}) };
-                    if (policy === 'local') delete next.replicate[key];
-                    else next.replicate[key] = policy;
-                    await api.post('/api/config', { cluster: next });
-                    // Repaint just the row — every sibling button drops active.
-                    const row = btn.closest('.federation-segmented');
-                    row?.querySelectorAll('.federation-policy-btn').forEach((b) => {
-                        if (b.dataset.policy === policy) b.dataset.active = '1';
-                        else b.removeAttribute('data-active');
-                    });
-                } catch (err) {
-                    console.error('federation: replicate save failed', err);
-                }
-            });
-        }
-    }
-
-    // Failover grace slider. Save on `change` (release-only) so we don't
-    // hammer the API with a PATCH per pixel.
-    const slider = document.getElementById('federation-failover-grace');
-    const valueEl = document.getElementById('federation-failover-grace-value');
-    if (slider) {
-        slider.value = String(failoverGrace);
-        if (valueEl) valueEl.textContent = `${failoverGrace} min`;
-        if (!slider.dataset.wired) {
-            slider.dataset.wired = '1';
-            slider.addEventListener('input', () => {
-                if (valueEl) valueEl.textContent = `${slider.value} min`;
-            });
-            slider.addEventListener('change', async () => {
-                try {
-                    const n = Math.max(1, Math.min(60, Number(slider.value) || 5));
-                    const cfg = await api.get('/api/config');
-                    const next = { ...(cfg?.cluster ?? {}), failover_grace_minutes: n };
-                    await api.post('/api/config', { cluster: next });
-                } catch (err) {
-                    console.error('federation: failover-grace save failed', err);
-                }
-            });
-        }
-    }
-
-    // Self-identity summary + empty-hint when no peers paired. Both endpoints
-    // are admin-only (this whole card is data-admin-only) so 401 = no cluster
-    // configured — show the empty hint and bail.
-    try {
-        const ident = await api.get('/api/cluster/identity');
-        const nameEl = document.getElementById('federation-self-name');
-        const idEl = document.getElementById('federation-self-id');
-        if (nameEl) nameEl.textContent = ident?.name || '—';
-        if (idEl) idEl.textContent = ident?.peerId || '—';
-    } catch {
-        /* leave defaults */
-    }
-    try {
-        const r = await api.get('/api/cluster/peers');
-        const peers = Array.isArray(r?.peers) ? r.peers : [];
-        const hint = document.getElementById('federation-empty-hint');
-        if (hint) hint.classList.toggle('hidden', peers.length > 0);
-    } catch {
-        /* leave hint hidden */
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Guest password (admin-only sub-block in Dashboard Security)
@@ -1053,7 +900,6 @@ const ADVANCED_DEFAULTS = {
         minConcurrency: 3,
         maxConcurrency: 20,
         scalerIntervalSec: 5,
-        idleSleepMs: 200,
     },
     forwarder: { concurrency: 1, queueSize: 256, intervalSec: 1, floodWaitAttempts: 3 },
     history: {
@@ -1128,7 +974,6 @@ export function loadAdvanced(config) {
     set('setting-adv-min-concurrency', dl.minConcurrency);
     set('setting-adv-max-concurrency', dl.maxConcurrency);
     set('setting-adv-scaler-sec', dl.scalerIntervalSec);
-    set('setting-adv-idle-sleep-ms', dl.idleSleepMs);
 
     const f = { ...ADVANCED_DEFAULTS.forwarder, ...(adv.forwarder || {}) };
     set('setting-adv-forward-concurrency', f.concurrency);
@@ -1145,8 +990,6 @@ export function loadAdvanced(config) {
     set('setting-adv-history-default-mode', h.defaultMode || 'pull-older');
     set('setting-adv-short-break', h.shortBreakEveryN);
     set('setting-adv-long-break', h.longBreakEveryN);
-    set('setting-adv-auto-first-limit', Number.isFinite(h.autoFirstLimit) ? h.autoFirstLimit : 100);
-    set('setting-adv-batch-insert', Number.isFinite(h.batchInsertSize) ? h.batchInsertSize : 50);
     // Toggle widgets — flip on click, default to ON when undefined.
     const _wireToggle = (id, current) => {
         const el = document.getElementById(id);
@@ -1160,8 +1003,6 @@ export function loadAdvanced(config) {
             });
         }
     };
-    _wireToggle('setting-adv-auto-first-backfill', h.autoFirstBackfill);
-    _wireToggle('setting-adv-auto-catchup', h.autoCatchUp);
 
     const r = { ...ADVANCED_DEFAULTS.diskRotator, ...(adv.diskRotator || {}) };
     set('setting-adv-sweep-batch', r.sweepBatch);
@@ -1196,8 +1037,6 @@ export function loadAdvanced(config) {
     // Toggle for the consolidated thumb-miss warning. Default on; the
     // server falls back to true when the key is absent so first-run
     // installs see the helpful warning until they explicitly silence it.
-    wireToggle('setting-adv-thumbs-warn-misses', adv.thumbs?.warnMisses !== false);
-    wireToggle('setting-adv-thumbs-autoOnDownload', adv.thumbs?.autoOnDownload !== false);
 
     // Seekbar — sprite-sheet generator for the video hover preview.
     // Numeric inputs + format <select> live on the Maintenance → Seekbar
@@ -1289,7 +1128,6 @@ function gatherAdvanced() {
                 'setting-adv-scaler-sec',
                 ADVANCED_DEFAULTS.downloader.scalerIntervalSec,
             ),
-            idleSleepMs: num('setting-adv-idle-sleep-ms', ADVANCED_DEFAULTS.downloader.idleSleepMs),
         },
         forwarder: {
             concurrency: num('setting-adv-forward-concurrency', ADVANCED_DEFAULTS.forwarder.concurrency),
@@ -1317,16 +1155,6 @@ function gatherAdvanced() {
                 'setting-adv-long-break',
                 ADVANCED_DEFAULTS.history.longBreakEveryN,
             ),
-            autoFirstBackfill:
-                document
-                    .getElementById('setting-adv-auto-first-backfill')
-                    ?.classList.contains('active') !== false,
-            autoFirstLimit: num('setting-adv-auto-first-limit', 100),
-            autoCatchUp:
-                document
-                    .getElementById('setting-adv-auto-catchup')
-                    ?.classList.contains('active') !== false,
-            batchInsertSize: num('setting-adv-batch-insert', 50),
         },
         diskRotator: {
             sweepBatch: num('setting-adv-sweep-batch', ADVANCED_DEFAULTS.diskRotator.sweepBatch),
@@ -1344,14 +1172,6 @@ function gatherAdvanced() {
         },
         thumbs: {
             hwaccel: String(get('setting-adv-ffmpeg-hwaccel') || ''),
-            warnMisses:
-                document
-                    .getElementById('setting-adv-thumbs-warn-misses')
-                    ?.classList.contains('active') !== false,
-            autoOnDownload:
-                document
-                    .getElementById('setting-adv-thumbs-autoOnDownload')
-                    ?.classList.contains('active') !== false,
         },
     };
 }
@@ -1592,14 +1412,6 @@ function _gatherScopedPayload(page) {
             advanced: {
                 thumbs: {
                     hwaccel: String(get('setting-adv-ffmpeg-hwaccel') || ''),
-                    warnMisses:
-                        document
-                            .getElementById('setting-adv-thumbs-warn-misses')
-                            ?.classList.contains('active') !== false,
-                    autoOnDownload:
-                        document
-                            .getElementById('setting-adv-thumbs-autoOnDownload')
-                            ?.classList.contains('active') !== false,
                 },
             },
         };
@@ -1875,18 +1687,18 @@ function wireLowResourceProfile() {
                 download: { concurrent: 2 },
                 advanced: {
                     downloader: { minConcurrency: 1, maxConcurrency: 2 },
-                    history: { backpressureCap: 100, batchInsertSize: 25 },
+                    history: { backpressureCap: 100 },
                     seekbar: { autoOnDownload: false, concurrency: 1 },
                     nsfw: { enabled: false, preload: false },
                     ai: { enabled: false },
                 },
             });
+            for (const kind of ['speech', 'picture-text', 'picture-search']) await api.put(`/api/${kind}`, { auto: false }).catch(() => {});
             for (const [id, value] of [
                 ['setting-concurrent', 2],
                 ['setting-adv-min-concurrency', 1],
                 ['setting-adv-max-concurrency', 2],
                 ['setting-adv-backpressure', 100],
-                ['setting-adv-batch-insert', 25],
                 ['setting-adv-seekbar-concurrency', 1],
             ]) {
                 const input = document.getElementById(id);
@@ -2149,217 +1961,15 @@ function wireMaintenance() {
         el.addEventListener('click', fn);
     };
 
-    once(document.getElementById('maint-resync-btn'), maintResyncDialogs);
-    once(document.getElementById('maint-restart-btn'), maintRestartMonitor);
     once(document.getElementById('maint-db-check-btn'), maintDbIntegrity);
     once(document.getElementById('maint-db-vacuum-btn'), maintDbVacuum);
-    once(document.getElementById('maint-verify-btn'), maintVerifyFiles);
-    // The four standalone maintenance pages (added v2.3.48) take over from
-    // the inline sheets these buttons used to open. The sheet-based handlers
-    // (maintFindDuplicates, maintBuildThumbs, maintRebuildThumbs, maintBrowseLogs,
-    // and the NSFW review sheet in nsfw-ui.js) are kept for now as a fallback
-    // in case the SPA needs to fall back to the legacy flow.
-    const _go = (slug) => () => {
-        try {
-            window.navigateTo?.(slug);
-        } catch {}
-    };
-    once(document.getElementById('maint-dedup-btn'), _go('maintenance/duplicates'));
     once(document.getElementById('maint-shares-btn'), maintManageShares);
-    once(document.getElementById('maint-thumbs-build-btn'), _go('maintenance/thumbs'));
-    once(document.getElementById('maint-thumbs-rebuild-btn'), _go('maintenance/thumbs'));
-    once(document.getElementById('maint-update-btn'), maintInstallUpdate);
-    once(document.getElementById('maint-nsfw-scan-btn'), _go('maintenance/nsfw'));
-    once(document.getElementById('maint-nsfw-review-btn'), _go('maintenance/nsfw'));
-    once(document.getElementById('maint-logs-btn'), _go('maintenance/logs'));
-    once(document.getElementById('maint-config-btn'), maintViewConfig);
-    once(document.getElementById('maint-export-btn'), maintExportSession);
     once(document.getElementById('maint-signout-all-btn'), maintRevokeAllSessions);
 
-    // Refresh the cache stat line on first open + after each operation.
-    refreshThumbsStats();
-    refreshUpdateStatus();
-    _nsfwModule()
-        .then((m) => m.refreshNsfwStatus())
-        .catch(() => {});
     // Hydrate every fire-and-forget admin button + subscribe to its
     // `*_done` WS event so a job started on phone re-paints the
     // desktop's button when it finishes.
     wireMaintenanceJobToasts();
-}
-
-let _nsfwModulePromise = null;
-function _nsfwModule() {
-    if (!_nsfwModulePromise) _nsfwModulePromise = import('./nsfw-ui.js');
-    return _nsfwModulePromise;
-}
-
-async function refreshThumbsStats() {
-    const el = document.getElementById('maint-thumbs-stats');
-    if (!el) return;
-    try {
-        const r = await api.get('/api/maintenance/thumbs/stats');
-        const mb = r.bytes ? (r.bytes / (1024 * 1024)).toFixed(1) : '0';
-        const noFf =
-            r.ffmpegAvailable === false
-                ? ' · ' + i18nT('maintenance.thumbs.no_ffmpeg', 'ffmpeg unavailable — image-only')
-                : '';
-        el.textContent = `· ${r.count} cached, ${mb} MB${noFf}`;
-    } catch {
-        /* ignore */
-    }
-}
-
-// Kept as a fallback in case we need to re-wire to a Settings sheet — the
-// canonical entry-point is now the standalone Maintenance → Thumbnails page.
-async function _maintBuildThumbs() {
-    const btn = document.getElementById('maint-thumbs-build-btn');
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = i18nT('maintenance.thumbs.building', 'Building…');
-    }
-    try {
-        const r = await api.post('/api/maintenance/thumbs/build-all', {});
-        showToast(
-            i18nTf(
-                'maintenance.thumbs.done',
-                { built: r.built, skipped: r.skipped, scanned: r.scanned },
-                `Built ${r.built}, ${r.skipped} already cached out of ${r.scanned}`,
-            ),
-            'success',
-        );
-        refreshThumbsStats();
-    } catch (e) {
-        showToast(e?.data?.error || e.message || 'Failed', 'error');
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.textContent = i18nT('maintenance.thumbs.action', 'Build');
-        }
-    }
-}
-
-async function maintInstallUpdate() {
-    // Reuse the chooser sheet from statusbar.js so there's one canonical
-    // install flow (same confirm step, same overlay, same WS handling).
-    // We pass `latest` if we know it, otherwise the chooser falls back
-    // to "Install" with the version unspecified.
-    let latest = null;
-    let releaseUrl = null;
-    try {
-        const v = await api.get('/api/version/check');
-        latest = v?.latest || null;
-        releaseUrl = v?.releaseUrl || null;
-    } catch {
-        /* ignore */
-    }
-    if (!latest) {
-        showToast(
-            i18nT('maintenance.update.up_to_date', 'Already running the latest release.'),
-            'success',
-        );
-        return;
-    }
-    try {
-        const m = await import('./statusbar.js');
-        if (typeof m._openUpdateChooser === 'function') {
-            await m._openUpdateChooser(latest, releaseUrl);
-        }
-    } catch (e) {
-        showToast(e?.message || 'Failed to open update sheet', 'error');
-    }
-}
-
-async function refreshUpdateStatus() {
-    const el = document.getElementById('maint-update-status');
-    const btn = document.getElementById('maint-update-btn');
-    if (!el && !btn) return;
-    try {
-        const s = await api.get('/api/update/status');
-        if (el) {
-            if (s.available) {
-                el.textContent = '· ' + i18nT('maintenance.update.ready', 'auto-update ready');
-            } else if (!s.inDocker) {
-                el.textContent =
-                    '· ' +
-                    i18nT(
-                        'maintenance.update.not_docker',
-                        'standalone install — manual update only',
-                    );
-            } else {
-                el.textContent =
-                    '· ' +
-                    i18nT(
-                        'maintenance.update.no_watchtower',
-                        'set WATCHTOWER_HTTP_API_TOKEN in .env to use this',
-                    );
-            }
-        }
-        // Cross-check the actual release feed so the button reflects
-        // whether there's anything to install. Up-to-date → disable the
-        // button + flip the label to "Up to date" so the operator doesn't
-        // wonder why it's a no-op.
-        if (btn) {
-            try {
-                const v = await api.get('/api/version/check');
-                const upToDate = !v?.latest;
-                btn.disabled = upToDate;
-                btn.classList.toggle('opacity-50', upToDate);
-                btn.classList.toggle('cursor-not-allowed', upToDate);
-                const labelEl = btn.querySelector('[data-i18n]') || btn;
-                if (upToDate) {
-                    labelEl.textContent = i18nT('maintenance.update.up_to_date_btn', 'Up to date');
-                    btn.title = i18nT(
-                        'maintenance.update.up_to_date',
-                        'Already running the latest release.',
-                    );
-                } else {
-                    labelEl.textContent = i18nTf(
-                        'maintenance.update.action_with_version',
-                        { version: v.latest },
-                        `Install v${v.latest}`,
-                    );
-                    btn.title = '';
-                }
-            } catch {
-                /* leave default */
-            }
-        }
-    } catch {
-        /* leave blank */
-    }
-}
-
-// Kept as a fallback — see _maintBuildThumbs comment above.
-async function _maintRebuildThumbs() {
-    const ok = await confirmSheet({
-        title: i18nT('maintenance.thumbs.rebuild_title', 'Rebuild thumbnail cache?'),
-        body: i18nT(
-            'maintenance.thumbs.rebuild_body',
-            'Wipes every cached thumbnail. The next gallery scroll regenerates them on demand. Useful when previews look stale or after a quality tweak.',
-        ),
-        confirmText: i18nT('maintenance.thumbs.rebuild_confirm', 'Wipe cache'),
-        destructive: true,
-    });
-    if (!ok) return;
-    const btn = document.getElementById('maint-thumbs-rebuild-btn');
-    if (btn) btn.disabled = true;
-    try {
-        const r = await api.post('/api/maintenance/thumbs/rebuild', {});
-        showToast(
-            i18nTf(
-                'maintenance.thumbs.rebuilt',
-                { removed: r.removed },
-                `Wiped ${r.removed} cached thumbnails`,
-            ),
-            'success',
-        );
-        refreshThumbsStats();
-    } catch (e) {
-        showToast(e?.data?.error || e.message || 'Failed', 'error');
-    } finally {
-        if (btn) btn.disabled = false;
-    }
 }
 
 async function maintManageShares() {
@@ -2369,331 +1979,6 @@ async function maintManageShares() {
     } catch (e) {
         console.error('shares sheet load:', e);
         showToast(i18nT('share.error.load', 'Could not open share manager — try again'), 'error');
-    }
-}
-
-// Find duplicate files by SHA-256 — opens a sheet showing every set of
-// byte-identical copies, lets the user pick which to keep, then deletes
-// the rest. Two-step UX: scan first (no destructive op), explicit Delete
-// confirmation second.
-// Kept as a fallback — see _maintBuildThumbs comment above.
-async function _maintFindDuplicates() {
-    const btn = document.getElementById('maint-dedup-btn');
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = i18nT('maintenance.dedup.scanning', 'Scanning…');
-    }
-    showToast(
-        i18nT(
-            'maintenance.dedup.starting',
-            'Scanning files — this may take a while on the first run',
-        ),
-        'info',
-    );
-    try {
-        const r = await api.post('/api/maintenance/dedup/scan', {});
-        if (!r.duplicateSets?.length) {
-            showToast(
-                i18nTf(
-                    'maintenance.dedup.none',
-                    { scanned: r.scanned ?? 0 },
-                    `No duplicates found — scanned ${r.scanned ?? 0} files.`,
-                ),
-                'success',
-            );
-            return;
-        }
-        await openDedupSheet(r.duplicateSets);
-    } catch (e) {
-        showToast(e?.data?.error || e.message || 'Failed', 'error');
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.textContent = i18nT('maintenance.dedup.action', 'Scan');
-        }
-    }
-}
-
-function _formatBytesLocal(bytes) {
-    const n = Number(bytes) || 0;
-    if (n < 1024) return n + ' B';
-    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-    if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
-    return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
-}
-
-function _isImage(t) {
-    return /^(image|photo)/i.test(t || '');
-}
-function _isVideo(t) {
-    return /^video/i.test(t || '');
-}
-
-async function openDedupSheet(sets) {
-    const totalSets = sets.length;
-    const totalDupes = sets.reduce((s, x) => s + (x.count - 1), 0);
-    const totalReclaim = sets.reduce((s, x) => s + x.fileSize * (x.count - 1), 0);
-
-    // Default selection — keep the OLDEST (first by createdAt asc) of every
-    // set, mark the rest for deletion. Users can flip per-row before confirm.
-    const selected = new Set(); // ids marked FOR DELETION
-    for (const set of sets) {
-        for (let i = 1; i < set.files.length; i++) selected.add(set.files[i].id);
-    }
-
-    const renderRow = (file, set) => {
-        const isThumb = _isImage(file.fileType);
-        const isVideo = _isVideo(file.fileType);
-        // Server-side WebP thumbnail — way smaller than the full file and
-        // works for video previews too (first-frame extraction).
-        const _ftq = fileTokenQuery();
-        const fileUrl = `/files/${encodeURIComponent(file.filePath || '')}?inline=1${_ftq ? '&' + _ftq : ''}`;
-        const thumbUrl =
-            isThumb || isVideo ? `/api/thumbs/${encodeURIComponent(file.id)}?w=320` : null;
-        const thumb = thumbUrl
-            ? `<img loading="lazy" decoding="async" class="w-12 h-12 object-cover rounded-md bg-tg-bg/40" src="${escapeHtml(thumbUrl)}" alt="" onerror="this.style.display='none'">`
-            : `<div class="w-12 h-12 rounded-md bg-tg-bg/60 flex items-center justify-center text-tg-textSecondary"><i class="ri-file-line text-xl"></i></div>`;
-        const when = file.createdAt ? new Date(parseServerTime(file.createdAt)).toLocaleString() : '—';
-        const checked = selected.has(file.id) ? 'checked' : '';
-        return `
-            <label class="flex items-center gap-2 p-2 rounded-md hover:bg-tg-hover cursor-pointer" data-file-row="${file.id}">
-                <input type="checkbox" class="dedup-del" data-id="${file.id}" data-hash="${escapeHtml(set.hash)}" ${checked}>
-                ${thumb}
-                <div class="min-w-0 flex-1">
-                    <div class="text-sm text-tg-text truncate">${escapeHtml(file.fileName || '(unnamed)')}</div>
-                    <div class="text-xs text-tg-textSecondary truncate">${escapeHtml(file.groupName || file.groupId || '')} · ${when}</div>
-                </div>
-                <a href="${escapeHtml(fileUrl)}" target="_blank" rel="noopener"
-                   class="text-xs px-2 py-1 rounded-md border border-tg-border text-tg-textSecondary hover:text-tg-blue hover:border-tg-blue">
-                    <i class="ri-eye-line"></i>
-                </a>
-            </label>`;
-    };
-
-    const renderSet = (set) => `
-        <div class="bg-tg-bg/40 rounded-lg p-3 mb-3 border border-tg-border/40" data-set="${escapeHtml(set.hash)}">
-            <div class="flex items-center justify-between mb-2 gap-2">
-                <div class="text-xs text-tg-textSecondary">
-                    ${escapeHtml(
-                        i18nTf(
-                            'maintenance.dedup.set_header',
-                            { count: set.count, size: _formatBytesLocal(set.fileSize) },
-                            `${set.count} copies · ${_formatBytesLocal(set.fileSize)} each`,
-                        ),
-                    )}
-                </div>
-                <div class="flex items-center gap-1">
-                    <button type="button" class="text-xs px-2 py-0.5 rounded border border-tg-border text-tg-textSecondary hover:text-tg-blue hover:border-tg-blue"
-                            data-keep="oldest" data-hash="${escapeHtml(set.hash)}">
-                        <span data-i18n="maintenance.dedup.keep_oldest">Keep oldest</span>
-                    </button>
-                    <button type="button" class="text-xs px-2 py-0.5 rounded border border-tg-border text-tg-textSecondary hover:text-tg-blue hover:border-tg-blue"
-                            data-keep="newest" data-hash="${escapeHtml(set.hash)}">
-                        <span data-i18n="maintenance.dedup.keep_newest">Keep newest</span>
-                    </button>
-                </div>
-            </div>
-            <div class="space-y-1">${set.files.map((f) => renderRow(f, set)).join('')}</div>
-        </div>`;
-
-    const html = `
-        <div class="text-sm text-tg-text mb-2">
-            ${escapeHtml(
-                i18nTf(
-                    'maintenance.dedup.summary',
-                    { sets: totalSets, dupes: totalDupes, freed: _formatBytesLocal(totalReclaim) },
-                    `${totalSets} duplicate sets · ${totalDupes} extra copies · up to ${_formatBytesLocal(totalReclaim)} reclaimable`,
-                ),
-            )}
-        </div>
-        <p class="text-xs text-tg-textSecondary mb-3" data-i18n="maintenance.dedup.help_pick">Each set below contains byte-identical files. Tick the copies you want to delete; the rest are kept. Default selection deletes everything except the oldest copy.</p>
-        <div id="dedup-list" class="max-h-[60vh] overflow-y-auto pr-1">
-            ${sets.map(renderSet).join('')}
-        </div>
-        <div class="mt-3 flex items-center justify-between gap-3">
-            <div id="dedup-summary" class="text-xs text-tg-textSecondary"></div>
-            <div class="flex items-center gap-2">
-                <button id="dedup-cancel" type="button" class="tg-btn-secondary text-sm" data-i18n="maintenance.dedup.cancel">Cancel</button>
-                <button id="dedup-delete" type="button" class="tg-btn text-sm bg-red-600 hover:bg-red-700">
-                    <i class="ri-delete-bin-line mr-1"></i><span data-i18n="maintenance.dedup.delete">Delete selected</span>
-                </button>
-            </div>
-        </div>`;
-
-    const sheet = openSheet({
-        title: i18nT('maintenance.dedup.sheet_title', 'Duplicate files'),
-        content: html,
-        size: 'lg',
-    });
-
-    const root = sheet?.body || document;
-    const sumEl = root.querySelector('#dedup-summary');
-
-    const refreshSummary = () => {
-        const ids = [...root.querySelectorAll('.dedup-del:checked')].map((el) =>
-            Number(el.dataset.id),
-        );
-        let bytes = 0;
-        for (const set of sets) {
-            for (const f of set.files) if (ids.includes(f.id)) bytes += Number(f.fileSize) || 0;
-        }
-        if (sumEl) {
-            sumEl.textContent = i18nTf(
-                'maintenance.dedup.selected',
-                { count: ids.length, freed: _formatBytesLocal(bytes) },
-                `${ids.length} selected · ${_formatBytesLocal(bytes)} will be freed`,
-            );
-        }
-    };
-    root.querySelectorAll('.dedup-del').forEach((cb) =>
-        cb.addEventListener('change', refreshSummary),
-    );
-
-    // Quick "keep oldest/newest" per set — flips checkboxes in one click.
-    root.querySelectorAll('[data-keep]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            const hash = btn.dataset.hash;
-            const keep = btn.dataset.keep;
-            const set = sets.find((s) => s.hash === hash);
-            if (!set) return;
-            const sortedAsc = [...set.files].sort(
-                (a, b) => (a.createdAt || 0) - (b.createdAt || 0),
-            );
-            const keepId = (keep === 'newest' ? sortedAsc[sortedAsc.length - 1] : sortedAsc[0]).id;
-            for (const f of set.files) {
-                const cb = root.querySelector(`.dedup-del[data-id="${f.id}"]`);
-                if (cb) cb.checked = f.id !== keepId;
-            }
-            refreshSummary();
-        });
-    });
-
-    refreshSummary();
-
-    root.querySelector('#dedup-cancel')?.addEventListener('click', () => sheet?.close());
-    root.querySelector('#dedup-delete')?.addEventListener('click', async () => {
-        const ids = [...root.querySelectorAll('.dedup-del:checked')].map((el) =>
-            Number(el.dataset.id),
-        );
-        if (!ids.length) {
-            showToast(i18nT('maintenance.dedup.nothing', 'Nothing selected'), 'info');
-            return;
-        }
-        const ok = await confirmSheet({
-            title: i18nT('maintenance.dedup.confirm_title', 'Delete duplicate files?'),
-            body: deleteNote(
-                ids.length,
-                i18nTf(
-                    'maintenance.dedup.confirm_body',
-                    { n: ids.length },
-                    `Permanently delete ${ids.length} file(s) from disk and database?`,
-                ),
-            ),
-            confirmText: i18nT('maintenance.dedup.confirm_btn', 'Delete'),
-            destructive: true,
-        });
-        if (!ok) return;
-        try {
-            const r = await api.post('/api/maintenance/dedup/delete', { ids });
-            showToast(
-                i18nTf(
-                    'maintenance.dedup.deleted',
-                    { removed: r.removed, freed: _formatBytesLocal(r.freedBytes) },
-                    `Removed ${r.removed} files — freed ${_formatBytesLocal(r.freedBytes)}`,
-                ),
-                'success',
-            );
-            sheet?.close();
-        } catch (e) {
-            showToast(e?.data?.error || e.message || 'Failed', 'error');
-        }
-    });
-}
-
-// Settings → Maintenance buttons trigger fire-and-forget admin jobs.
-// Each handler does the up-front confirm dialog (where applicable) and
-// then POSTs the run endpoint; the backend returns 200 immediately and
-// the actual work runs in the background. Result toasts and re-enable
-// of the button live in `wireMaintenanceJobToasts()` (one set of WS
-// subscribers, fired by `${prefix}_done`) so a job started on a phone
-// re-paints the desktop's button when it finishes.
-async function maintVerifyFiles() {
-    try {
-        showToast(i18nT('maintenance.verify.running', 'Verifying files…'), 'info');
-        const r = await api.post('/api/maintenance/files/verify', {});
-        if (!r?.started && !r?.success) throw new Error('Failed to start');
-    } catch (e) {
-        if (e?.data?.code === 'ALREADY_RUNNING') {
-            showToast(
-                i18nT(
-                    'jobs.already_running',
-                    'Already running on another tab — waiting for it to finish.',
-                ),
-                'info',
-            );
-            return;
-        }
-        showToast(
-            i18nTf('maintenance.failed', { msg: e.message }, `Failed: ${e.message}`),
-            'error',
-        );
-    }
-}
-
-async function maintResyncDialogs() {
-    try {
-        showToast(i18nT('maintenance.resync.running', 'Resyncing dialogs…'), 'info');
-        const r = await api.post('/api/maintenance/resync-dialogs', {});
-        if (!r?.started && !r?.success) throw new Error('Failed to start');
-    } catch (e) {
-        if (e?.data?.code === 'ALREADY_RUNNING') {
-            showToast(
-                i18nT(
-                    'jobs.already_running',
-                    'Already running on another tab — waiting for it to finish.',
-                ),
-                'info',
-            );
-            return;
-        }
-        showToast(
-            i18nTf('maintenance.failed', { msg: e.message }, `Failed: ${e.message}`),
-            'error',
-        );
-    }
-}
-
-async function maintRestartMonitor() {
-    if (
-        !(await confirmSheet({
-            title: i18nT('maintenance.restart.title', 'Restart monitor'),
-            message: i18nT(
-                'maintenance.restart.confirm',
-                'Stop and restart the realtime monitor? In-flight downloads will be paused briefly.',
-            ),
-            confirmLabel: i18nT('maintenance.restart.action', 'Restart'),
-        }))
-    )
-        return;
-    try {
-        showToast(i18nT('maintenance.restart.running', 'Restarting monitor…'), 'info');
-        const r = await api.post('/api/maintenance/restart-monitor', { confirm: true });
-        if (!r?.started && !r?.success) throw new Error('Failed to start');
-    } catch (e) {
-        if (e?.data?.code === 'ALREADY_RUNNING') {
-            showToast(
-                i18nT(
-                    'jobs.already_running',
-                    'Already running on another tab — waiting for it to finish.',
-                ),
-                'info',
-            );
-            return;
-        }
-        showToast(
-            i18nTf('maintenance.failed', { msg: e.message }, `Failed: ${e.message}`),
-            'error',
-        );
     }
 }
 
@@ -2763,13 +2048,6 @@ function wireMaintenanceJobToasts() {
     _maintWsWired = true;
 
     // files/verify
-    wireJobButton({
-        btn: document.getElementById('maint-verify-btn'),
-        statusUrl: '/api/maintenance/files/verify/status',
-        eventPrefix: 'files_verify',
-        runUrl: '/api/maintenance/files/verify',
-        attachClick: false,
-    });
     ws.on('files_verify_done', (m) => {
         if (m?.error) {
             const msg = i18nTf('maintenance.failed', { msg: m.error }, `Failed: ${m.error}`);
@@ -2866,14 +2144,6 @@ function wireMaintenanceJobToasts() {
     });
 
     // restart-monitor
-    wireJobButton({
-        btn: document.getElementById('maint-restart-btn'),
-        statusUrl: '/api/maintenance/restart-monitor/status',
-        eventPrefix: 'restart_monitor',
-        runUrl: '/api/maintenance/restart-monitor',
-        runBody: { confirm: true },
-        attachClick: false,
-    });
     ws.on('restart_monitor_done', (m) => {
         if (m?.error) {
             showToast(
@@ -2893,13 +2163,6 @@ function wireMaintenanceJobToasts() {
     });
 
     // resync-dialogs
-    wireJobButton({
-        btn: document.getElementById('maint-resync-btn'),
-        statusUrl: '/api/maintenance/resync-dialogs/status',
-        eventPrefix: 'resync_dialogs',
-        runUrl: '/api/maintenance/resync-dialogs',
-        attachClick: false,
-    });
     ws.on('resync_dialogs_done', (m) => {
         if (m?.error) {
             showToast(
@@ -2917,530 +2180,8 @@ function wireMaintenanceJobToasts() {
             'success',
         );
     });
-
-    // auto-update — the click handler opens a sheet, so we only wire
-    // the disable-state hydration here. The `update_done` toast happens
-    // automatically; the watchtower restart usually kills the WS first.
-    wireJobButton({
-        btn: document.getElementById('maint-update-btn'),
-        statusUrl: '/api/auto-update/status',
-        eventPrefix: 'update',
-        runUrl: '/api/update',
-        attachClick: false,
-    });
 }
 
-// Kept as a fallback — see _maintBuildThumbs comment above.
-async function _maintBrowseLogs() {
-    try {
-        const r = await api.get('/api/maintenance/logs');
-        const files = r.files || [];
-        if (!files.length) {
-            showToast(i18nT('maintenance.logs.empty', 'No log files yet.'), 'info');
-            return;
-        }
-        const items = files
-            .map(
-                (f) => `
-            <div class="flex items-center justify-between gap-3 bg-tg-bg/40 rounded-lg p-3">
-                <div class="min-w-0">
-                    <div class="text-tg-text text-sm font-medium truncate">${escapeHtml(f.name)}</div>
-                    <div class="text-tg-textSecondary text-xs">${formatBytesShort(f.size)} · ${escapeHtml(new Date(f.modified).toLocaleString())}</div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    <button class="tg-btn-secondary text-xs px-3 py-1" data-log-view="${escapeHtml(f.name)}">
-                        ${escapeHtml(i18nT('maintenance.logs.view', 'View'))}
-                    </button>
-                    <a class="tg-btn-secondary text-xs px-3 py-1" href="/api/maintenance/logs/download?name=${encodeURIComponent(f.name)}&lines=10000" download="${escapeHtml(f.name)}">
-                        ${escapeHtml(i18nT('maintenance.logs.download', 'Download'))}
-                    </a>
-                </div>
-            </div>
-        `,
-            )
-            .join('');
-        openSheet({
-            title: i18nT('maintenance.logs.title', 'Log files'),
-            content: `<div class="space-y-2" id="maint-logs-list">${items}</div>
-                      <p class="text-xs text-tg-textSecondary mt-3" data-i18n="maintenance.logs.tail_help">Last 10,000 lines per file.</p>`,
-        });
-        // Wire the per-file "View" buttons inside the sheet — open a second
-        // sheet with the tail of the file in a <pre> for in-browser reading
-        // (no need to download + open a separate viewer).
-        setTimeout(() => {
-            document.querySelectorAll('#maint-logs-list [data-log-view]').forEach((btn) => {
-                btn.addEventListener('click', async () => {
-                    const name = btn.dataset.logView;
-                    btn.disabled = true;
-                    // 30 s ceiling on the read — large logs over a slow link
-                    // shouldn't lock the UI forever and an aborted fetch
-                    // releases the in-flight server-side stream.
-                    const ctrl = new AbortController();
-                    const timer = setTimeout(() => ctrl.abort(), 30000);
-                    try {
-                        const res = await fetch(
-                            `/api/maintenance/logs/download?name=${encodeURIComponent(name)}&lines=10000`,
-                            { signal: ctrl.signal },
-                        );
-                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                        const text = await res.text();
-                        openSheet({
-                            title: name,
-                            content: `
-                                <div class="flex items-center justify-end gap-2 mb-2">
-                                    <button class="tg-btn-secondary text-xs px-3 py-1" id="log-copy-btn">${escapeHtml(i18nT('maintenance.logs.copy', 'Copy'))}</button>
-                                    <a class="tg-btn-secondary text-xs px-3 py-1" href="/api/maintenance/logs/download?name=${encodeURIComponent(name)}&lines=10000" download="${escapeHtml(name)}">${escapeHtml(i18nT('maintenance.logs.download', 'Download'))}</a>
-                                </div>
-                                <pre id="log-pre" class="bg-tg-bg/60 rounded-lg p-3 text-[11px] font-mono text-tg-text whitespace-pre overflow-auto max-h-[70vh] leading-snug">${escapeHtml(text || i18nT('maintenance.logs.empty_tail', '(empty)'))}</pre>`,
-                        });
-                        // Auto-scroll to the bottom — the tail is what users care about.
-                        // Copy-to-clipboard for the visible content.
-                        setTimeout(() => {
-                            const pre = document.getElementById('log-pre');
-                            if (pre) pre.scrollTop = pre.scrollHeight;
-                            const cp = document.getElementById('log-copy-btn');
-                            cp?.addEventListener('click', async () => {
-                                try {
-                                    await navigator.clipboard.writeText(text);
-                                    showToast(
-                                        i18nT('maintenance.export.copied', 'Copied'),
-                                        'success',
-                                    );
-                                } catch {
-                                    showToast(
-                                        i18nT(
-                                            'maintenance.export.copy_manual',
-                                            'Press Ctrl/Cmd+C to copy',
-                                        ),
-                                        'info',
-                                    );
-                                }
-                            });
-                        }, 50);
-                    } catch (e) {
-                        const msg =
-                            e?.name === 'AbortError'
-                                ? i18nT(
-                                      'maintenance.logs.timeout',
-                                      'Log read timed out (file too large or server busy)',
-                                  )
-                                : e?.message || String(e);
-                        showToast(i18nTf('maintenance.failed', { msg }, `Failed: ${msg}`), 'error');
-                    } finally {
-                        clearTimeout(timer);
-                        btn.disabled = false;
-                    }
-                });
-            });
-        }, 50);
-    } catch (e) {
-        showToast(
-            i18nTf('maintenance.failed', { msg: e.message }, `Failed: ${e.message}`),
-            'error',
-        );
-    }
-}
-
-// Pretty-print JSON as a Telegram-styled collapsible tree. Each row gets:
-//   - A real chevron (▸ / ▾) instead of the default <details> triangle
-//     so a search hit can highlight the row without fighting native UA chrome.
-//   - Subtle indent guides via a left border on every level.
-//   - Monospace numbers + tabular-nums so digits align in long lists.
-//   - Per-row data attrs (`data-key-path`, `data-value-text`) so the
-//     search filter can hide rows that don't match without re-rendering.
-//   - Copy button revealed on hover for individual leaf values.
-//
-// No third-party dep; everything reuses the existing Tailwind / `--tg-*`
-// palette so the tree picks up dark/light theme overrides automatically.
-function _renderJsonTree(value, key = null, path = '$') {
-    const isLeaf = (v) => v === null || typeof v !== 'object';
-    const wrap = (cls, content) => `<span class="${cls}">${content}</span>`;
-    const fullPath =
-        key === null
-            ? path
-            : Number.isInteger(key)
-              ? `${path}[${key}]`
-              : `${path}.${escapeHtml(String(key))}`;
-    const keyTok =
-        key === null
-            ? ''
-            : `<span class="text-tg-blue/90 font-medium">"${escapeHtml(String(key))}"</span><span class="text-tg-textSecondary">: </span>`;
-
-    // Leaves render inline.
-    let valTok = '';
-    let valText = '';
-    if (value === null) {
-        valTok = wrap('text-tg-textSecondary italic', 'null');
-        valText = 'null';
-    } else if (typeof value === 'boolean') {
-        valTok = wrap('text-purple-300', String(value));
-        valText = String(value);
-    } else if (typeof value === 'number') {
-        valTok = wrap('text-tg-orange tabular-nums', String(value));
-        valText = String(value);
-    } else if (typeof value === 'string') {
-        const safe = escapeHtml(value);
-        valTok = wrap('text-tg-green break-all', `"${safe}"`);
-        valText = value;
-    }
-    if (valTok) {
-        return `<div class="json-row group flex items-start gap-1 px-1 py-0.5 rounded hover:bg-tg-hover/40" data-key-path="${escapeHtml(fullPath)}" data-value-text="${escapeHtml(valText.slice(0, 200))}">
-            <span class="json-row-content flex-1 min-w-0 break-words">${keyTok}${valTok}</span>
-            <button type="button" class="json-copy opacity-0 group-hover:opacity-100 text-[10px] px-1 py-0.5 rounded text-tg-textSecondary hover:text-tg-blue hover:bg-tg-bg/60 transition-opacity"
-                data-copy="${escapeHtml(valText)}" title="${escapeHtml(i18nT('maintenance.config.copy_value', 'Copy value'))}">
-                <i class="ri-clipboard-line"></i>
-            </button>
-        </div>`;
-    }
-
-    // Containers — collapsible with explicit chevron we control.
-    const isArr = Array.isArray(value);
-    const entries = isArr ? value.map((v, i) => [i, v]) : Object.entries(value);
-    const open = '<span class="text-tg-textSecondary">' + (isArr ? '[' : '{') + '</span>';
-    const close = '<span class="text-tg-textSecondary">' + (isArr ? ']' : '}') + '</span>';
-    if (!entries.length) {
-        return `<div class="json-row flex items-center gap-1 px-1 py-0.5" data-key-path="${escapeHtml(fullPath)}">
-            ${keyTok}${open}${close}
-        </div>`;
-    }
-    const children = entries
-        .map(
-            ([k, v], i) =>
-                `<div class="json-child" data-child>${_renderJsonTree(v, k, fullPath)}<span class="text-tg-textSecondary/60">${i < entries.length - 1 ? ',' : ''}</span></div>`,
-        )
-        .join('');
-    return `<details class="json-node" data-key-path="${escapeHtml(fullPath)}" open>
-        <summary class="json-summary list-none cursor-pointer flex items-center gap-1 px-1 py-0.5 rounded hover:bg-tg-hover/40 select-none">
-            <i class="json-chev ri-arrow-down-s-line text-sm text-tg-textSecondary shrink-0 transition-transform"></i>
-            <span class="flex-1 min-w-0 break-words">${keyTok}${open}<span class="text-tg-textSecondary text-[10px] mx-1 tabular-nums">${entries.length}</span>${close}</span>
-        </summary>
-        <div class="json-children pl-3 ml-1.5 border-l border-tg-border/30">${children}</div>
-    </details>`;
-}
-
-async function maintViewConfig() {
-    try {
-        const res = await fetch('/api/maintenance/config/raw');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const text = await res.text();
-        let tree;
-        try {
-            tree = _renderJsonTree(JSON.parse(text));
-        } catch {
-            // Server returned non-JSON (rare) — fall back to a plain pre.
-            tree = `<pre class="text-xs whitespace-pre-wrap">${escapeHtml(text)}</pre>`;
-        }
-        openSheet({
-            title: i18nT('maintenance.config.title', 'View config.json'),
-            size: 'lg',
-            content: `
-                <div class="flex flex-wrap items-center gap-2 mb-3">
-                    <div class="relative flex-1 min-w-[200px]">
-                        <i class="ri-search-line absolute left-3 top-1/2 -translate-y-1/2 text-tg-textSecondary text-sm" aria-hidden="true"></i>
-                        <input type="search" id="config-search" autocomplete="off"
-                            data-i18n-placeholder="maintenance.config.search"
-                            placeholder="${escapeHtml(i18nT('maintenance.config.search', 'Search keys or values…'))}"
-                            class="tg-input w-full pl-9 pr-3 text-xs h-8">
-                    </div>
-                    <button data-config-collapse class="tg-btn-secondary text-xs px-3 h-8 inline-flex items-center gap-1">
-                        <i class="ri-contract-up-down-line"></i>${escapeHtml(i18nT('maintenance.config.collapse_all', 'Collapse'))}
-                    </button>
-                    <button data-config-expand class="tg-btn-secondary text-xs px-3 h-8 inline-flex items-center gap-1">
-                        <i class="ri-expand-up-down-line"></i>${escapeHtml(i18nT('maintenance.config.expand_all', 'Expand'))}
-                    </button>
-                    <button data-config-copy class="tg-btn-secondary text-xs px-3 h-8 inline-flex items-center gap-1">
-                        <i class="ri-clipboard-line"></i>${escapeHtml(i18nT('maintenance.logs.copy', 'Copy'))}
-                    </button>
-                    <button data-config-download class="tg-btn-secondary text-xs px-3 h-8 inline-flex items-center gap-1">
-                        <i class="ri-download-line"></i>${escapeHtml(i18nT('maintenance.config.download', 'Download'))}
-                    </button>
-                </div>
-                <div id="maint-config-tree" class="text-[12px] font-mono bg-tg-bg/60 rounded-xl p-4 overflow-auto max-h-[60vh] leading-relaxed border border-tg-border/40">${tree}</div>
-                <div class="flex items-center justify-between gap-2 mt-3 text-[11px] text-tg-textSecondary">
-                    <span class="inline-flex items-center gap-1.5">
-                        <i class="ri-shield-check-line text-tg-green"></i>
-                        <span data-i18n="maintenance.config.redacted_help">Sensitive fields (apiHash, password hash, proxy password) are redacted.</span>
-                    </span>
-                    <span id="config-match-count" class="tabular-nums"></span>
-                </div>`,
-        });
-        setTimeout(() => {
-            const root = document.getElementById('maint-config-tree');
-            if (!root) return;
-            const expandAll = (open) =>
-                root.querySelectorAll('details.json-node').forEach((d) => (d.open = open));
-            document
-                .querySelector('[data-config-collapse]')
-                ?.addEventListener('click', () => expandAll(false));
-            document
-                .querySelector('[data-config-expand]')
-                ?.addEventListener('click', () => expandAll(true));
-            document.querySelector('[data-config-copy]')?.addEventListener('click', async () => {
-                try {
-                    await navigator.clipboard.writeText(text);
-                    showToast(i18nT('maintenance.export.copied', 'Copied'), 'success');
-                } catch {
-                    showToast(
-                        i18nT('maintenance.export.copy_manual', 'Press Ctrl/Cmd+C to copy'),
-                        'info',
-                    );
-                }
-            });
-            document.querySelector('[data-config-download]')?.addEventListener('click', () => {
-                const blob = new Blob([text], { type: 'application/json' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `config-${new Date().toISOString().slice(0, 10)}.json`;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                URL.revokeObjectURL(url);
-            });
-            // Per-leaf "copy value" buttons.
-            root.addEventListener('click', async (e) => {
-                const btn = e.target.closest('.json-copy');
-                if (!btn) return;
-                e.preventDefault();
-                e.stopPropagation();
-                try {
-                    await navigator.clipboard.writeText(btn.dataset.copy || '');
-                    showToast(i18nT('maintenance.export.copied', 'Copied'), 'success');
-                } catch {
-                    showToast(
-                        i18nT('maintenance.export.copy_manual', 'Press Ctrl/Cmd+C to copy'),
-                        'info',
-                    );
-                }
-            });
-            // Live filter — hides rows that don't match the query.
-            // Matches against either the dotted key path (`web.shareSecret`) or
-            // the stringified leaf value. Container nodes whose children all
-            // get hidden also collapse out of the way.
-            const search = document.getElementById('config-search');
-            const matchCount = document.getElementById('config-match-count');
-            let searchTimer = null;
-            const applyFilter = (q) => {
-                q = String(q || '')
-                    .trim()
-                    .toLowerCase();
-                let matches = 0;
-                const allRows = root.querySelectorAll('.json-row, details.json-node');
-                if (!q) {
-                    allRows.forEach((el) => el.classList.remove('hidden'));
-                    if (matchCount) matchCount.textContent = '';
-                    return;
-                }
-                // Walk depth-first; a container is visible iff itself or any
-                // descendant matches the query.
-                const matchesRow = (el) => {
-                    const path = (el.dataset.keyPath || '').toLowerCase();
-                    const val = (el.dataset.valueText || '').toLowerCase();
-                    return path.includes(q) || val.includes(q);
-                };
-                const visit = (el) => {
-                    let visible = false;
-                    const children = el.querySelectorAll(':scope > .json-children > [data-child]');
-                    if (children.length) {
-                        children.forEach((child) => {
-                            const innerNode = child.querySelector(
-                                ':scope > details.json-node, :scope > .json-row',
-                            );
-                            if (!innerNode) return;
-                            const childVisible = visit(innerNode);
-                            child.classList.toggle('hidden', !childVisible);
-                            if (childVisible) visible = true;
-                        });
-                    } else if (el.classList.contains('json-row')) {
-                        visible = matchesRow(el);
-                    }
-                    // Self can also match by its summary (e.g. searching 'web' on the {web:…} container)
-                    if (!visible && matchesRow(el)) visible = true;
-                    el.classList.toggle('hidden', !visible);
-                    if (
-                        visible &&
-                        (el.classList.contains('json-row') ||
-                            !el.querySelectorAll(
-                                ':scope > .json-children > [data-child] > .json-row, :scope > .json-children > [data-child] > details',
-                            ).length)
-                    )
-                        matches += 1;
-                    if (visible && el.tagName === 'DETAILS') el.open = true;
-                    return visible;
-                };
-                root.querySelectorAll(':scope > details.json-node, :scope > .json-row').forEach(
-                    visit,
-                );
-                if (matchCount)
-                    matchCount.textContent = i18nTf(
-                        'maintenance.config.matches',
-                        { n: matches },
-                        `${matches} match${matches === 1 ? '' : 'es'}`,
-                    );
-            };
-            search?.addEventListener('input', () => {
-                if (searchTimer) clearTimeout(searchTimer);
-                searchTimer = setTimeout(() => applyFilter(search.value), 120);
-            });
-        }, 60);
-    } catch (e) {
-        showToast(
-            i18nTf('maintenance.failed', { msg: e.message }, `Failed: ${e.message}`),
-            'error',
-        );
-    }
-}
-
-async function maintExportSession() {
-    let accounts = [];
-    try {
-        accounts = await api.get('/api/accounts');
-    } catch (e) {
-        showToast(
-            i18nTf('maintenance.failed', { msg: e.message }, `Failed: ${e.message}`),
-            'error',
-        );
-        return;
-    }
-    if (!accounts.length) {
-        showToast(i18nT('maintenance.export.empty', 'No saved accounts to export.'), 'info');
-        return;
-    }
-    const opts = accounts
-        .map(
-            (a) =>
-                `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name || a.id)} · ${escapeHtml(a.id)}</option>`,
-        )
-        .join('');
-    const html = `
-        <div class="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 p-3">
-            <div class="flex items-start gap-2">
-                <i class="ri-error-warning-line text-red-400 text-base mt-0.5"></i>
-                <div>
-                    <div class="text-red-300 text-sm font-medium">${escapeHtml(i18nT('maintenance.export.warn_title', 'Sensitive — full account access'))}</div>
-                    <p class="text-xs text-red-200/90 mt-1 leading-snug">${escapeHtml(
-                        i18nT(
-                            'maintenance.export.warn',
-                            'Anyone with this string can act as the account. Treat it like a password.',
-                        ),
-                    )}</p>
-                </div>
-            </div>
-        </div>
-        <label class="text-tg-text text-sm block mb-1" data-i18n="maintenance.export.pick">Account</label>
-        <select id="maint-export-pick" class="tg-input w-full text-sm mb-3">${opts}</select>
-        <button id="maint-export-do" class="tg-btn w-full text-sm">${escapeHtml(i18nT('maintenance.export.action', 'Export'))}</button>
-        <div id="maint-export-out" class="mt-3 hidden">
-            <label class="text-tg-text text-sm block mb-1" data-i18n="maintenance.export.string">Session string</label>
-            <div class="relative">
-                <textarea id="maint-export-str" class="tg-input w-full text-xs font-mono blur-sm focus:blur-none transition-all" rows="6" readonly aria-label="Encrypted session string — click reveal to see"></textarea>
-                <button id="maint-export-reveal" class="absolute inset-0 w-full h-full flex items-center justify-center bg-tg-bg/80 backdrop-blur-sm rounded-lg text-tg-text text-sm font-medium hover:bg-tg-bg/60 transition">
-                    <i class="ri-eye-line mr-2"></i>${escapeHtml(i18nT('maintenance.export.reveal', 'Click to reveal'))}
-                </button>
-            </div>
-            <div class="flex items-center gap-2 mt-2">
-                <button id="maint-export-copy" class="tg-btn-secondary flex-1 text-xs">${escapeHtml(i18nT('maintenance.export.copy', 'Copy to clipboard'))}</button>
-                <button id="maint-export-clear" class="tg-btn-secondary text-xs px-3" title="${escapeHtml(i18nT('maintenance.export.clear', 'Clear from screen'))}"><i class="ri-eye-close-line"></i></button>
-            </div>
-            <p class="text-[10px] text-tg-textSecondary mt-2" data-i18n="maintenance.export.auto_clear_help">The string auto-clears from the screen after 60 seconds. Copy it somewhere safe before then.</p>
-        </div>`;
-    openSheet({
-        title: i18nT('maintenance.export.title', 'Export Telegram session'),
-        content: html,
-    });
-    // The sheet body is appended synchronously to document.body, so its
-    // children are queryable on the next tick.
-    setTimeout(() => {
-        const doBtn = document.getElementById('maint-export-do');
-        const pick = document.getElementById('maint-export-pick');
-        const out = document.getElementById('maint-export-out');
-        const str = document.getElementById('maint-export-str');
-        const copy = document.getElementById('maint-export-copy');
-        if (doBtn)
-            doBtn.addEventListener('click', async () => {
-                // Force the user to retype their dashboard password — exporting
-                // a session string lets the holder act as the account, so cookie
-                // alone is not enough proof of identity.
-                const password = await promptSheet({
-                    title: i18nT('maintenance.export.title', 'Export Telegram session'),
-                    message: i18nT(
-                        'maintenance.export.password_prompt',
-                        'Enter your dashboard password to export the session string:',
-                    ),
-                    inputType: 'password',
-                    confirmLabel: i18nT('maintenance.export.action', 'Export'),
-                });
-                if (password == null || password === '') return;
-                doBtn.disabled = true;
-                try {
-                    const r = await api.post('/api/maintenance/session/export', {
-                        confirm: true,
-                        accountId: pick.value,
-                        password,
-                    });
-                    if (str) str.value = r.session || '';
-                    if (out) out.classList.remove('hidden');
-                    // Auto-clear after 60 s — even if the user walks away, the
-                    // sensitive string doesn't sit on the screen forever.
-                    if (autoClearTimer) clearTimeout(autoClearTimer);
-                    autoClearTimer = setTimeout(() => {
-                        if (str) str.value = '';
-                        if (out) out.classList.add('hidden');
-                        showToast(
-                            i18nT(
-                                'maintenance.export.cleared',
-                                'Session string cleared from screen',
-                            ),
-                            'info',
-                        );
-                    }, 60 * 1000);
-                } catch (e) {
-                    showToast(
-                        i18nTf('maintenance.failed', { msg: e.message }, `Failed: ${e.message}`),
-                        'error',
-                    );
-                } finally {
-                    doBtn.disabled = false;
-                }
-            });
-        // Reveal — drop the blur + remove the cover button so the textarea
-        // is readable. One-shot per export.
-        const reveal = document.getElementById('maint-export-reveal');
-        if (reveal)
-            reveal.addEventListener('click', () => {
-                str?.classList.remove('blur-sm');
-                reveal.remove();
-            });
-        // Manual clear button — wipe the string immediately.
-        const clearBtn = document.getElementById('maint-export-clear');
-        if (clearBtn)
-            clearBtn.addEventListener('click', () => {
-                if (str) str.value = '';
-                if (out) out.classList.add('hidden');
-                if (autoClearTimer) {
-                    clearTimeout(autoClearTimer);
-                    autoClearTimer = null;
-                }
-                showToast(
-                    i18nT('maintenance.export.cleared', 'Session string cleared from screen'),
-                    'info',
-                );
-            });
-        if (copy)
-            copy.addEventListener('click', async () => {
-                try {
-                    await navigator.clipboard.writeText(str.value);
-                    showToast(i18nT('maintenance.export.copied', 'Copied'), 'success');
-                } catch {
-                    str.select();
-                    showToast(
-                        i18nT('maintenance.export.copy_manual', 'Press Ctrl/Cmd+C to copy'),
-                        'info',
-                    );
-                }
-            });
-    }, 50);
-}
 let autoClearTimer = null;
 
 async function maintRevokeAllSessions() {

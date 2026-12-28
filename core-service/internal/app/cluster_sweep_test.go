@@ -189,6 +189,31 @@ func TestClusterSweepFindsAndResolvesCrossPeerDuplicates(t *testing.T) {
 	}
 	// The peer's deletion reaches the catalog cache through the change feed.
 	waitClusterRow(t, a, bid.PeerID, "", 0)
+
+	// Both can be brought back.
+	for _, app := range []*App{a, b} {
+		if got := trashText(t, app, `SELECT COUNT(*) FROM tgdl_trash`); got != "1" {
+			t.Fatal("not in the trash:", got)
+		}
+	}
+	// What waited for a peer is deleted when it is back, unless that is long ago.
+	insertClusterDownload(t, b, 8, "later.bin", "h3", 2048)
+	insertClusterDownload(t, b, 10, "old.bin", "h4", 2048)
+	for _, id := range []int64{8, 10, 77} {
+		if _, err := a.cluster.EnqueuePeerDelete(ctx, bid.PeerID, id, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trashExec(t, a, `UPDATE peer_delete_jobs SET created_at=1 WHERE remote_id=10`)
+	if err := a.deleteOnPeersLater(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := trashText(t, b, `SELECT id FROM downloads`); got != "10" {
+		t.Fatal("the peer has", got)
+	}
+	if got := trashText(t, a, `SELECT remote_id||status FROM peer_delete_jobs ORDER BY remote_id`); got != "8done\n9pending\n10pending\n77done" {
+		t.Fatal(got)
+	}
 }
 
 func TestClusterSweepIsSingleFlightAndPeerDeleteRequiresSignature(t *testing.T) {

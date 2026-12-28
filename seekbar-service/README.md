@@ -11,29 +11,26 @@ standalone with any backend that can speak HTTP.
 
 ## Why a separate service
 
-- **Cross-platform** — Linux (x86_64 + ARM 32/64 → Raspberry Pi, NAS),
-  macOS, Windows, Docker. Multi-arch Docker images (`amd64` + `arm64`).
+- **Cross-platform** — Linux, macOS, Windows, Docker, see the
+  [build matrix](#build-matrix). Multi-arch Docker images (`amd64` + `arm64`).
 - **One binary** — no Python venv, no Node runtime, no JVM. Static Go
-  build links nothing but libc; the only external dependency is the
-  `ffmpeg` / `ffprobe` pair on `PATH`.
-- **Stable contract** — the JSON sidecar + sprite filename layout is
-  versioned, so a frontend that integrates against v1 keeps working when
-  the service upgrades.
-- **Scale** — designed for 100 000+ legacy clips plus a constant trickle
-  of new downloads. Concurrency is bounded by the worker pool; the
-  backfill CLI streams files one at a time so RAM stays flat regardless
-  of library size.
+  build; the only external dependency is the `ffmpeg` / `ffprobe` pair on
+  `PATH`.
+- **Versioned metadata** — the JSON file beside each sprite has a
+  `version` field.
+- **Bounded work** — the worker pool limits how many videos are worked on
+  at once. The list of waiting jobs is kept in memory.
 
 ## Features
 
 | Capability                  | Notes                                                                 |
 |-----------------------------|-----------------------------------------------------------------------|
-| WebP sprite sheet           | libwebp encode in-process; JPEG fallback when ffmpeg lacks libwebp     |
-| Deterministic metadata JSON | One sidecar per video; includes cols / rows / interval / source hash  |
+| WebP sprite sheet           | Encoded by ffmpeg, which needs libwebp; or JPEG with `SEEKBAR_FORMAT=jpeg` |
+| Metadata JSON               | One sidecar per video; includes cols / rows / interval / source hash  |
 | Live + backfill workflows   | HTTP API for new clips; CLI / batch endpoint for legacy backfill      |
-| Job tracking                | Pending / running / done / failed / cancelled per submission           |
+| Job tracking                | Pending / running / done / failed / cancelled per submission, in memory only |
 | Hardware acceleration       | Auto-detect → CUDA / QSV / VAAPI / VideoToolbox / V4L2 M2M; CPU fallback |
-| Atomic writes               | `.tmp.<rand>` → fsync → rename; a crash mid-write never poisons cache |
+| Atomic writes               | `.tmp.<rand>` → fsync → rename; a crash mid-write leaves no half sprite |
 | Overwrite policy            | `never` / `if-changed` (source size+mtime) / `always`                 |
 | Multi-arch container        | One image runs on x86 servers AND ARM NAS / Pi 4 / Pi 5                |
 | Structured logs             | Plain text or JSON; configurable level                                |
@@ -63,7 +60,8 @@ curl -sSL http://localhost:8089/meta/clip-001   | jq
 
 ### docker-compose
 
-Copy `.env.example` → `.env`, edit, then:
+Edit `docker-compose.yml`: uncomment `build: .`, or put
+`ghcr.io/botnick/tgdl-seekbar:latest` as the image, and set the folders. Then:
 
 ```bash
 docker compose up -d
@@ -234,31 +232,32 @@ drains.
 
 ### Backfilling 100 000+ legacy clips
 
-Two patterns work well:
+There are two ways:
 
 1. **From your app's database** — generate a JSON-lines stream of
    `{"video_id":..., "path":...}` and pipe it into `seekbar-cli --stdin`.
-   Memory stays flat because the CLI reads one line at a time.
 2. **From a filesystem tree** — `seekbar-cli --dir /videos` walks the
-   tree with `filepath.WalkDir`, which is also constant-memory. Run
-   under tmux/systemd; the operator can `pkill -INT seekbar-cli` to
-   pause and re-run later (already-done sprites are skipped via the
-   `if-changed` policy).
+   tree. The name of the file without its extension becomes the video ID,
+   so two files of the same name in different folders share one sprite.
 
-Both modes honour `SEEKBAR_CONCURRENCY` so a 16-core NAS can grind in
-parallel; a Pi 4 should leave it at 2.
+Both read the whole list first and keep it in memory, then start to work.
+The CLI is in the Docker image; for other systems build it (`make`).
+You can stop the CLI and run it again later: sprites that are done are
+skipped with the `if-changed` policy. `SEEKBAR_CONCURRENCY` (default 2)
+says how many videos are worked on at once.
 
 ## Hardware acceleration
 
 Set `SEEKBAR_HWACCEL=auto` (the default) and the service:
 
 1. Asks `ffmpeg -hwaccels` for the compiled-in backend list.
-2. Probes each candidate with a 40 ms lavfi-null encode (5 s timeout).
+2. Probes each candidate with a tiny ffmpeg run (5 s timeout); for
+   `v4l2m2m` it only looks for a `/dev/video*` device.
 3. Picks the first match in the platform's preference order:
-   - Linux x86_64 → `cuda` → `vaapi` → `qsv`
+   - Linux x86_64 → `vaapi` → `cuda` → `qsv`
    - Linux ARM    → `v4l2m2m` → `vaapi` (Pi 4 / Pi 5 / Rockchip)
    - macOS         → `videotoolbox`
-   - Windows       → `cuda` → `qsv` → `d3d11va`
+   - Windows       → `d3d11va` → `cuda` → `qsv`
 4. Falls back silently to CPU when nothing works.
 
 Force a specific backend with `SEEKBAR_HWACCEL=vaapi` (or `cuda`, `qsv`,
@@ -314,26 +313,22 @@ defaults, defaults work out of the box on any host with `ffmpeg` on
   `.tmp.<hex>` next to the destination, fsynced, then renamed. A crash
   or `docker kill` between writes leaves the previous good sprite in
   place.
-- **Determinism** — same source bytes + same config produces a
-  byte-identical sprite. Useful for content-addressable caching layers.
-- **NAS / mounted volume safe** — file ops use rename-within-dir so the
-  output can live on NFS / SMB / Docker bind mount without crossing
-  filesystem boundaries.
-- **Metrics** — the `/v1/stats` endpoint returns counters in a
-  Prometheus-friendly JSON shape; wrap it with a Prometheus scrape
-  config if you need a dashboard. (Native `/metrics` text exposition is
-  a planned add-on.)
+- **Mounted volumes** — files are renamed within the output folder, so it
+  can be on another file system than the videos.
+- **Metrics** — `/v1/stats` returns counters as JSON. There is no
+  Prometheus endpoint.
 
 ## Build matrix
 
-| OS / Arch          | Status | Notes |
-|--------------------|--------|-------|
-| linux/amd64        | ✅     | Primary target |
-| linux/arm64        | ✅     | Pi 4 / Pi 5 64-bit, AWS Graviton, ARM NAS |
-| linux/arm/v7       | ✅ via Go | Build with `GOOS=linux GOARCH=arm GOARM=7` |
-| darwin/amd64       | ✅     | Intel Mac |
-| darwin/arm64       | ✅     | Apple Silicon |
-| windows/amd64      | ✅     | `seekbar-server.exe` / `seekbar-cli.exe` |
+| OS / Arch          | Released | Notes |
+|--------------------|----------|-------|
+| linux/amd64        | Binary, Docker image | |
+| linux/arm64        | Binary, Docker image | Pi 4 / Pi 5 64-bit, ARM NAS |
+| linux/386          | Binary   | 32-bit x86 |
+| darwin/arm64       | Binary   | Apple Silicon |
+| windows/amd64, windows/arm64 | Binary | `seekbar-server.exe` |
+| darwin/amd64       | No       | Intel Mac: `make mac-x64` |
+| linux/arm/v7       | No       | Build with `GOOS=linux GOARCH=arm GOARM=7` |
 
 ## Licence
 

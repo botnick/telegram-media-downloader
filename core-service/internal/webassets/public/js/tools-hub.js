@@ -251,26 +251,11 @@ const LOADERS = {
         let line =
             s.finishedAt || s.lastCheckedAt ? lastRun(s.finishedAt || s.lastCheckedAt) : never();
         let tone = 'muted';
-        let attention = null;
         if (s.error) {
             line = String(s.error);
             tone = 'bad';
-        } else if (s.candidates > 0) {
-            line = i18nTf(
-                'tools.nsfw.review',
-                { n: num(s.candidates) },
-                `${num(s.candidates)} to review`,
-            );
-            tone = 'warn';
-            attention = {
-                text: i18nTf(
-                    'tools.attn.nsfw_review',
-                    { n: num(s.candidates) },
-                    `${num(s.candidates)} photos may not be 18+`,
-                ),
-                tone: 'warn',
-                label: i18nT('tools.run.review', 'Review'),
-            };
+        } else if (s.keep > 0) {
+            line = i18nTf('nsfw.found', { n: num(s.keep) }, `${num(s.keep)} look like adult content`);
         }
         return {
             running: !!s.running,
@@ -278,7 +263,6 @@ const LOADERS = {
             counts: countsOf(s),
             line,
             tone,
-            attention,
             run: { label: RUN.scan(), icon: 'ri-search-line', url: '/api/maintenance/nsfw/scan' },
             stop: '/api/maintenance/nsfw/scan/cancel',
         };

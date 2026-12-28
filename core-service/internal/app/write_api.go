@@ -523,8 +523,8 @@ func newGroupFilters() map[string]any {
 func decodeConfigPatch(w http.ResponseWriter, r *http.Request, dst *map[string]any) error {
 	contentType := strings.TrimSpace(strings.ToLower(r.Header.Get("Content-Type")))
 	if contentType != "" && !strings.Contains(contentType, "application/json") {
-		*dst = map[string]any{}
-		return nil
+		writeJSONError(w, http.StatusUnsupportedMediaType, "Send JSON")
+		return errors.New("not JSON")
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
 	if err != nil {

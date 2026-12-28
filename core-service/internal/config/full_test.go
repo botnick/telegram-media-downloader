@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 func TestFromFullEnvRequiresDataDirAndNormalizesPort(t *testing.T) {
 	env := map[string]string{"TGDL_DATA_DIR": "/tmp/tgdl", "PORT": "3010"}
@@ -42,6 +45,9 @@ func TestFullConfigBindAddress(t *testing.T) {
 }
 
 func TestFullEnvReadsSplitDiskDownloadsDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX paths")
+	}
 	env := map[string]string{"TGDL_DATA_DIR": "/data", "TGDL_DOWNLOADS_DIR": "/mnt/hdd/downloads"}
 	cfg, err := FromFullEnv(func(k string) string { return env[k] })
 	if err != nil || cfg.DownloadsDir != "/mnt/hdd/downloads" {

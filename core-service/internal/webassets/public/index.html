@@ -820,10 +820,6 @@
                             <i class="ri-key-2-line" aria-hidden="true"></i>
                             <span data-i18n="settings.tg_api">Telegram API</span>
                         </button>
-                        <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-federation" aria-selected="false">
-                            <i class="ri-broadcast-line" aria-hidden="true"></i>
-                            <span data-i18n="settings.federation">Federation</span>
-                        </button>
                         <button type="button" role="tab" data-admin-only class="settings-chip" data-chip="card-download" aria-selected="false">
                             <i class="ri-download-line" aria-hidden="true"></i>
                             <span data-i18n="settings.download">Download</span>
@@ -1024,11 +1020,6 @@
                                         <input id="setting-adv-scaler-sec" type="number" min="1" max="600" class="tg-input w-full text-sm" placeholder="5">
                                         <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.scaler_sec_help">How often to add/remove workers based on queue depth.</p>
                                     </div>
-                                    <div>
-                                        <label for="setting-adv-idle-sleep-ms" class="text-tg-text text-xs block mb-1" data-i18n="settings.advanced.idle_sleep">Idle sleep (ms)</label>
-                                        <input id="setting-adv-idle-sleep-ms" type="number" min="50" max="10000" class="tg-input w-full text-sm" placeholder="200">
-                                        <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.idle_sleep_help">Worker pause when no job is queued. Lower = snappier.</p>
-                                    </div>
                                 </div>
                             </div>
 
@@ -1048,7 +1039,7 @@
                                     <div>
                                         <label for="setting-adv-forward-queue-size" class="text-tg-text text-xs block mb-1" data-i18n="settings.advanced.forward_queue_size">Forward queue capacity</label>
                                         <input id="setting-adv-forward-queue-size" type="number" min="1" max="10000" class="tg-input w-full text-sm" placeholder="256">
-                                        <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.forward_queue_size_help">Maximum pending and active jobs. Jobs over the limit are recorded as failed.</p>
+                                        <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.forward_queue_size_help">Maximum pending and active jobs. More files wait until there is room.</p>
                                     </div>
                                     <div>
                                         <label for="setting-adv-forward-interval-sec" class="text-tg-text text-xs block mb-1" data-i18n="settings.advanced.forward_interval">Start interval (seconds)</label>
@@ -1096,38 +1087,12 @@
                                     <div>
                                         <label for="setting-adv-short-break" class="text-tg-text text-xs block mb-1" data-i18n="settings.advanced.short_break">Short break every N msgs</label>
                                         <input id="setting-adv-short-break" type="number" min="0" max="100000" class="tg-input w-full text-sm" placeholder="100">
-                                        <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.short_break_help">2-5s scrolling pause. 0 disables.</p>
+                                        <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.short_break_help">A pause of 2 seconds after this many messages. 0 for none.</p>
                                     </div>
                                     <div>
                                         <label for="setting-adv-long-break" class="text-tg-text text-xs block mb-1" data-i18n="settings.advanced.long_break">Long break every N msgs</label>
                                         <input id="setting-adv-long-break" type="number" min="0" max="1000000" class="tg-input w-full text-sm" placeholder="1000">
-                                        <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.long_break_help">60-120s coffee break. 0 disables. Helps avoid bans.</p>
-                                    </div>
-                                </div>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
-                                    <div class="flex items-start justify-between gap-3 py-1 sm:col-span-2">
-                                        <div class="min-w-0">
-                                            <div class="text-tg-text text-sm" data-i18n="settings.advanced.auto_first_backfill">Auto-backfill on first add</div>
-                                            <p class="text-[10px] text-tg-textSecondary mt-0.5" data-i18n="settings.advanced.auto_first_backfill_help">When you add a brand-new group, automatically pull the most recent N messages so the gallery isn't empty. Disable to keep the manual flow.</p>
-                                        </div>
-                                        <div id="setting-adv-auto-first-backfill" class="tg-toggle shrink-0 mt-0.5"></div>
-                                    </div>
-                                    <div>
-                                        <label for="setting-adv-auto-first-limit" class="text-tg-text text-xs block mb-1" data-i18n="settings.advanced.auto_first_limit">Auto-backfill limit</label>
-                                        <input id="setting-adv-auto-first-limit" type="number" min="0" max="10000" class="tg-input w-full text-sm" placeholder="100">
-                                        <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.auto_first_limit_help">Messages to pull on first add. 0 disables.</p>
-                                    </div>
-                                    <div class="flex items-start justify-between gap-3 py-1">
-                                        <div class="min-w-0">
-                                            <div class="text-tg-text text-sm" data-i18n="settings.advanced.auto_catchup">Auto catch-up after restart</div>
-                                            <p class="text-[10px] text-tg-textSecondary mt-0.5" data-i18n="settings.advanced.auto_catchup_help">After a container restart, auto-spawn a backfill for the gap between the last stored message and Telegram's current top.</p>
-                                        </div>
-                                        <div id="setting-adv-auto-catchup" class="tg-toggle shrink-0 mt-0.5"></div>
-                                    </div>
-                                    <div>
-                                        <label for="setting-adv-batch-insert" class="text-tg-text text-xs block mb-1" data-i18n="settings.advanced.batch_insert">Batch insert size</label>
-                                        <input id="setting-adv-batch-insert" type="number" min="1" max="500" class="tg-input w-full text-sm" placeholder="50">
-                                        <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.batch_insert_help">DB rows buffered before commit during backfill. Higher = faster on small files; uses a tiny bit more RAM.</p>
+                                        <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="settings.advanced.long_break_help">A pause of a minute after this many messages. 0 for none.</p>
                                     </div>
                                 </div>
                             </div>
@@ -1220,63 +1185,6 @@
                     </div>
                     </section>
 
-                    <!-- Federation (cluster) — three sub-cards:
-                         (1) This-peer summary (read-only, deep-link to /maintenance/cluster
-                             where the operational management actually lives).
-                         (2) Replication policy editor — list of curated config keys, each
-                             with a 3-state segmented control (Local / Cluster / Cluster-excl)
-                             that writes to config.cluster.replicate.<key>. config-sync.js
-                             already reads this map, so toggling the segmented control
-                             enables peer-to-peer mirroring of that key automatically.
-                         (3) Failover grace window — slider for cluster.failover_grace_minutes.
-                         The whole section is hidden when the cluster has no paired peers
-                         (settings.js _initFederation reads /api/cluster/peers and adds
-                         `data-cluster-empty` to the card; CSS hides it). -->
-                    <section id="settings-federation" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
-                    <div id="settings-card-federation" data-settings-section="card-federation" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only>
-                        <h3 class="text-tg-text font-medium mb-1 flex items-center gap-2">
-                            <i class="ri-broadcast-line text-tg-blue"></i>
-                            <span data-i18n="settings.federation">Federation</span>
-                        </h3>
-                        <p class="text-xs text-tg-textSecondary mb-4" data-i18n="settings.federation.subtitle">Settings that span every paired peer in your cluster. Pair peers and manage tokens under Maintenance → Cluster.</p>
-
-                        <!-- This-peer summary -->
-                        <div class="bg-tg-bg/40 rounded-lg p-3 mb-3">
-                            <div class="flex items-center justify-between gap-2 flex-wrap">
-                                <div class="min-w-0 flex-1">
-                                    <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary" data-i18n="settings.federation.this_peer">This peer</div>
-                                    <div class="text-sm text-tg-text font-medium" id="federation-self-name">—</div>
-                                    <code id="federation-self-id" class="text-[10px] text-tg-textSecondary font-mono break-all">—</code>
-                                </div>
-                                <a href="#/maintenance/cluster" class="tg-btn-secondary text-xs px-3 py-1.5 inline-flex items-center gap-1.5 shrink-0">
-                                    <i class="ri-settings-3-line"></i><span data-i18n="settings.federation.manage">Manage cluster</span>
-                                </a>
-                            </div>
-                            <div id="federation-empty-hint" class="hidden mt-2 text-[11px] text-tg-textSecondary leading-relaxed" data-i18n="settings.federation.empty_hint">No peers paired yet. Replication settings below take effect once at least one peer is paired.</div>
-                        </div>
-
-                        <!-- Replication policy editor -->
-                        <div class="bg-tg-bg/40 rounded-lg p-3 mb-3">
-                            <div class="flex items-start justify-between gap-2 mb-2 flex-wrap">
-                                <div class="min-w-0">
-                                    <div class="text-sm text-tg-text font-medium" data-i18n="settings.federation.replicate.title">Replication policy</div>
-                                    <p class="text-[11px] text-tg-textSecondary mt-0.5" data-i18n="settings.federation.replicate.help">Pick which config keys mirror across the cluster. Local stays on this peer. Cluster mirrors edits to every paired peer (last-writer-wins). Cluster-excl mirrors but lets receivers override locally.</p>
-                                </div>
-                            </div>
-                            <div id="federation-replicate-list" class="space-y-1.5"></div>
-                        </div>
-
-                        <!-- Failover grace -->
-                        <div class="bg-tg-bg/40 rounded-lg p-3">
-                            <label for="federation-failover-grace" class="text-sm text-tg-text font-medium block" data-i18n="settings.federation.failover.title">Failover grace window</label>
-                            <p class="text-[11px] text-tg-textSecondary mt-0.5 mb-3" data-i18n="settings.federation.failover.help">Minutes the backup peer waits after the owner goes silent before taking over downloading. Lower = faster recovery, higher = fewer false failovers from a slow peer.</p>
-                            <div class="flex items-center gap-3">
-                                <input id="federation-failover-grace" type="range" min="1" max="60" step="1" value="5" class="flex-1 accent-tg-blue">
-                                <span id="federation-failover-grace-value" class="text-sm text-tg-text tabular-nums w-16 text-right">5 min</span>
-                            </div>
-                        </div>
-                    </div>
-                    </section>
 
                     <section id="settings-downloads" role="tabpanel" data-admin-only class="settings-section space-y-4 mb-6">
                     <!-- Download Settings -->
@@ -1861,6 +1769,14 @@
                             <div class="st-row st-row--field">
                                 <label for="setting-rate-limit-rpm" class="st-text"><span class="st-label" data-i18n="settings.security.rate_limit_rpm">Requests per minute</span></label>
                                 <input id="setting-rate-limit-rpm" type="number" min="10" max="1000000" step="500" class="tg-input st-field st-field--short" placeholder="10000">
+                            </div>
+                            <div class="st-row st-row--action">
+                                <div class="st-text"><span class="st-label" data-i18n="settings.shares">Shared links</span><span class="st-help" data-i18n="settings.shares_help">Every link to a file or album that still works. End one, or all of them.</span></div>
+                                <div class="st-actions"><button type="button" id="maint-shares-btn" class="tg-btn-secondary st-button" data-i18n="settings.shares_show">Show links</button></div>
+                            </div>
+                            <div class="st-row st-row--action">
+                                <div class="st-text"><span class="st-label" data-i18n="maintenance.signout_all.title">Sign out everywhere</span><span class="st-help" data-i18n="settings.signout_all_help">Every browser and phone has to sign in again, this one too.</span></div>
+                                <div class="st-actions"><button type="button" id="maint-signout-all-btn" class="tg-btn-secondary st-button" data-i18n="maintenance.signout_all.action">Sign out all</button></div>
                             </div>
                         </div>
 
@@ -2643,15 +2559,6 @@
                             <div id="thumbs-progress-pct" class="text-[11px] text-tg-textSecondary mt-1 tabular-nums text-right"></div>
                         </div>
                     </section>
-                    <section class="bg-tg-panel rounded-xl p-4 mb-3">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <div class="text-tg-text text-sm" data-i18n="maintenance.thumbs.auto_toggle_label">Auto-generate on download</div>
-                                <p class="text-[11px] text-tg-textSecondary mt-0.5" data-i18n="maintenance.thumbs.auto_toggle_help">When on, every new download gets a thumbnail in the background. Turn off to generate only via Build all above.</p>
-                            </div>
-                            <div id="setting-adv-thumbs-autoOnDownload" class="tg-toggle shrink-0 mt-0.5 active" role="switch" aria-checked="true" tabindex="0" data-a11y-toggle="1"></div>
-                        </div>
-                    </section>
                     <section class="bg-tg-panel rounded-xl p-4">
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
                             <div class="bg-tg-bg/40 rounded-lg p-3 text-center">
@@ -2714,13 +2621,6 @@
                             </div>
                         </div>
 
-                        <div class="flex items-start justify-between gap-3 mt-4 pt-3 border-t border-tg-border/30">
-                            <div class="min-w-0">
-                                <div class="text-tg-text text-sm" data-i18n="maintenance.thumbs.warn_misses">Warn about thumb misses</div>
-                                <p class="text-[11px] text-tg-textSecondary mt-0.5" data-i18n="maintenance.thumbs.warn_misses_help">When on, emits one consolidated "X thumb misses" warning every 30 minutes if the rate is high. Turn off if you find the warnings noisy and you've already verified your library.</p>
-                            </div>
-                            <div id="setting-adv-thumbs-warn-misses" class="tg-toggle shrink-0 mt-0.5"></div>
-                        </div>
                     </section>
 
                     <!-- Live thumbnail preview gallery — virtualised, lazy-loaded.
@@ -3168,47 +3068,6 @@
                 <div id="page-maintenance-video" class="hidden max-w-5xl mx-auto px-3 sm:px-4" data-admin-only
                      data-page-title-key="maintenance.video.page_title"
                      data-page-subtitle-key="maintenance.video.subtitle">
-                    <!-- Auto-optimise on download — indicator card.
-                         Counters maintained by the post-download hook in
-                         src/core/faststart.js (`optimizeDownloadInBackground`)
-                         and served by GET /api/maintenance/faststart/auto-stats.
-                         Live-updated by the `faststart_auto_done` WS event
-                         so a fresh MP4 landing animates the counters. -->
-                    <section class="bg-tg-panel rounded-xl p-4 mb-3">
-                        <div class="flex items-start justify-between gap-3 flex-wrap">
-                            <div class="min-w-0">
-                                <h2 class="text-tg-text text-base font-semibold flex items-center gap-2 flex-wrap">
-                                    <span class="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wide bg-tg-green/20 text-tg-green px-2 py-0.5 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-tg-green"></span><span data-i18n="maintenance.video.auto.badge">Auto</span></span>
-                                    <span data-i18n="maintenance.video.auto.title">Auto-optimise on download</span>
-                                </h2>
-                                <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="maintenance.video.auto.subtitle">Every newly-downloaded MP4 / MOV / M4V is moov-rewritten in the background before it lands in the gallery. No operator click required — these counters track the auto path only.</p>
-                            </div>
-                            <div id="video-auto-stat-last-wrap" class="text-right shrink-0">
-                                <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary" data-i18n="maintenance.video.auto.last">Last auto run</div>
-                                <div id="video-auto-stat-last" class="text-xs text-tg-text tabular-nums leading-tight pt-0.5">—</div>
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-center">
-                            <div class="bg-tg-bg/40 rounded-lg p-3">
-                                <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary" data-i18n="maintenance.video.auto.seen">Seen</div>
-                                <div id="video-auto-stat-total" class="text-xl font-semibold text-tg-text tabular-nums">—</div>
-                            </div>
-                            <div class="bg-tg-bg/40 rounded-lg p-3">
-                                <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary" data-i18n="maintenance.video.auto.optimized">Optimised</div>
-                                <div id="video-auto-stat-optimized" class="text-xl font-semibold text-tg-green tabular-nums">—</div>
-                            </div>
-                            <div class="bg-tg-bg/40 rounded-lg p-3">
-                                <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary" data-i18n="maintenance.video.auto.already">Already</div>
-                                <div id="video-auto-stat-already" class="text-xl font-semibold text-tg-text tabular-nums">—</div>
-                            </div>
-                            <div class="bg-tg-bg/40 rounded-lg p-3">
-                                <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary" data-i18n="maintenance.video.auto.errored">Errored</div>
-                                <div id="video-auto-stat-errored" class="text-xl font-semibold text-tg-red tabular-nums">—</div>
-                            </div>
-                        </div>
-                        <p id="video-auto-stat-last-error" class="hidden mt-2 text-[11px] text-tg-red truncate"></p>
-                        <p class="text-[11px] text-tg-textSecondary mt-2 leading-relaxed" data-i18n="maintenance.video.auto.help">Counters persist across restarts. "Seen" = how many post-download decisions the hook handled. Use the backfill action below for files that were already in the library before auto-optimise existed.</p>
-                    </section>
 
                     <section class="bg-tg-panel rounded-xl p-4 mb-3">
                         <div class="flex items-start justify-between gap-3 flex-wrap">
@@ -3288,7 +3147,7 @@
                         <div class="flex items-start justify-between gap-3 flex-wrap">
                             <div class="min-w-0">
                                 <h2 class="text-tg-text text-base font-semibold" data-i18n="maintenance.nsfw.page_title">Scan images for NSFW (18+)</h2>
-                                <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="maintenance.nsfw.subtitle">Five-tier classifier review — keep what's confidently 18+, delete what's confidently not, eyeball the borderline cases.</p>
+                                <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="maintenance.nsfw.subtitle">Photos and videos in five groups, from surely not adult content to surely so. Look before you delete: the check can be wrong.</p>
                             </div>
                             <div class="flex items-center gap-2 min-w-0 flex-wrap justify-end">
                                 <button id="nsfw-scan-btn" class="tg-btn text-xs px-3 py-1.5 inline-flex items-center gap-1.5" data-mode="scan"
@@ -3328,7 +3187,7 @@
                     </section>
 
                     <div id="nsfw-empty-db-banner" class="hidden bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3 mb-3 text-xs text-yellow-300" data-i18n="maintenance.nsfw.empty_db_hint">
-                        Library has no scannable photos — try Maintenance → Re-index from disk first if files exist on disk but the catalogue is empty.
+                        Library has no scannable photos — if files are on the disk but not in the library, import them first.
                     </div>
 
                     <!-- js/nsfw-settings.js -->
@@ -3708,7 +3567,7 @@
                         <div class="flex items-start justify-between gap-3 flex-wrap">
                             <div class="min-w-0">
                                 <h2 class="text-tg-text text-base font-semibold" data-i18n="maintenance.logs.page_title">Server logs</h2>
-                                <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="maintenance.logs.subtitle">Realtime stream of every event the engine emits — filter by source, level, or text. Useful when something feels off and you want to see what the server is actually doing.</p>
+                                <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="maintenance.logs.subtitle">What the server writes to its log: the last 2,000 lines since it started, and new ones as they come.</p>
                             </div>
                             <div class="flex items-center gap-2 min-w-0 flex-wrap justify-end">
                                 <label class="inline-flex items-center gap-1 text-xs text-tg-textSecondary cursor-pointer select-none">
@@ -4161,6 +4020,19 @@
                         <div id="folders-progress-text" class="hidden text-[11px] text-tg-textSecondary mt-1"></div>
                         <div id="folders-result" class="hidden mt-3 text-xs space-y-1"></div>
                         <div id="folders-list" class="mt-3 space-y-2"></div>
+                    </section>
+                    <section class="bg-tg-panel rounded-xl p-4 mb-3">
+                        <div class="st-head"><h3><i class="ri-database-2-line" aria-hidden="true"></i> <span data-i18n="tools.database">Database</span></h3></div>
+                        <div class="st-list">
+                            <div class="st-row st-row--action">
+                                <div class="st-text"><span class="st-label" data-i18n="tools.db_check">Look for damage</span><span class="st-help" data-i18n="tools.db_check_help">Reads the whole database and changes nothing.</span></div>
+                                <div class="st-actions"><button type="button" id="maint-db-check-btn" class="tg-btn-secondary st-button" data-i18n="tools.db_check_run">Check</button></div>
+                            </div>
+                            <div class="st-row st-row--action">
+                                <div class="st-text"><span class="st-label" data-i18n="tools.db_compact">Give free space back</span><span class="st-help" data-i18n="tools.db_compact_help">Writes the database anew without the gaps deleted entries left. Everything else waits meanwhile.</span></div>
+                                <div class="st-actions"><button type="button" id="maint-db-vacuum-btn" class="tg-btn-secondary st-button" data-i18n="tools.db_compact_run">Compact</button></div>
+                            </div>
+                        </div>
                     </section>
                     <!-- Message links (#144). maintenance-relink.js renders it. -->
                     <section id="relink-card" class="bg-tg-panel rounded-xl p-4 mb-3"></section>

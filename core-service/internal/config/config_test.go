@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -48,6 +49,9 @@ func TestPoolSizeMatchesNodeSemantics(t *testing.T) {
 }
 
 func TestFromEnv(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX paths")
+	}
 	env := map[string]string{
 		"TGDL_CORE_ALLOW_ROOTS": string(filepath.ListSeparator) + "/a" + string(filepath.ListSeparator) + " " + string(filepath.ListSeparator) + "/b c",
 		"TGDL_CORE_TOKEN":       " secret ",

@@ -902,6 +902,7 @@ func (a *App) importExport(ctx context.Context, job *exportJob, chosen map[strin
 	a.broadcastStatsUpdate(context.WithoutCancel(ctx))
 	a.notifyUnseen()
 	if err == nil && job.Uploaded && !slices.ContainsFunc(job.Chats, func(c *exportChat) bool { return !c.Done && c.NewMessages+c.NewFiles > 0 }) {
+		source.Close() // Windows deletes no folder that is open
 		a.dropExportUpload()
 	}
 	return err

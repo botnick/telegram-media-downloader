@@ -73,7 +73,12 @@ func (a *App) deleteRows(r *http.Request, batch string, ids []int64, paths []str
 		return 0, nil
 	}
 	where := strings.Join(terms, " OR ")
-	if batch == "" {
+	return a.trashWhere(r, batch, where, args...)
+}
+
+// trashWhere moves the matching downloads into the trash.
+func (a *App) trashWhere(r *http.Request, batch, where string, args ...any) (int64, error) {
+	if batch == "" { // the trash is off
 		return a.deleteByWhere(r, where, args...)
 	}
 	a.mediaMu.RLock()

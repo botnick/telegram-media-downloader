@@ -7,16 +7,15 @@ sitemap: false
 noindex: true
 ---
 
-# Native cluster foundation
+# Cluster internals
 
-> **Engineering note** from the Go migration. The user guide is [Cluster mode](CLUSTER.md).
+> **Engineering note.** The user guide is [Cluster mode](CLUSTER.md).
 
-The Go application now pairs two instances, authenticates peer HTTP requests,
-reconciles added/edited/deleted catalog rows automatically and proxies ranged
-media from a paired instance. Authenticated WebSockets announce changes; a
-durable revision feed provides recovery after disconnection. This remains a
-partial cluster implementation: discovery, ownership/config replication and
-failover are not implemented yet.
+The server pairs two instances, authenticates peer HTTP requests, reconciles
+added/edited/deleted catalog rows and proxies ranged media and thumbnails from a
+paired instance. Authenticated WebSockets announce changes; a durable revision
+feed provides recovery after disconnection. Discovery, relay, config replication
+and failover are not implemented.
 
 ## Pairing and identity
 
@@ -37,8 +36,7 @@ the response acknowledges exactly the secret it proposed.
 There is no distributed transaction between the two machines. If the receiving
 machine commits and the acknowledgement is lost, or the caller's local commit
 fails, the receiving registry can contain a one-sided pair. The caller reports
-failure; pair again with a new code to install a common secret. Crossed
-simultaneous pairing and repair after this boundary need additional coverage.
+failure; pair again with a new code to install a common secret.
 
 `PUBLIC_URL`, when set, supplies the caller's callback URL. Otherwise the
 request's host and trusted HTTPS resolution supply it. URLs require HTTP(S),
@@ -53,8 +51,8 @@ remain visible with `migrationRequired:true` and need pairing again. Rotating
 the bootstrap token clears issued codes but retains existing per-pair keys.
 Revocation removes the registry row, cached catalogs/metadata/jobs and sync
 cursor atomically. It prevents subsequent authentication and stale sync/probe
-results from restoring the peer. Already authorized transfers are not actively
-cancelled by peer revocation in this checkpoint.
+results from restoring the peer. Transfers that are already running are not
+cancelled.
 
 ## Signed HTTP protocol
 
@@ -79,12 +77,11 @@ to approximately 1,000 requests per second per client.
 Handshake bootstrap verification is separate from the paired-request gate.
 Header and body peer IDs must agree. Requests and JSON responses are bounded
 to 1 MiB; response headers are bounded to 64 KiB. JSON requests have a ten-second
-deadline and each peer transport permits eight connections per host. Request
+deadline (a sync pass and a conflict resolve one minute) and each peer transport permits eight connections per host. Request
 contexts and workers are owned by the application and joined before SQLite
-closes. Audit strings have bounded length; audit-history retention is not yet
-implemented.
+closes. Audit strings have bounded length; audit rows are not pruned.
 
-Implemented signed endpoints:
+Signed endpoints:
 
 | Endpoint | Behavior |
 | --- | --- |
@@ -95,7 +92,9 @@ Implemented signed endpoints:
 | `GET /api/cluster/search/peer` | Bounded local filename/group search |
 | `GET /api/cluster/groups/snapshot` | Whitelisted group metadata |
 | `GET /api/cluster/accounts/snapshot` | Account ID/label/phone/disabled metadata |
-| `GET`, `HEAD /api/cluster/files/*` | Confined media reads with HTTP ranges |
+| `GET`, `HEAD /api/cluster/files/*` | Confined media reads with HTTP ranges; archived files are not served |
+| `POST /api/cluster/files/delete` | Moves one catalogued file, by ID or path, into the trash (deletes it while the trash is off) |
+| `GET /api/cluster/peer-thumbs/{id}` | Thumbnail of one file |
 
 Snapshots omit sessions and credentials; nested custom metadata also strips
 credential-bearing field names. They are read surfaces, not account/session
@@ -106,10 +105,10 @@ status and audit commit together against the current endpoint and secret.
 
 Downloads triggers update `tgdl_cluster_catalog` and its global revision in the
 same SQLite transaction as the original mutation. Each download ID retains its
-latest published row or deletion tombstone, including ID changes. Repeated edits
-replace that entry; they do not accumulate an event for every historical edit.
-Tombstones currently remain indefinitely. Deleting them safely requires an
-explicit epoch reset/compaction policy; audit retention also remains future work.
+latest published row or deletion tombstone, including ID changes. A row whose
+local file is gone (archived, or deleted after a forward) counts as deleted.
+Repeated edits replace that entry. Tombstones remain; deleting them safely would
+need an epoch reset.
 
 `GET /api/cluster/catalog/changes?after=<revision>&epoch=<epoch>&limit=500`
 returns a consistent read snapshot: peer ID, random epoch, head, next revision,
@@ -142,8 +141,7 @@ atomic; subsequent pages progressively repopulate the cache, so this is not an
 atomic whole-library replacement. Native `backup-restore` rotates the epoch in
 its private staged database before publication. This detects divergent restore
 history even if its new head has overtaken the old receiver cursor. Manual
-replacement of database files bypasses this safeguard and is not a verified
-recovery workflow. Media files are not included in snapshot archives.
+replacement of database files bypasses this safeguard. Media files are not included in snapshot archives.
 
 ### Peer WebSockets
 
@@ -153,8 +151,7 @@ cookie checks. Connect query parameters are `peer`, `ts`, and hex HMAC-SHA256 of
 covers `type|ts|hex_sha256(JSON.stringify(payload || {}))`. A native bounded JSON
 encoder preserves non-integer property order, numeric-key ordering, decoded
 strings including surrogate escapes, and binary64 number formatting. Independent
-signature fixtures cover Thai, HTML escapes, U+2028, exponent forms and key order;
-this is tested protocol coverage, not an exhaustive ECMAScript conformance claim.
+signature fixtures cover Thai, HTML escapes, U+2028, exponent forms and key order.
 Both connect and event receipts use the durable clock/replay checks. A failed
 cache mutation rolls back its receipt so the same event can be retried.
 
@@ -176,14 +173,13 @@ flight are still not actively revoked. The sender does not mark a peer online
 merely because an unauthenticated WebSocket upgrade succeeded.
 
 Legacy unversioned download events can populate a cache before revision sync
-has initialized it. Full legacy outbound events and dashboard event shapes remain
-incomplete. Known group/config/failover workflows reject explicitly and close the
+has initialized it. Known group/config/failover workflows reject explicitly and close the
 socket rather than reporting that the change was applied. Unknown extension
 messages are authenticated liveness messages without workflow effects. Browser
 and peer sockets are separate authorization/lifecycle paths.
 
 The admin media routes `GET /files/*?peer=<id>` and
-`GET /files/_clusterref/<peer-id>/<remote-id>` now fetch actual peer bytes. Ghost
+`GET /files/_clusterref/<peer-id>/<remote-id>` fetch the bytes from the peer. Ghost
 references resolve through the stored peer catalog. Guests cannot use this
 bridge. File paths are decoded once and opened through the existing confined
 media APIs; literal percent/plus filenames retain their meaning. Ghosts cannot
@@ -195,11 +191,10 @@ buffer, ten-second connection/header limits and a rolling 30-second inactivity
 deadline, with no ten-second whole-file timeout. Peer streaming uses HTTP/1
 so socket deadlines belong to one active response. Shutdown cancels blocked
 transfers. A truncated upstream body aborts the downstream response rather than
-producing a clean, incomplete chunked response. Direct signed-share streaming
-is still absent. A peer configured for direct mode receives an explicit 501
-instead of silently selecting proxy mode.
+producing a clean, incomplete chunked response. There is no direct streaming: a
+peer set to direct mode gets a 501.
 
-Federated gallery thumbnails use the released split: the admin-only
+Gallery thumbnails of peer files: the admin-only
 `/api/cluster/thumbs/{peer}/{id}` proxy signs a request to the peer's
 `/api/cluster/peer-thumbs/{id}`, passes on only real WebP/PNG/JPEG bytes and
 answers an offline, unknown or older peer with a 1x1 PNG cached for 60 seconds.
@@ -211,83 +206,34 @@ answers an offline, unknown or older peer with a 1x1 PNG cached for 60 seconds.
 catalog by `(file_hash, file_size)` (default `minSize` 1024, at most 500
 groups). Groups with more than one copy are stored as conflicts in the
 `cluster_sweep_conflicts` / `cluster_sweep_stats` keys shared with 2.x, so a
-migrated database keeps its pending list. Progress and completion use the
-released `cluster_sweep_progress` / `cluster_sweep_done` events; `GET
-/api/cluster/sweep/status` and `POST /api/cluster/sweep/cancel` mirror the old
-job tracker. A cancelled pass keeps the previous list.
+migrated database keeps its pending list. Two entries of one instance count as
+two copies, also when they share one file. Progress and completion use the
+`cluster_sweep_progress` / `cluster_sweep_done` events. A cancelled pass keeps the
+previous list.
 
 `POST /api/cluster/conflicts/{id}/resolve` keeps one copy and removes the rest.
 Local copies are deleted only when the row still has the conflict's hash and
-size; the file is unlinked once no other row references it. Peer copies are
-deleted through the signed `POST /api/cluster/files/delete` (audited as
-`cross_delete` on the peer); an unreachable or older peer gets a pending
-`peer_delete_jobs` row instead. Unlike 2.x, a keeper that is not one of the
-group's copies is rejected rather than deleting every copy. Pending delete jobs
-are recorded but, as in 2.x, nothing drains them yet.
+size; the file is unlinked once no other row references it, and does not go to
+the trash. Peer copies are deleted through the signed
+`POST /api/cluster/files/delete` (audited as `cross_delete` on the peer); an unreachable or older peer gets a pending
+`peer_delete_jobs` row instead. A keeper that is not one of the group's copies is
+rejected. Pending delete jobs are recorded, but nothing works them off.
 
-## Verification and measurements
+## Tests
 
-Native tests cover an independent Python-calculated HMAC vector; exact request
-bytes; malformed/extreme timestamps; concurrent one-time code use; injected
-transaction failure and retry; durable replay after database reopen; rejection
-of bootstrap-key fallback; identity substitution; secret redaction; revocation;
-stale probe/sync responses; cursor rollback; failed-sync reporting; and shutdown
-while waiting on another instance.
-
-Two real Go HTTP applications pair with different bootstrap tokens, sync 502
-rows across page boundaries, and serve matching range bytes for explicit peers
-and ghost references. A separate client test streams a body for eleven seconds
-and verifies that browser credentials are not forwarded. A deliberately broken
-chunked peer proves that the proxy reports truncated delivery as an error.
-
-An independent Python standard-library experiment starts two compiled Go
-processes on loopback with fresh data directories. It verifies code pairing,
-Python-signed requests, durable replay after process restart, 502-row manual
-sync, matching range bytes, persisted identities/sessions and the real 30-second
-timer discovering row 503. Bootstrap rotation preserves the pair; a bootstrap-
-signed request is rejected; revocation clears the cursor; both processes exit
-zero on SIGTERM. This is process/HTTP coverage, not browser or live Telegram E2E.
-
-The live-catalog checkpoint adds a second independent Python client experiment
-using two actual Go processes. Without a manual sync request, 502 rows converge;
-a source restart publishes offline edits/deletes/additions below the previous
-maximum ID. Receiver restart preserves its cursor. The native CLI restores an
-older snapshot, rotates its epoch, and correctly replaces a divergent receiver
-cache even after ten new source revisions overtake the old cursor. Independent
-WS HMAC checks, forged-message rejection, a socket surviving eleven seconds,
-revocation closure and clean SIGTERM exits also pass. The client's first attempt
-assumed a config.json file existed; the fixture was corrected to treat it as
-optional because fresh native setup stores configuration in SQLite.
-
-Native race tests also cover empty-reset dashboard notification, old unversioned
-events after a committed deletion, replay rollback with an injected cache write
-failure, bounded JSON expansion, concurrent pagination edits and rekeys, silent
-handshake cancellation, successful upgrade survival, unsigned sockets before
-setup, and relative/absolute native restore destinations. These tests do not
-establish live Telegram, WAN/TLS interoperability or browser E2E completion.
-
-The stream benchmark measures the Go client plus a loopback HTTP fixture,
-including its server allocations, not end-to-end disk/TLS/browser performance
-or process RSS. Three runs of ten iterations on Linux amd64, Intel Core Ultra 7
-270K Plus, measured 59,576–62,184 allocated bytes per 1 MiB transfer and
-60,680–65,282 per 64 MiB transfer (174–177 allocations). Timings varied from
-0.74–4.00 ms and 37.9–56.3 ms respectively under concurrent tests. Allocation
-stays approximately constant with payload size in this fixture. These numbers
-do not establish a speed advantage over the old server.
-
-The frozen legacy suite remains unchanged. Cluster differences include actual
-application versions instead of a missing package-environment value, durable
-per-pair migration state, refusal of the global-key fallback, mandatory secret
-acknowledgement, last-successful-contact semantics, and clearer failure output.
-The federated-files case now differs in error text and cache/Vary headers. These
-are still counted as failing frozen cases, not silently waived.
+The tests in `core-service/internal/cluster` and the `cluster_*_test.go` files in
+`internal/app` pair two real HTTP applications in one process and cover signature
+vectors from an independent implementation, clock and replay checks, one-time
+codes, rollback, revocation, 502 rows over several pages, cursor resets after a
+restore, socket authentication, range bytes, truncated streams and shutdown. They
+run over loopback, not between hosts or through TLS proxies. `BenchmarkPeerStream`
+shows that the memory of a transfer does not grow with its size.
 
 ## Remaining cluster work
 
-Full released peer event/dashboard compatibility; metadata ingestion; discovery; federated search controls and cluster statistics;
-signed direct-stream URLs; relay; draining queued peer delete jobs; failover and ownership/config replication;
-in-flight peer revocation; audit pruning; live TLS/network interoperability;
-mixed-version migration and complete browser E2E remain unverified or unfinished.
+Not implemented: LAN discovery, relay, direct streaming, config replication and
+failover, stopping transfers of a removed peer,
+pruning the audit log. A mixed 2.x/3.x cluster is not tested.
 
 References: [Go HMAC comparison](https://pkg.go.dev/crypto/hmac),
 [HTTP clients and transports](https://pkg.go.dev/net/http#Client),

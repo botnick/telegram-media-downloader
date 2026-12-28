@@ -22,9 +22,9 @@ process: there is nothing extra to install.
 - **Local folder**: a second disk, USB drive or NAS share mounted on the host.
 
 Google Drive and Dropbox destinations created in 2.x keep working after the
-upgrade with their saved settings and tokens; there is nothing to re-enter.
+upgrade with their saved settings and tokens.
 
-Every destination can encrypt on this host before anything is uploaded, and
+Each destination can encrypt on this host before anything is uploaded, and
 encrypted backups can be decrypted and restored offline with the server
 binary alone.
 
@@ -38,7 +38,7 @@ Each destination runs in one of three modes.
 
 | Mode | What it uploads | When |
 |---|---|---|
-| **Continuous mirror** | Each downloaded media file, one object per file, using the same relative path as in your downloads folder | As soon as a download is saved. Click **Run now** once to also queue files that were downloaded before the destination existed. |
+| **Continuous mirror** | Each downloaded media file, one object per file, using the same relative path as in your downloads folder | As soon as a download is saved. Click **Run now** once to also queue files that were downloaded before the destination existed, or while it was disabled. |
 | **Scheduled snapshot** | One archive, `snapshots/snapshot-YYYYMMDD-HHMMSS.tar.gz` | On a cron schedule. Older snapshots are pruned to the number you keep. |
 | **Manual** | The same snapshot archive | Only when you click **Run now**. Manual archives are never pruned. |
 
@@ -60,21 +60,23 @@ A few details about mirror mode:
 
 - It only adds and updates objects. Deleting a file from your library does
   not delete its backup copy.
+- Info files and subtitles for Jellyfin and Kodi, thumbnails and files in the
+  trash are not uploaded, only the downloaded files themselves.
 - If a file is changed or moved (for example by video faststart), it is
-  uploaded again under its current path.
+  uploaded again under its current path. The copy under the old path stays.
 - If you set `TGDL_DOWNLOADS_DIR` (media on another disk), the mirror reads
   from there. See [Configuration](CONFIGURATION.md).
 
 ## Whole-app backup and restore
 
-Maintenance → Backup → **Whole-app backup** keeps the server's state in one
+**Settings → Tools → Backup & sync → Backup → Whole-app backup** keeps the server's state in one
 file you download, without setting up a destination. Use it to move to a new
 machine, or to go back after a mistake.
 
 **What is in the file:** the same state as a snapshot (`db.sqlite` with all
 settings, chats, history and the dashboard password; `secret.key`;
 `sessions/`; `config.json` if present) plus a manifest with the app version,
-the database schema version and a SHA-256 for every file. **Media files are
+the database schema version and a SHA-256 for each file. **Media files are
 not included**: copy the downloads folder yourself, or keep a mirror
 destination.
 
@@ -88,17 +90,19 @@ destination.
 The file is encrypted with AES-256-GCM under a key derived from your backup
 password (PBKDF2-HMAC-SHA256, 200,000 rounds, a random salt stored in the
 file). Nobody can restore it without that password, and nobody can recover
-a lost password. The server keeps the built file for one hour at most.
+a lost password. The file can be downloaded for one hour. The server deletes its
+copy (in `data/backups/full/`) when the next full backup is made or fetched after
+that, or when it restarts.
 
 **Restore:**
 
 1. Click **Restore from a file**, choose the `.tgdl-backup` file, and enter
    its password and the dashboard password.
 2. The server uploads the file and checks it while everything keeps running:
-   the password, every file against the manifest, the database integrity, and
+   the password, the files against the manifest, the database integrity, and
    that the backup is not from a newer version. Free space is checked first:
-   the server needs about three times the file size on the data volume. A
-   refused backup changes nothing.
+   the server needs about three times the file size, plus 256 MB, on the data
+   volume. A refused backup changes nothing.
 3. Click **Restart now and restore**. At the next start, before the database
    opens, the server moves the current state to
    `data/restore/previous-YYYYMMDD-HHMMSS/` and puts the backup in its place.
@@ -123,9 +127,10 @@ without a restart policy.
 ## Archive locations
 
 Archive locations (3.8) free space in the downloads folder without losing
-anything from the library. An archive location is a folder on the server, for
+entries in the library. An archive location is a folder on the server, for
 example an external USB drive, a second disk or a NAS mount. Files moved there
-stay in the library, keep their thumbnails, and are never downloaded again.
+stay in the library, keep their thumbnails, and are not downloaded again by
+monitoring or a backfill.
 
 **Add a location.** Settings → Tools → Backup & sync → Backup → *Archive
 locations* → *Add location*. Enter a name and the folder's full path as the
@@ -136,8 +141,9 @@ first and enter the path inside the container:
 
 ```yaml
 services:
-  tgdl:
+  telegram-downloader:
     volumes:
+      - ./data:/app/data
       - /mnt/usb-4tb:/archive   # then add /archive as the location
 ```
 
@@ -145,17 +151,21 @@ services:
 and choose *Archive*. Each file is copied to the same relative path under the
 location (`<chat>/<type>/<file>`), flushed to disk, read back and compared by
 SHA-256. Only then does the library entry point at the archive and the
-original is deleted. A file that a backup destination has not copied yet is
-skipped until the backup catches up. An existing different file at the
-destination is never overwritten.
+original is deleted. A file that an enabled mirror has not copied yet is skipped,
+also while that destination is paused or locked; move it again after the backup
+caught up. An existing different file at the destination is not overwritten.
 
 **Connected or not.** A location counts as connected while its folder and the
 `.tgdl-archive` marker are present. Archived files open from the drive while
 it is connected; tiles show an *Archived* badge. When the drive is unplugged
 the tiles show *Archived · offline*, thumbnails already made are still shown,
 and opening the file asks you to connect the drive. Nothing is removed from
-the library while a drive is away: file checks (Maintenance → Verify files
-and the hourly sweep) skip pruning while any archive location is offline.
+the library while a drive is away: file checks (**Verify files** under Settings →
+Tools → Library health → Duplicates, and the hourly sweep) skip pruning while an
+archive location is offline.
+
+Archived files are left out of ZIP downloads of a selection, of links that share
+a single file, and of what [cluster](CLUSTER.md) peers see; restore them first.
 
 **Files you moved yourself.** If you copy files to the archive drive by hand,
 keep the same relative path and press *Scan* on the location. Entries whose
@@ -168,8 +178,7 @@ into the downloads folder, checked, and removed from the archive. The drive
 must be connected.
 
 **Remove a location.** *Remove* forgets the location only when no files are
-archived there; restore them first. Files on the drive are never deleted by
-removing it.
+archived there; restore them first. Removing it deletes nothing on the drive.
 
 Archived files are not part of the backup mirror or snapshots, since they no
 longer live in the downloads folder. Back up the archive drive separately if
@@ -191,16 +200,17 @@ list.
 
 How uploads are checked:
 
-- An upload is first written under a temporary name and only appears under
-  its real name once it is complete. If an object with the same size already
-  exists, both copies are compared by SHA-256 before the upload is skipped.
-  Matching size alone is never treated as proof.
+- A file appears under its real name only once it is complete. If one with the
+  same size already exists, the contents are compared before the upload is
+  skipped: by reading it back (local, S3, SFTP, FTP) or by the checksum the
+  service computed (Google Drive, Dropbox). Matching size alone is not enough.
 - After a crash or restart, unfinished uploads are put back in the queue. Any
   leftovers this server created (S3 multipart uploads, SFTP temporary files,
   FTP staging folders) are cleaned up from the original destination. Files the
-  server did not create are never touched. Unfinished Google Drive and Dropbox
-  uploads never become visible files, and the services discard them on their
-  own.
+  server did not create are not touched. Unfinished Google Drive and Dropbox
+  uploads do not become visible files, and the services discard them on their
+  own. In a local folder, a crash can leave a hidden `.tgdl-part-…` file, which
+  you can delete.
 - Each destination has one upload worker. Different destinations upload in
   parallel.
 
@@ -286,8 +296,8 @@ region.
 | Explicit FTPS, AUTH TLS before login | `control` | 21 |
 | Implicit FTPS, TLS from the first byte | `true` | 990 |
 
-- **TLS mode is never guessed.** It is not inferred from the port, and the
-  server never falls back to a weaker mode. FTPS needs TLS 1.2 or later and
+- **TLS mode is not guessed.** It is not inferred from the port, and the
+  server does not fall back to a weaker mode. FTPS needs TLS 1.2 or later and
   checks the hostname and certificate. Both the control and data connections
   are encrypted.
 - **Plain FTP** sends your password and files in the clear. Turn on
@@ -310,7 +320,7 @@ region.
     in a temporary folder.
   - **Rename over an existing file**: the server must allow a rename to
     replace an existing file, so updates can be published. The old file is
-    never deleted to make room.
+    not deleted to make room.
 - **Trust**: FTP can't prove that a rename is atomic or that data reached
   the disk, so use a server and account you trust.
 
@@ -359,7 +369,7 @@ is stored encrypted with the destination and only sent to Google.
 - **Uploads** are resumable, in 8 MiB pieces. If the connection drops, the
   upload continues from the last piece Google confirmed. The file appears in
   Drive only once it is complete; an existing backup is replaced as a new
-  version of the same file, never duplicated.
+  version of the same file.
 - **Checking**: Google's own SHA-256 checksum of the uploaded file must match
   the local file. A file with the same size and checksum is skipped.
 - **Limits**: Google's rate limits are retried with backoff. A daily upload
@@ -449,7 +459,8 @@ Failed jobs appear in the recent-activity list with a **Retry** button.
 - **Run now** on a mirror queues every downloaded file that has no backup
   job for this destination yet. On a snapshot or manual destination it builds and uploads a
   new archive.
-- **Pause** stops the active upload and survives restarts. While a
+- **Pause** stops the active upload and survives restarts. New files are still
+  queued. While a
   destination is paused, its scheduled snapshots are skipped.
 - **Editing secrets**: in **Edit**, a secret field left blank keeps the
   saved value.
@@ -478,6 +489,8 @@ required). These are the routes under `/api/backup/`:
 | POST | `/api/backup/jobs/{id}/retry` | Retry a failed job |
 | GET | `/api/backup/cleanup` | Interrupted-upload cleanup records (`limit` ≤ 200, `offset`) |
 
+The routes of the whole-app backup are in the [API reference](API.md#backup).
+
 Example: create a mirror destination on Cloudflare R2.
 
 ```sh
@@ -499,7 +512,8 @@ Encryption is **off by default**. When it is on:
 
 - **Encrypted before upload**: each file or snapshot is encrypted on this
   host, so the destination only stores ciphertext.
-- **Same names**: object names don't change. An encrypted snapshot is still
+- **Same names**: object names don't change, so chat and file names stay readable
+  at the destination. An encrypted snapshot is still
   called `snapshot-….tar.gz`, but it starts with the bytes `TGDB`.
 - **The cipher**: AES-256-GCM, with a key derived from your passphrase by
   PBKDF2-HMAC-SHA256 (200,000 iterations). Each destination has its own
@@ -513,12 +527,11 @@ Encryption is **off by default**. When it is on:
   ciphertext copy on the local disk. You need free space for one such copy
   per active destination, plus room in `data/backups/` for snapshot archives.
 - **Re-uploads**: every encryption uses a fresh random nonce, so the same
-  file is never byte-identical to an earlier encrypted upload of it.
+  file is not byte-identical to an earlier encrypted upload of it.
 
 **After a restart**, an encrypted destination is locked. Its uploads wait
 (without using up retry attempts) until you click **Unlock** on its card and
-enter the passphrase again. Nothing is ever uploaded unencrypted in the
-meantime.
+enter the passphrase again. Nothing is uploaded unencrypted in the meantime.
 
 **Changing settings:**
 
@@ -584,7 +597,8 @@ sqlite3 data/db.sqlite "SELECT hex(encryption_salt) FROM backup_destinations WHE
   anything else in the bucket or folder is left alone. Manual-mode archives
   are never pruned.
 - **Local copy**: the archive is built in `data/backups/` and removed there
-  after it has been uploaded.
+  after it has been uploaded. If the server is killed while building one, hidden
+  `.snapshot-…` files or folders can stay there; delete them while no backup runs.
 - **Retries**:
   - **Network errors**: a failed upload is retried up to 5 times, waiting 2,
     4, 8 then 16 seconds between attempts.
@@ -726,8 +740,8 @@ done
 
 `backup-decrypt` also works on a single encrypted snapshot, if you want the
 plain `.tar.gz`. Then, to add catalog entries for files the restored
-database doesn't know about, open **Settings → Tools → Library → Duplicates**
-and click **Re-index from disk**.
+database doesn't know about, open **Settings → Tools → Library health →
+Duplicates** and click **Re-index from disk**.
 
 If the restore process is killed, it can leave a private
 `.tgdb-restore-*` or `.tgdb-restore-dir-*` entry next to the output. It was
@@ -773,15 +787,14 @@ For other problems, see [Troubleshooting](TROUBLESHOOTING.md).
   `BACKUP_WORKERS_PER_DEST` variable is ignored.
 - **Passphrases can't be rotated**, and turning encryption on doesn't
   re-encrypt files that were already uploaded.
-- **Mirror never deletes remote files**, and changing a destination's
+- **Mirror does not delete remote files**, and changing a destination's
   bucket, prefix or root doesn't upload already-finished files again.
-- **Tested against protocol test servers, not live accounts.** S3, SFTP,
-  FTP, Google Drive and Dropbox support was tested against protocol-level
-  test servers. It has not
-  been tested against every commercial provider or NAS. Test a destination,
-  then try a restore, before relying on it.
+- **Tested against protocol test servers, not live accounts.** The automatic
+  tests of S3, SFTP, FTP, Google Drive and Dropbox use test servers, not the
+  commercial providers or a NAS. Test a destination, then try a restore, before
+  relying on it.
 
 For the implementation details behind this page (transfer journals, cleanup,
 crypto construction and test coverage), see the developer note
-[Native backup migration](GO-BACKUP.md). For moving from 2.x, see
+[Backup internals](GO-BACKUP.md). For moving from 2.x, see
 [Upgrading from 2.x](UPGRADING.md).

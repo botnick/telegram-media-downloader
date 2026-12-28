@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/dbscan"
@@ -100,6 +101,15 @@ type facesService struct {
 	backfill   []int64
 	wake       chan struct{}
 	configWake chan struct{}
+	noVideos   atomic.Bool // they could not be read; until the settings change
+}
+
+// backgroundTypes are the files looked at as they arrive.
+func (s *facesService) backgroundTypes(cfg facesSettings) []string {
+	if s.noVideos.Load() {
+		return cfg.BackgroundTypes
+	}
+	return cfg.statusTypes()
 }
 
 func newFacesService(a *App) *facesService {
@@ -1106,6 +1116,7 @@ func (s *facesService) clearQueues() {
 
 // configChanged wakes the auto-scan loop after an advanced.ai save.
 func (s *facesService) configChanged() {
+	s.noVideos.Store(false)
 	select {
 	case s.configWake <- struct{}{}:
 	default:
@@ -1152,7 +1163,7 @@ func (s *facesService) autoScanTick(ctx context.Context) time.Duration {
 	if backfill >= cfg.AutoScanCeiling || realtime > 0 || s.scanRunning() {
 		return cfg.AutoScanInterval
 	}
-	rows, err := s.unindexed(ctx, cfg.statusTypes(), cfg.AutoScanBatch)
+	rows, err := s.unindexed(ctx, s.backgroundTypes(cfg), cfg.AutoScanBatch)
 	if err != nil {
 		s.logf("auto-scan tick failed: %v", err)
 		return cfg.AutoScanInterval
@@ -1182,7 +1193,7 @@ func (s *facesService) drain(ctx context.Context) {
 	var looked []int64
 	defer func() { s.sortNew(ctx, cfg, looked) }()
 	types := map[string]bool{}
-	for _, t := range cfg.BackgroundTypes {
+	for _, t := range s.backgroundTypes(cfg) {
 		types[t] = true
 	}
 	for ctx.Err() == nil {
@@ -1205,7 +1216,20 @@ func (s *facesService) drain(ctx context.Context) {
 		abs := s.app.resolveMedia(stored.String)
 		result := map[int64]fileDetection{}
 		if abs != "" {
-			out, err := s.client.DetectBatch(ctx, []string{abs}, cfg.detectParams(), 0, s.logf)
+			var out []fileDetection
+			var err error
+			if strings.EqualFold(fileType.String, "video") {
+				var seen fileDetection
+				seen, err = s.client.DetectVideo(ctx, abs, cfg.detectParams(), cfg.VideoMaxFrames, s.logf)
+				if errors.Is(err, errVideoUnreadable) || errors.Is(err, errNoFFmpegForFaces) {
+					s.logf("%v: videos are left to the next scan", err)
+					s.noVideos.Store(true)
+					continue
+				}
+				out = []fileDetection{seen}
+			} else {
+				out, err = s.client.DetectBatch(ctx, []string{abs}, cfg.detectParams(), 0, s.logf)
+			}
 			if ctx.Err() != nil {
 				return
 			}

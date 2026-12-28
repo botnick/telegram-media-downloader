@@ -248,6 +248,10 @@ func (s *assistantService) failConnect(w http.ResponseWriter, err error) {
 		code = "UNREACHABLE"
 	case http.StatusUnauthorized, http.StatusForbidden:
 		code = "BAD_KEY"
+	case http.StatusBadRequest: // what Google says
+		if strings.Contains(strings.ToLower(p.Message), "api key") {
+			code = "BAD_KEY"
+		}
 	}
 	writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": p.Error(), "code": code})
 }

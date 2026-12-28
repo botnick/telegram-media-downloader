@@ -18,19 +18,20 @@ Run it with Docker or as a native binary on Linux, Windows or macOS.
 |---|---|
 | [Install and deploy](DEPLOY.md) | Install with Docker Compose, a release binary or a git checkout; set the first password; add a reverse proxy; update |
 | [Upgrading from 2.x](UPGRADING.md) | Move an existing 2.x install to 3.x, see what changed and what came back, roll back |
-| [Configuration](CONFIGURATION.md) | Look up dashboard settings, environment variables and the data folder layout |
+| [Configuration](CONFIGURATION.md) | Look up dashboard settings and how each feature works, environment variables and the data folder layout |
+| [Guides](guides/index.md) | Follow a task step by step: a whole channel, a backup, Windows, a NAS |
 | [Troubleshooting](TROUBLESHOOTING.md) | Fix a problem with start-up, sign-in, Telegram accounts, downloads or updates |
 
 ## Features
 
 | Page | Covers |
 |---|---|
-| [Features](FEATURES.md) | Everything 3.x does, and what is still missing |
+| [Features](FEATURES.md) | What 3.x does, and what is still missing |
 | [Backup](BACKUP.md) | Local, S3, SFTP, FTP/FTPS, Google Drive and Dropbox backups, encryption, whole-app backup and restore in the dashboard, offline restore |
 | [Cluster mode](CLUSTER.md) | Pair several instances into one library |
 | [Forward queue](GO-FORWARD-QUEUE.md) | Auto-forward jobs: states, retries, FloodWait, restart recovery, uncertain deliveries |
 | [Small hosts](LOW-MEMORY-BUILDS.md) | Running on a Raspberry Pi and building the image with little memory |
-| [AI: faces, NSFW and previews](AI.md) | Seekbar previews, NSFW review, face recognition |
+| [AI: faces, NSFW and previews](AI.md) | Seekbar previews, NSFW review and face recognition, all built in |
 | [API reference](API.md) | HTTP and WebSocket endpoints |
 
 ## Under the hood

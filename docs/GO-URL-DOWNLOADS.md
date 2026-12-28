@@ -7,19 +7,19 @@ sitemap: false
 noindex: true
 ---
 
-# Native Telegram message links
+# Telegram message links
 
-`POST /api/download/url` now resolves Telegram message links and accepts their
-media into the shared Go download queue. It requires an administrator session
-and never launches another downloader or server runtime. The existing browser
-paste-link forms call this endpoint without an adapter.
+`POST /api/download/url` resolves Telegram message links and accepts their media
+into the download queue. It is admin-only; the *Paste link* forms of the dashboard
+use it. `POST /api/save` (browser button, phone, scripts, the bot) shares the
+parser and the queue, and also takes whole albums.
 
 ## Request and result
 
 Send either a newline-separated `url` string or a `urls` array. The array takes
 precedence, including an explicitly empty array. Requests are limited to 1 MiB
 and 100 links. Missing links return 400, missing API credentials return 500,
-and missing saved accounts return 409 with the released error strings.
+and missing saved accounts return 409.
 
 Each item is independently resolved and committed. The response remains
 `{success:true,results:[...]}`; each result retains the original `url` and an
@@ -30,8 +30,7 @@ Catalog media types keep the shared ingestion representation.
 
 `ok:true` means the queue accepted work, including verification of an existing
 file. It does not mean that the transfer finished. A duplicate already pending
-or transferring may return `ok:false` without an error, as in the released
-enqueue result. Queue status and `download_complete` report subsequent progress.
+or transferring may return `ok:false` without an error. Queue status and `download_complete` report subsequent progress.
 Earlier accepted items survive a later item's error or the HTTP client leaving.
 Items not yet committed when a request is cancelled are not accepted.
 
@@ -44,7 +43,6 @@ Items not yet committed when a request is cancelled are not accepted.
 - IDs must consist entirely of decimal digits and be positive. Message/topic
   IDs are bounded to signed 32-bit values. Private channel IDs are converted
   from MTProto to marked IDs by subtracting them from -1,000,000,000,000.
-  The old prefix-stripping/string-concatenation bug is not reproduced.
 - Conflicting/repeated routing parameters, extra path components, credentials
   in the URL, non-Telegram hosts and unsupported schemes are rejected. No
   HTTP request is made to the supplied address. Discussion-comment links are
@@ -60,8 +58,7 @@ Items not yet committed when a request is cancelled are not accepted.
   exact peer; service messages have no downloadable media and deleted messages
   report unavailability. Channel PTS and returned user/chat entities are retained.
 - One link selects one message, including when the message belongs to an album.
-  Album expansion, comment resolution and arbitrary username-subdomain links
-  are not implemented by this endpoint.
+  Comments and username subdomains (`name.t.me`) are not resolved.
 
 These address rules follow Telegram's [message-link definitions](https://core.telegram.org/api/links#message-links).
 The transport uses [channels.getMessages](https://core.telegram.org/method/channels.getMessages)
@@ -78,8 +75,8 @@ pool alive during lookups, and the shared drainer closes it after manual work
 finishes. Starting the monitor promotes that same pool. See [history lifecycle](GO-HISTORY.md).
 
 Explicit URLs bypass subscription media/user/topic filters and may download
-disabled groups. Account pins, suspension and peer ownership remain enforced at
-acceptance and ingestion. Unknown groups are registered disabled in the same
+disabled groups. Account pins, suspension, peer ownership and *Backup completed*
+remain enforced at acceptance and ingestion. Unknown groups are registered disabled in the same
 transaction as their first accepted queue row. Existing unsigned group IDs are
 retained when they already own the catalog; marked IDs take precedence.
 
@@ -108,36 +105,16 @@ The drainer reads pending work after acquiring the same account-operation lock
 used by purge, preventing a stale queue count from reopening accounts after a
 completed purge removed all manual work.
 
-## Evidence and limits
+## Tests
 
-Native tests cover HTTP through fresh message fixtures, committed queue rows,
-real filesystem writes, identity dedup, replay verification and missing-file
-repair. Additional cases cover paused acceptance, account pinning and private
-RPC errors, shutdown/reopen, suspension/ownership, a concurrent pin change,
-known inaccessible chats without connecting, acceptance rollback, purge during
-lookup, queue promotion and stale/fresh channel edit ordering. Protocol tests
-cover account hashes, peer/message validation, cancellation, metadata and parser
-bounds. These fixtures do not establish live Telegram or browser E2E behavior.
-
-The latest full frozen HTTP/WebSocket run passes 214/324 cases, with 110 failing
-cases across 14 files. The URL validation/credential case now passes; stories
-and proxy actions keep the Telegram-actions file at 1/7. The unchanged frozen
-snapshots still record three intentional cleanup corrections. This full run
-preceded the final purge-race fix; the final full Go race suite and vet pass.
-The history-transfer and URL-lookup purge regressions also pass 20 repetitions
-each after correcting the drainer's stale count. Linux builds and Windows amd64/
-macOS arm64 cross-builds pass; the foreign binaries have not been run natively.
-
-Reproduce native checks and the HTTP acceptance benchmark from `core-service`:
+`url_test.go` covers HTTP with fixture messages, queue rows, file writes, dedup,
+repair of missing files, paused acceptance, pins, private RPC errors, reopening,
+suspension and ownership, a concurrent pin change, known inaccessible chats,
+rollback, a purge during the lookup, queue promotion and edit ordering;
+`message_link_test.go` covers the parser. Telegram is injected. From
+`core-service`:
 
 ```sh
-go test -race -timeout 120s ./...
-go vet ./...
+go test -race -timeout 120s ./internal/app ./internal/telegram
 go test ./internal/app -run '^$' -bench '^BenchmarkURLAcceptance$' -benchtime=300x
 ```
-
-The benchmark uses authenticated local HTTP, fixture account/message lookups and
-a paused durable queue. Database/account setup is excluded. It measures request
-acceptance, not Telegram/network throughput or a speedup over the previous
-runtime. A 300-iteration run on Linux amd64, Core Ultra 7 270K Plus measured
-836,892 ns/op (about 0.837 ms), 84,439 B/op and 1,322 allocs/op.

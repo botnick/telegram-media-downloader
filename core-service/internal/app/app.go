@@ -197,6 +197,9 @@ type App struct {
 	setupRL              *rateLimiter
 	secureCookies        bool
 	output               io.Writer
+	console              io.Writer // output without the log page: for what only the owner of the server may read
+	log                  *serverLog
+	forwardDeletes       sync.Mutex
 	resetMu              sync.Mutex
 	resetTokens          map[string]time.Time
 	chatRecheckMu        sync.Mutex
@@ -274,6 +277,13 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	}
 	read := dbread.NewHandler(filepath.Join(cfg.DataDir, "db.sqlite"), nil)
 	a := &App{db: db, sessions: auth.NewSessionStore(db.Writer, cookie, ttl), hub: ws.NewHub(64), read: read, config: auth.ConfigStore{DB: db.Writer}, jobs: jobs.NewTracker(), dataDir: cfg.DataDir, loginRL: newRateLimiter(10, 15*time.Minute), loginGlobalRL: newRateLimiter(100, 15*time.Minute), codeRL: newRateLimiter(20, 15*time.Minute), twoStepRL: newRateLimiter(30, 15*time.Minute), musicProbe: make(chan struct{}, 1), setupRL: newRateLimiter(20, 15*time.Minute), secureCookies: cfg.SecureCookies, output: cfg.Output, resetTokens: make(map[string]time.Time), dedupLastScan: map[string]any{}, dedupScanStatus: dedupIdleStatus("dedupScan"), dedupDeleteStatus: dedupIdleStatus("dedupDelete"), leaveBatchStatus: dedupIdleStatus("chatLeaveBatch"), updateStatus: dedupIdleStatus("autoUpdate"), faststartStatus: faststartIdleStatus(), faststartLastRun: map[string]any{}, thumbBuildStatus: thumbsIdleStatus("thumbsBuild"), thumbRebuildStatus: thumbsIdleStatus("thumbsRebuild"), dbIntegrityStatus: maintenanceIdleStatus("dbIntegrity"), filesVerifyStatus: maintenanceIdleStatus("filesVerify"), reindexStatus: maintenanceIdleStatus("reindex"), vacuumStatus: maintenanceIdleStatus("dbVacuum"), nsfw: newNSFWRuntime()}
+	if cfg.Output != nil {
+		a.console = cfg.Output
+		a.log = &serverLog{out: cfg.Output, tell: func(l logLine) {
+			a.hub.Broadcast(ws.Event{Type: "log", Flat: true, Payload: map[string]any{"ts": l.TS, "source": l.Source, "level": l.Level, "msg": l.Msg}, Roles: []string{"admin"}})
+		}}
+		a.output = a.log
+	}
 	a.gateForwards = cfg.RequireMonitorForwards
 	a.restart = cfg.Restart
 	// bootID tells the dashboard that a restart has finished.
@@ -454,6 +464,10 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.backups, err = backup.NewManager(a.ctx, backup.Options{
 		Writer: db.Writer, Reader: db.Reader, DataDir: a.dataDir, DownloadsDir: a.downloadsDir, Secret: a.shareSecret,
 		Publish: func(kind string, payload map[string]any) {
+			if kind == "log" && a.log != nil {
+				a.log.add(logLine{TS: time.Now().UnixMilli(), Source: toString(payload["source"]), Level: toString(payload["level"]), Msg: toString(payload["msg"])})
+				return
+			}
 			a.hub.Broadcast(ws.Event{Type: kind, Flat: true, Payload: payload, Roles: []string{"admin"}})
 		},
 		LockSnapshot: func() func() { a.configMu.Lock(); return a.configMu.Unlock },

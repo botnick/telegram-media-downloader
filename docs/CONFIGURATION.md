@@ -17,18 +17,20 @@ port to listen on and how to sit behind a proxy.
 |---|---|
 | **Settings → Telegram API** | `apiId` and `apiHash` from [my.telegram.org](https://my.telegram.org) |
 | **Settings → Accounts** | Telegram accounts (phone and login code, or a QR code scanned from the Telegram app; optional 2FA) |
-| **Settings → Downloads** | Concurrent downloads (1–50, the starting point of the [adaptive concurrency](#advanced-settings)), attempts per file (1–20, counting the first), bandwidth limit (0 = unlimited), skip duplicates, [folders for forum topics](#folders-for-forum-topics) (`download.folderLayout`), [keep the computer awake](#keep-the-computer-awake) (`download.preventSleep`) |
-| **Settings → Downloads** (disk) | Library size cap (`maxTotalSize`) and **Auto-rotate when full**, see [disk rotation](#advanced-settings) |
-| **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, HTTP, MTProxy), dashboard and guest passwords, [people](#people) who see chosen chats, share links, CSP and HTTPS policy, rescue mode, appearance |
+| **Settings → Download** | Concurrent downloads (`download.concurrent`, 1–50, default 10, the starting point of the [adaptive concurrency](#advanced-settings)), attempts per file (`download.retries`, 1–20, default 5, counting the first), bandwidth limit (`download.maxSpeed` in bytes per second, 0 = unlimited), skip duplicates (`download.skipDuplicates`, off by default), [download order](#advanced-settings), [folders for forum topics](#folders-for-forum-topics) (`download.folderLayout`), [keep the computer awake](#keep-the-computer-awake) (`download.preventSleep`) |
+| **Settings → Size Limits** | Library size cap (`maxTotalSize`) and **Auto-rotate when full**, see [disk rotation](#advanced-settings) |
+| **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, MTProxy), chats with one person in the chat list (**Allow DM downloads**, `allowDmDownloads`, off by default), dashboard and guest passwords, [people](#people) who see chosen chats, CSP and HTTPS policy, rescue mode, appearance |
 | **Settings → Dashboard** | Start page (`dashboard.startPage`: `viewer`, `groups`, `queue` or `last`), open chats as media or conversation (`dashboard.chatView`; a chat can override it with `defaultView`), your own sidebar folders (`dashboard.folders`: `[{id, name, chats: [chat ids]}]`, in display order), and defaults for chats added from now on (`newChatDefaults: {filters: {photos, videos, …}, archiveMessages}`; existing chats are not changed), and the sidebar's [new-content badges](#new-content-badges) (`dashboard.unseenBadges`: `unified` (default), `separate`, `both` or `none`) |
-| **Settings → Forward protection** | Protect forwarded copies by default (`forwarding.protect`); a chat can override it |
+| **Settings → Advanced → Forward protection** | Protect forwarded copies by default (`forwarding.protect`); a chat can override it |
 | **Chats → a chat** | Monitor on/off, media types, [rules](#download-rules) (`rules`), senders, forum topics and their folder layout (`folderLayout`), [Save all messages](#message-archive) (`archiveMessages`), **Comments…** on a channel (adds its discussion group as a chat with `commentsOf: "<channel id>"`, so the channel's posts copied into the group are skipped), [import an existing folder](#import-an-existing-collection), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
-| **Maintenance** | Updates, database tools, logs, sessions, cluster pairing and sweep, seekbar previews, NSFW review |
-| **Safety & AI** | Face recognition and its sidecar, see [AI](AI.md) |
-| **Backup** | Destinations and schedules, see [Backup](BACKUP.md) |
+| **Settings → Tools → Library health** | Duplicates and look-alikes, thumbnails, seekbar previews, video faststart |
+| **Settings → Tools → Safety & AI** | NSFW review and face recognition, see [AI](AI.md) |
+| **Settings → Tools → Backup & sync** | Backup destinations and schedules, see [Backup](BACKUP.md); cluster pairing and sweep, see [Cluster mode](CLUSTER.md) |
+| **Settings → Tools → System** | Logs, updates, recovery |
 
 Settings that 3.x does not act on (`rateLimits` and `pollingInterval`) are
-kept as they are but have no effect.
+kept as they are but have no effect. A few fields that the dashboard still shows
+have none either, see [Advanced settings](#fields-without-effect).
 
 ### Folders for forum topics
 
@@ -63,9 +65,10 @@ can add the topic to the path:
   is selected. It is cached for 30 minutes per chat; a topic that is not in
   the list yet (a new one) triggers one extra lookup at most every 15
   seconds, and a failed lookup waits 2 minutes.
-- **Catalog:** every download records the topic ID (`downloads.topic_id`)
-  and the topic name at download time (`downloads.topic_name`), whatever
-  the layout.
+- **Catalog:** a download from a topic records the topic ID
+  (`downloads.topic_id`), whatever the layout. The topic name
+  (`downloads.topic_name`) and the General topic are recorded with a topic
+  layout; without one, the name only when it is known already.
 - **Existing files** stay where they are when the layout changes.
 - **Archive locations** keep the relative path, so the topic folders carry
   over to the archive drive.
@@ -101,17 +104,20 @@ files of your library before anything is saved.
 ### Info files for Jellyfin and Kodi
 
 **Settings → Download → Info files for Jellyfin and Kodi** (`download.infoFiles`,
-off by default) writes small files beside each video, which Jellyfin, Kodi and
-Emby read when their library covers the downloads folder or an
-[archive location](BACKUP.md#archive-locations).
+off by default) writes small files beside each video, which Jellyfin reads when
+its library covers the downloads folder or an
+[archive location](BACKUP.md#archive-locations). Kodi and Emby use the same
+kind of files, but only Jellyfin was tried.
 
 ![A video from Telegram in Jellyfin with its caption, date, hashtags and chat](screenshots/jellyfin.webp)
 
-- `<video>.nfo`: the first line of the caption as title, the whole caption, the
+- `<video>.nfo`: the first line of the caption as title (up to 120 letters;
+  lines of only hashtags or links are passed over), the whole caption, the
   post date, the chat as studio, the topic as genre and the hashtags as tags.
   Without a caption the file name is the title.
 - `<video>.en.srt`: subtitles, when the video was turned into text
-  ([Speech to text](#speech-to-text)).
+  ([Speech to text](#speech-to-text)). `en` is the language that was spoken; it
+  is left out when it is not known.
 - The videos already here get theirs too. Every ten minutes the files are
   brought up to date: after renaming, archiving, an edited caption or a
   deletion.
@@ -223,12 +229,12 @@ not only its media. It is off by default.
   the earlier texts of edited messages.
 - **Access:** admin only. Guests cannot read the archive.
 - **Removing it:** turning the switch off stops saving; messages already
-  saved stay. *Delete chat* (purge) removes them with the chat's other
-  data.
+  saved stay. **Chats → a chat → Danger zone → Wipe all** removes them with
+  the chat's other data.
 - **Storage:** the text lives in the `tgdl_chat_messages` table with a
   full-text index. Plain text messages are small (a few hundred bytes
-  each), but a very busy chat adds up; check the database size under
-  Maintenance.
+  each), but a very busy chat adds up; keep an eye on the size of
+  `data/db.sqlite`.
 
 ### Import an existing collection
 
@@ -335,7 +341,7 @@ unknown and the entry gets a placeholder. Such a file has no *Show in
 conversation*, and a backfill does not recognise it, so it would download
 the file again.
 
-**Tools → Recovery → Message links** repairs those entries:
+**Settings → Tools → System → Recovery → Message links** repairs those entries:
 
 1. Pick one chat, or all chats with unlinked files, and **Scan**. The chat
    history is read (metadata only, nothing is downloaded) and each file is
@@ -357,16 +363,16 @@ and rescans do not repair these entries themselves.
 
 ### New-content badges
 
-The sidebar can show what arrived in each chat since you last looked:
-messages (from [Save all messages](#message-archive)), photos, videos, audio
-and other files. **Settings → Dashboard → New content badges** shows one
-total, a count per type, both, or nothing. Opening a chat's media view
-marks its files as seen, and its conversation view marks its messages as
-seen. Right-click a chat (long-press on Android, the ⋮ menu inside a chat
-on iPhone) for **Mark as seen**. The sidebar header has **New only** and
-**Mark all as seen**. This is kept by the server, so it survives restarts and is the same in every
-browser. It never changes what is read in Telegram. After an upgrade,
-everything already in the library counts as seen.
+The sidebar can show what arrived in each chat since you last looked: messages
+(from [Save all messages](#message-archive)), photos, videos, audio and other
+files. **Settings → Dashboard → New content badges** shows one total, a count
+per type, both, or nothing. Opening a chat's media view marks its files as
+seen, and its conversation view marks its messages as seen. Right-click a chat
+(long-press on Android, the ⋮ menu inside a chat on iPhone) for **Mark as
+seen**. The sidebar header has **New only** and **Mark all as seen**. This is
+kept by the server, so it survives restarts and is the same in every browser.
+It never changes what is read in Telegram. After an upgrade, everything already
+in the library counts as seen.
 
 ### Trash
 
@@ -390,7 +396,7 @@ there while something is in it. `#/trash` always opens it.
 - If the post was downloaded again meanwhile, the file is not kept twice; its
   albums and pin go to the new one.
 
-Not in the trash, but gone at once: a chat removed with **Purge** or **Delete
+Not in the trash, but gone at once: a chat removed with **Wipe all** or **Delete
 files** (its files in the trash go too), and what the server removes by rules
 you set, such as disk rotation, rescue mode, cluster sweeps and *Delete after
 forward*. For a file in an archive location only its entry moves to the trash;
@@ -402,18 +408,22 @@ Some videos play with sound and a black picture, or not at all: the browser has
 no decoder for them. That is common for old MPEG-4 (DivX, Xvid) and AVI files,
 and for HEVC (H.265) on some devices.
 
-When that happens in the viewer, the server makes a copy that every browser
-plays (H.264 and AAC in an MP4 file) and the video goes on in it. A bar shows
-how far it is; you can close the viewer and come back.
+When that happens in the viewer, the server makes a copy in the form current
+browsers play (H.264 and AAC in an MP4 file) and the video goes on in it. A bar
+shows how far it is. You can close the viewer and come back: a copy that was
+begun is finished, one that was still waiting for its turn starts when you open
+the video again.
 
 - The original is only read. **Download** still gives you the original.
 - Copies are made one at a time, at low priority, and only for videos somebody
   opened. If only the sound or the container is the problem, the picture is
-  taken over as it is, which takes seconds.
+  taken over as it is, which is much quicker.
 - They are kept in `data/playable`, up to 10 GB; the one not watched for
   longest makes room. A copy goes when its file is deleted. The folder can be
   emptied at any time.
 - Pictures larger than 1920 pixels are made smaller in the copy.
+- No copy is made while the disk of the data folder has less room than twice the
+  size of the video and 1 GB.
 - It needs `ffmpeg` and `ffprobe`, which the Docker image has. The hardware
   decoder of the seekbar previews is used here too.
 - [Shared albums](#sharing-an-album) do the same for their visitors. Videos
@@ -498,8 +508,9 @@ of the album, for people without an account.
   keeps to what was in it when you made the link. It starts on for albums you
   put together by hand, and off for a saved search, which could find files you
   have not looked at yet.
-- **Password**: asked for before anything is shown, the name of the album
-  included. It cannot be read again later; make a new link if it is lost.
+- **Password**: 4 letters or more, asked for before anything is shown, the name
+  of the album included. It cannot be read again later; make a new link if it is
+  lost.
 - **Download all** gives one ZIP file. It is written while it is sent, so a
   large album needs no memory or disk space on the server.
 - A video the visitor's browser cannot show is played from
@@ -515,8 +526,8 @@ of the album, for people without an account.
 
 ![Making a link to an album](screenshots/share-album.webp)
 
-**Maintenance → Active share links** lists the links to files and albums in
-one place.
+**Share** on a file or album lists its links. All links together are under
+**Settings → Dashboard security → Shared links**, where you can end them.
 
 ### Unsent messages
 
@@ -528,7 +539,8 @@ whether you added the chat to the dashboard or not.
 ![Messages that were taken back](screenshots/unsent.webp)
 
 While it is on, the server remembers each new message for two days (1 to 30,
-your choice), with files of up to 20 MB. When one is deleted on Telegram in
+your choice), with files of up to 20 MB each and 2 GB together; beyond that it
+remembers the words only. When one is deleted on Telegram in
 that time it is kept until you delete it. All others are forgotten by
 themselves. Private chats and groups are on, channels are off.
 
@@ -593,8 +605,9 @@ account must be able to see the chat. A green tick means it is there already.
   post to [your bot](#telegram-alerts) instead.
 
 **exteraGram and AyuGram (Android).** **Set up** gives you a plugin for these
-Telegram apps. It puts *Save to my server* in the menu of every message. It
-also works in private chats, small groups and chats that do not allow
+Telegram apps. It was written after their documentation and not tried in the
+apps themselves yet. It puts *Save to my server* in the menu of a message. It
+is made to work also in private chats, small groups and chats that do not allow
 forwarding, as long as an account of your server is in them; for private
 chats and small groups that must be the account you use on the phone. The
 plugin is a single readable file at `/save.plugin`, and its connection can
@@ -614,10 +627,11 @@ three things:
 |---|---|
 | Save posts | Hand over links and ask which posts are here. Nothing else |
 | Look at the library | What a guest sees, and the files |
-| Everything but settings and passwords | The whole [API](API.md) without sign-in, settings, accounts being added, and connections |
+| Everything but settings and passwords | The [API](API.md) without sign-in, passwords, `POST /api/config`, accounts being added, people, webhooks and connections. It can still change what has an address of its own, such as a chat, automations, backups, the bot, AI and speech to text |
 
-The key is shown once and only its hash is stored. **Remove** locks the
-program out at once. See [API tokens](API.md#api-tokens) for how to use one.
+The key is shown once and only its hash is stored. There can be up to 50.
+**Remove** locks the program out at once. See [API tokens](API.md#api-tokens)
+for how to use one.
 
 ### People
 
@@ -642,6 +656,7 @@ change anything.
   someone determined can still keep it.
 - **Changes** to chats, downloading or the last day apply at once, also where
   they are signed in. **New link** and **Remove** sign them out everywhere.
+- Up to 200 people can be added.
 - The link works on several devices and for whoever has it: treat it like a
   password. If it got around, make a new one.
 
@@ -700,8 +715,8 @@ computer, or with a security key, instead of the password.
 - The password keeps working. Changing it leaves passkeys alone; resetting it
   with a token from the server's log removes them all.
 - **Device lost:** remove its passkey here. To sign out where it is signed in
-  already, use *Revoke all sessions*.
-- Only a public key is stored on the server.
+  already, change the password: that ends every other session.
+- Only a public key is stored on the server. There can be up to 20 passkeys.
 
 ### Telegram alerts
 
@@ -727,10 +742,11 @@ be connected.
 | Backup | Files were given up after all retries, grouped by destination, at most every 6 hours for each. |
 | Deleted posts | Posts whose files are here were [deleted on Telegram](#deleted-on-telegram). Off at first. |
 | Messages people take back | Who [unsent](#unsent-messages) what. Off at first. |
+| Automations | What [automations](#automations) did, for those set to *Tell me*. |
 | Daily summary | At **Summary time**, in the time zone of the browser that set it. Skipped when the server was off for the two hours after it. |
 | Summaries of chats | At **Summary time**, one message for each chat you chose. See below. |
 
-Every problem is reported once when it starts. Disk problems are reported
+A problem is reported once when it starts. Disk problems are reported
 once more when they are over, and so are account and monitoring problems
 when monitoring runs again. Messages that cannot be
 delivered are tried again for 24 hours. The token is stored encrypted.
@@ -747,6 +763,7 @@ comes from.
 
 - It needs a model under [AI](#ai). The messages of these chats go to that
   model, and the summary passes through Telegram's servers.
+- Up to 50 chats can be chosen.
 - Fewer than five new messages are not worth a summary. They count for the next
   day, for at most a week.
 - When no model answers or Telegram cannot be reached, it is tried again every
@@ -766,10 +783,11 @@ and the button with the number sends the file itself.
 ![A word sent to the bot, its answer with nine numbered pictures, and the chosen file](screenshots/ask-the-bot.webp)
 
 - With a model connected under [AI](#ai), the bot answers questions from your
-  saved messages: end the text with a question mark, or write it after `/ask`.
-  A sentence that matches no file is taken as a question, too, and **Ask AI**
-  under the found files does the same. The answer lists the messages it comes
-  from, with a link to each and a button for each file. A model on a small
+  saved messages. Like every answer of a model it can be wrong. To ask, end the
+  text with a question mark, or write it after `/ask`. A sentence that matches
+  no file is taken as a question, too, and **Ask AI** under the found files
+  does the same. The answer lists the messages it comes from, up to eight, with
+  a link where there is one and a button for each file. A model on a small
   server may need a few minutes.
 
   ![Two questions to the bot and its answers with links to the messages](screenshots/bot-answers.webp)
@@ -849,10 +867,12 @@ files that fit.
   [text in pictures](#text-in-pictures) where that is switched on. Those are read
   some time after the file arrived; the file is found when they are there. Parts
   of words count too: `cat` also finds `category`.
-- *Who is in the picture*: people you gave a name under **Maintenance → Faces**
-  ([Face recognition](AI.md#face-recognition)). One of them is enough. A new
-  name goes along, unless somebody else has it already; when nobody has the name
-  any more, the automation says so.
+- *Who is in the picture*: people you gave a name under **Settings → Tools →
+  Safety & AI → Faces** ([Face recognition](AI.md#face-recognition)). One of them
+  is enough. When you rename somebody, the automation goes along, unless
+  another person still has the old name or had the new one before. Otherwise it
+  keeps the old name, and when nobody has that any more, the automation says so.
+  Saved searches about a person do the same.
 - *What the picture shows*, in your own words and language, like `a receipt on
   a table`: needs [Search by picture](#search-by-picture). *How well it must
   fit* is a trade. In a test with 1,700 photos and 39 kinds of things, of 10
@@ -872,11 +892,12 @@ files that fit.
 
 **Do this.** At once, or up to a year after the download:
 
-- *Put it into an album*, *Pin it*, or *Forward it* to a chat, your Saved
-  Messages or the storage channel. Forwarding uses the forward account of the
-  chat, and its queue and pauses. Files from a chat that automations forward to
-  are not forwarded, so nothing goes round in circles.
-- *Move it to the trash*. Pinned files stay, and you can bring the others back
+- *Put it into an album* (not a saved search), *Pin it*, or *Forward it* to a
+  chat, your Saved Messages or the storage channel. Forwarding uses the forward
+  account of the chat, and its queue and pauses. Files from a chat that
+  automations forward to are not forwarded, so nothing goes round in circles.
+- *Move it to the trash*, which cannot be combined with the ones above. Pinned
+  files stay, and you can bring the others back
   for as long as the [trash](#trash) keeps them. While the trash is off, nothing
   is deleted.
 - *Tell me*: one message for the files that arrived together, through your
@@ -889,7 +910,12 @@ would start with files you have, it tells you how many and asks first.
 ![The form of an automation](screenshots/automation-edit.webp)
 
 Each file is handled once. When you take one out of the album, unpin it or
-bring it back from the trash, it is left alone from then on.
+bring it back from the trash, it is left alone from then on. If you change what
+an automation does while *Also for the files that are here already* is on, it goes
+over the files again, except those from the trash.
+
+Files moved to an [archive location](BACKUP.md#archive-locations) are left out.
+There can be up to 50 automations.
 
 ### Tell other apps
 
@@ -910,15 +936,16 @@ programs. It works without a Telegram bot.
   or a backfill does not make a message for each file. You can choose the chats.
 - **Problems** are the ones the [Telegram bot](#telegram-alerts) reports: disk
   almost full or downloads paused, an account signed out, monitoring down,
-  files that could not be backed up. Each is told when it starts and when it
-  is over. The limit for the disk and the time of the daily summary are those
-  of the bot (5 GB and 09:00 while there is none).
+  files that could not be backed up. Each is told when it starts, and the first
+  three when they are over. The limit for the disk and the time of the daily
+  summary are those of the bot (5 GB and 09:00 while there is none).
 - **Send a test** uses what is in the form, before you save it.
 - When the other side does not answer, it is tried again after a minute, then
   less and less often, at most an hour apart. New files are not forgotten
   meanwhile; problems are dropped after a day. The list shows the last error.
 - The server must be able to reach the address; it may be in your own network.
-  Telegram proxies are not used for it, and redirects are not followed.
+  Telegram proxies are not used for it, and redirects are not followed. Up to 20
+  can be added.
 
 In Home Assistant, an automation with the trigger *Webhook* gets the message
 as `trigger.json`:
@@ -957,11 +984,11 @@ Indonesian 2, Korean 4, Arabic 7, Thai 7, Vietnamese 9, Chinese 14, Japanese
 17, Hindi 24 (seven sentences each, Thai twenty). Expect more on noisy
 recordings. Lao and Burmese do not work.
 
-The engine uses at most half of the processor's cores and up to about 800
-MB of memory, only while there is work and less with Thai and English alone. An hour of Thai takes a current
-desktop processor one or two minutes and an hour in another language ten to
-twenty; a small NAS can need as long as the recording. The 32-bit builds work
-but are much slower.
+The engine uses at most half of the processor's cores (never more than 8) and
+up to about 800 MB of memory, only while there is work and less with Thai and
+English alone. An hour of Thai takes a current desktop processor one or two
+minutes and an hour in another language ten to twenty; a small NAS can need as
+long as the recording. The 32-bit builds work but are much slower.
 
 **Change** offers the two packs, the same engine on another
 computer ([below](#speech-engine-on-another-computer)), and other engines
@@ -1079,16 +1106,17 @@ saved messages and files. Nothing is sent anywhere until you connect one.
   text and text in pictures count too, if you have those switched on. At most
   3,000 messages are read; if even those are too many, the newest.
 - **Translate**: *Translate chat* in the menu of a conversation shows it in the
-  language of the page, or in another of 36 you choose above the messages. Only
-  what you scroll to is translated, up to 20 messages with one request, and each
-  translation is kept, so it is made once. *original* under a message shows what
+  language of the page, or in any of 36 you choose above the messages. Only
+  what you scroll to is translated, up to 20 messages at a time, and each
+  translation is kept until the message is edited. *original* under a message shows what
   was written. The menu of one message and the words under a file in the viewer
   have *Translate*, too. This browser remembers which chats you read translated.
 
   ![A chat in Thai and English, read in Spanish](screenshots/translate.webp)
 
-Both work on [saved messages](#message-archive), and on captions, file names, spoken text
-and text in pictures.
+*Ask* and *Catch up* work on [saved messages](#message-archive), and on captions,
+file names, spoken text and text in pictures. All three are done by a language
+model, which can leave things out, mix them up or translate wrongly.
 
 **On this server.** The model is downloaded once (into `data/assistant`) and
 runs on the processor. Nothing leaves the machine.
@@ -1104,10 +1132,14 @@ There are builds for Linux and Windows (x64 and ARM64) and for Macs with Apple
 chips. On Linux without Docker the program needs `libssl3` and `libgomp1`. The
 model is by Google, the program is [llama.cpp](https://github.com/ggml-org/llama.cpp).
 
-**Services.** These have a free allowance, as of December 2026. Free offers
-change every few months: the app reads each service's list of models once a
-day, picks good free ones, and goes on to the next model or service when an
-allowance is used up. One question uses two requests, a summary one or more.
+**Services.** According to their own pages these had a free allowance in
+December 2026. Free offers change every few months, and the connections were
+made after the documentation of the services, not tried with a real key of each.
+The app reads the lists of models of Google, OpenRouter and Groq again once a day
+and picks from them by a built-in order; for Z.ai and Cloudflare it knows two
+models each. When one does not answer or its allowance is used up, the next model
+or service is asked, and the model on this server last. A question usually uses
+two requests, a summary one or more.
 
 | Service | Free | What happens to your text |
 |---|---|---|
@@ -1121,11 +1153,11 @@ allowance is used up. One question uses two requests, a summary one or more.
 (`http://host:11434`), LM Studio, llama.cpp, or a paid service with its key.
 
 If your key belongs to an account with billing, the service may charge for
-requests beyond the free allowance. Keys are stored encrypted and never shown
-again.
+requests; only the list of OpenRouter says which models are free. Keys are
+stored encrypted and never shown again.
 
-- **Only on this server** keeps every question on the built-in model, also
-  while services are connected.
+- **Only on this server** keeps questions, summaries and translations on the
+  built-in model, also while services are connected.
 - A question sends the messages that may answer it: up to about 100, with the
   names of their writers and chats. A summary sends the messages of that time.
 - Models make mistakes. The numbers are there so that you can check.
@@ -1153,14 +1185,15 @@ Among 3,600 photos the one described was in the first ten results this often:
 
 It knows things, places and scenes, and it can be wrong: a description always
 gets the closest files, not proven ones. People are found by the names you give
-them under **Maintenance → Faces**, and both go together: `Anna on a bike` finds
-the pictures of Anna that show a bike.
+them under **Settings → Tools → Safety & AI → Faces**, and both go together:
+`Anna on a bike` looks among the pictures of Anna for a bike. Only the admin can
+search by names.
 
 ![People with a name on the page of albums](screenshots/people-albums.webp)
 
 - A photo takes about half a second on one core, less on several. It uses at
-  most half of the cores, and about 200 MB of memory while it works. A search
-  holds about 250 MB for ten minutes.
+  most half of the cores (never more than 8), and about 200 MB of memory while
+  it works. A search holds about 250 MB for ten minutes.
 - **Look at new files as they arrive** starts with files that come after you
   switch it on. **Look at them** does the files already here; **Stop** ends
   that at any time.
@@ -1193,8 +1226,9 @@ of India are not read.
 
 A photo takes about a third of a second on one core of a current desktop
 processor and a full page of text two; several cores are faster. The reader
-uses at most half of the cores, one while the built-in speech engine works,
-and up to about 450 MB of memory, only while there is work.
+uses at most half of the cores (never more than 8), one while the built-in
+speech engine works, and up to about 450 MB of memory, only while there is
+work.
 
 - **Read new files as they arrive** starts with files that come after you
   switch it on. **Read them** does the files already here; **Stop** ends that
@@ -1215,8 +1249,9 @@ and up to about 450 MB of memory, only while there is work.
   recent ones; **Retry all** queues them again.
 - Every backfill mode queues the chat's failed downloads again. **Rescan**
   also re-checks downloads that completed.
-- **Download processing history** (Maintenance → Log Files) filters by outcome, searches by file
-  name, chat or message ID, and retries one entry or a selection.
+- **Download processing history** (Settings → Tools → System → Logs) filters by
+  outcome, searches by file name, chat or message ID, and retries one entry or
+  a selection.
 - On a file or message, **Download from Telegram**, **Redownload from
   Telegram** and **Verify local file** act on that one message. Redownload
   checks the file first and only fetches it again when it is missing,
@@ -1224,34 +1259,51 @@ and up to about 450 MB of memory, only while there is work.
 
 ## Advanced settings
 
-These keys are stored in the same configuration. The `advanced.*` ones are
-edited under **Settings → Advanced** (for example Min Workers, Max Workers
-and Scaler Tick), the disk cap and rotation switch under **Settings →
-Downloads**; `diskManagement.sweepIntervalMin` keeps its 2.x value. Values outside
-the range are clamped when saved.
+These keys are stored in the same configuration. Most of the `advanced.*` ones
+are edited under **Settings → Advanced** (for example Min workers, Max workers
+and Scaler tick), the disk cap and rotation switch under **Settings → Size
+Limits**; `diskManagement.sweepIntervalMin` keeps its 2.x value. Numbers of
+`advanced.*` outside the range are clamped when saved.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `advanced.downloader.minConcurrency` | `3` (1–100) | Fewest files downloading at once when the queue is idle or after a Telegram FloodWait. |
 | `advanced.downloader.maxConcurrency` | `20` (1–100) | Most files downloading at once while the queue is long. Starts at **Concurrent downloads** and grows by up to 3 per step. Set it equal to Concurrent downloads for a fixed number. |
 | `advanced.downloader.scalerIntervalSec` | `5` (1–600) | Seconds between scaling steps. |
-| `download.route` | `auto` | Where files are downloaded from, under **Settings → Downloads**. `auto` uses Telegram's file servers (media-only addresses), as the official apps do, and moves an account to the regular servers for 30 minutes when they stop answering, including downloads already running. `media` always uses the file servers and never switches. `regular` uses the regular servers, as before 3.21.1; Telegram limits those to a few MiB/s per account. Applies to downloads that start after saving. `TGDL_FILE_DC` overrides it. Since 3.21.3. |
-| `download.minFreeGB` | `1` (0 = off) | Minimum free space in GB on the downloads drive. Below it, no new download starts; queued jobs wait and continue by themselves once there is room again. A download that fails because the disk is full goes back to the queue without using up an attempt. Set under **Settings → Downloads**; the Queue page shows a banner with **Check again** and **Resume anyway**. Since 3.21.0. |
+| `download.route` | `auto` | Where files are downloaded from, under **Settings → Download**. `auto` uses Telegram's file servers (media-only addresses), as the official apps do, and moves an account to the regular servers for 30 minutes when they stop answering, including downloads already running. `media` always uses the file servers and never switches. `regular` uses the regular servers, as before 3.21.1; Telegram limits those to a few MiB/s per account. Applies to downloads that start after saving. `TGDL_FILE_DC` overrides it. Since 3.21.3. |
+| `download.schedule.policy` | `order` | **Download order**: which queued file starts next. `smallest`, `largest`, or `threshold` (files below `download.schedule.thresholdMB`, default 50, first). It applies within files of the same priority. A file that waited longer than `download.schedule.maxWaitMin` (default 120, 0–10080, 0 = no limit) goes first. The hours are in `download.schedule.hours`, see [Download hours](#download-hours). |
+| `download.minFreeGB` | `1` (0 = off) | Minimum free space in GB on the downloads drive. Below it, no new download starts; queued jobs wait and continue by themselves once there is room again. A download that fails because the disk is full goes back to the queue without using up an attempt. Set under **Settings → Download**; the Queue page shows a banner with **Check again** and **Resume anyway**. Since 3.21.0. |
 | `advanced.history.defaultMode` | `pull-older` | Mode preselected in the Backfill dialog: `pull-older`, `catch-up`, `rescan` or `from-first` (from the first message, since 3.22.0). A run can choose another mode without changing this. Since 3.21.0. |
+| `advanced.history.autoRetries` | `5` (0–1000) | A backfill that stops on an error starts again where it stopped, after 1, 2, 4, 8, then 15 minutes. This many failures in a row without progress end it. |
+| `advanced.history.backpressureCap` | `500` (10–10000) | A backfill waits while this many downloads are queued. |
+| `advanced.history.backpressureMaxWaitMs` | `900000` (5000–3600000); `300000` where settings were saved before 3.72 | How long the full queue may make no progress before the backfill stops with an error. |
+| `advanced.history.shortBreakEveryN`, `advanced.history.longBreakEveryN` | `100`, `1000` (0 = none) | Messages between two pauses of 2 seconds, and of 60 seconds. |
+| `advanced.history.retentionDays` | `30` (1–3650) | Days finished backfills stay in the list. Not in the dashboard. |
 | `trash.days` | `30` (0–3650) | Days deleted files stay in the [trash](#trash); `0` deletes at once. Set on the Trash page. Since 3.43.0. |
 | `diskManagement.enabled` | `false` | **Auto-rotate when full.** When on, the oldest downloads **and their files are deleted** until the library is under `maxTotalSize`. Pinned and rescued items, files still downloading and files outside the downloads folder are never deleted. |
 | `diskManagement.maxTotalSize` | `50GB` | Library cap, e.g. `500GB` or `1.5TB` (binary units). Measured as the sum of catalog file sizes plus the trash, not free disk space; the trash goes first. An unreadable value means no cap. |
 | `diskManagement.maxVideoSize` | none | Largest video to download, e.g. `1GB`. Bigger videos (also videos sent as files) are skipped before they are queued, for live messages and history backfills. A message link you paste in *Download from link* still downloads. Enforced since 3.11.1. |
 | `diskManagement.maxImageSize` | none | The same for photos and images sent as files, e.g. `10MB`. |
-| `diskManagement.sizeLimitExemptGroups` | `[]` | Chat IDs (strings) that ignore `maxVideoSize` and `maxImageSize`. Set in Settings → Downloads → *Chats exempt from per-file limits*; only chats in your download list are offered. The total cap (`maxTotalSize`) still applies, and an exemption follows a basic group to its supergroup. Since 3.12.0. |
+| `diskManagement.sizeLimitExemptGroups` | `[]` | Chat IDs (strings) that ignore `maxVideoSize` and `maxImageSize`. Set in Settings → Size Limits → *Chats exempt from per-file limits*; only chats in your download list are offered. The total cap (`maxTotalSize`) still applies, and an exemption follows a basic group to its supergroup. Since 3.12.0. |
 | `diskManagement.sweepIntervalMin` | `10` (1–1440) | Minutes between rotation sweeps. The first sweep runs 5 s after start or a settings change. |
-| `advanced.diskRotator.maxDeletesPerSweep` | `5000` | Most downloads one sweep may delete. |
-| `advanced.integrity.intervalMin` | `60` (at least 60 is used) | Minutes between integrity sweeps, which drop catalog rows whose file is missing. Never deletes files; skips pruning when more than half of the library looks missing. |
+| `advanced.diskRotator.maxDeletesPerSweep` | `5000` (1–100000) | Most downloads one sweep may delete, `advanced.diskRotator.sweepBatch` (`50`, 1–1000) at a time. |
+| `advanced.integrity.intervalMin` | `60` (at least 60 is used) | Minutes between integrity sweeps, which drop catalog rows whose file is missing. Never deletes files; skips pruning when more than half of the library looks missing. `advanced.integrity.batchSize` (`64`, 1–1024) files are checked at the same time. |
+| `advanced.web.sessionTtlDays` | `7` (1–365) | **Session lifetime (days)** of a new sign-in. While it is 7, `TGDL_SESSION_TTL_DAYS` counts, if that is set. |
+| `advanced.share.*` | | Share links, not in the dashboard: `ttlMinSec` (60), `ttlMaxSec` (7776000, 90 days) and `ttlDefaultSec` (604800, a week, for links made through the API without a time); `rateLimitMax` (60) requests to links of single files in `rateLimitWindowMs` (60000) for each address. |
+| `advanced.thumbs.hwaccel` | empty (CPU) | Hardware decoding of videos for thumbnails, under **Settings → Tools → Library health → Thumbnails**. See [AI](AI.md#hardware-acceleration). |
 | `advanced.forwarder.concurrency` | `1` (1–5) | Forward jobs running at once. Higher values send several files at once and make Telegram FloodWaits more likely. |
 | `advanced.forwarder.queueSize` | `256` (1–10000) | Most pending and running forward jobs. A job added over it waits as pending and is picked up once the backlog drains. |
 | `advanced.forwarder.intervalSec` | `1` (0–3600) | Smallest gap in seconds between two forward starts across all workers; `0` adds no delay. Also set from the Queue page. |
 | `advanced.forwarder.floodWaitAttempts` | `3` (1–10) | Sends of one upload while Telegram keeps answering with a FloodWait, before the job is put back in the queue until the wait is over. |
 | `advanced.seekbar.*`, `advanced.nsfw.*`, `advanced.ai.*` | | See [AI](AI.md#settings). |
+
+**Use low-resource profile** sets 2 concurrent downloads (1 to 2 workers), a
+backpressure cap of 100, seekbar previews one at a time and only when asked for,
+and switches NSFW review, face recognition and the automatic part of speech to
+text, text in pictures and search by picture off.
+
+A chat you add is not backfilled by itself, and a thumbnail is made when it is
+looked at first or with **Build all**.
 
 ## Auto-forward
 
@@ -1307,7 +1359,7 @@ ignored.
 | `TGDL_CONFIG` | see [Startup settings file](#startup-settings-file) | Path of the startup settings file. Only read from the environment. |
 | `TGDL_LOG_FILE` | unset (`<data>/logs/tgdl-server.log` with the tray icon) | Also append the server log to this file. Past 10 MB it is moved to `<file>.1` at the next start. |
 | `TGDL_TRAY` | `0` | `1` shows the notification-area icon on Windows (same as starting with `--tray`). Ignored elsewhere, with a warning. |
-| `TGDL_SESSION_TTL_DAYS` | `7` | Lifetime of a new dashboard sign-in, 1–3650 days. |
+| `TGDL_SESSION_TTL_DAYS` | `7` | Lifetime of a new dashboard sign-in, 1–3650 days. A value other than 7 under **Settings → Advanced → Session lifetime (days)** wins (`advanced.web.sessionTtlDays`, 1–365). |
 | `TGDL_SECURE_COOKIES` | `0` | Set to `1` when the dashboard is served over HTTPS. |
 | `TGDL_RESTART_ON_EXIT` | detected | `1` when a supervisor starts the server again after it exits with code 75 (needed for *Restart now and restore* after a whole-app restore); `0` turns the button off. Docker/Podman, systemd and PM2 are detected. |
 | `TRUST_PROXY` | `loopback` when unset | Which proxies may set `X-Forwarded-*`: a hop count (`1`), a comma list of IPs, CIDRs or `loopback`, `linklocal`, `uniquelocal`, or empty to trust none. The Compose file sets `1`. |
@@ -1315,25 +1367,31 @@ ignored.
 | `TGDL_CSP` | on | `off` disables the Content-Security-Policy header (emergency use only). |
 | `COMPRESSION_LEVEL` | `6` | gzip/deflate response compression level, 0–9. |
 | `TGDL_METRICS_TOKEN` | unset | When set, `GET /metrics` requires `?token=<value>`. |
-| `FFMPEG_PATH` | `ffmpeg` | ffmpeg used for thumbnails, seekbar previews and video operations. |
+| `FFMPEG_PATH` | `ffmpeg` | ffmpeg used for everything that needs it: thumbnails, seekbar previews, copies of videos, speech, text and faces in videos. |
 | `FFPROBE_PATH` | `ffprobe` beside `FFMPEG_PATH`, then on `PATH` | ffprobe used to read video durations for seekbar previews. |
-| `FFMPEG_HWACCEL` | unset | Hardware video decoding for thumbnails and seekbar previews: `vaapi`, `qsv`, `cuda`, `videotoolbox`, `d3d11va` or `dxva2`. Overrides **Settings → Advanced**; a backend that fails on the host falls back to the CPU. |
+| `FFMPEG_HWACCEL` | unset | Hardware video decoding for thumbnails, seekbar previews and [copies of videos](#videos-a-browser-cannot-show): `vaapi`, `qsv`, `cuda`, `videotoolbox`, `d3d11va` or `dxva2`. Overrides `advanced.thumbs.hwaccel`; a backend chosen on the seekbar page (`advanced.seekbar.hwaccel`) still wins for previews and copies. A backend that fails on the host falls back to the CPU. |
 | `TGDL_VAAPI_DEVICE` | ffmpeg's default render node | VA-API render node for `FFMPEG_HWACCEL=vaapi` seekbar sprites, e.g. `/dev/dri/renderD129` on a host with two GPUs. |
 | `FASTSTART_CONCURRENCY` | `2` | Parallel MP4 faststart rewrites (max 8). |
-| `TGDL_DOWNLOAD_THREADS` | `4` | Parts of one file fetched at the same time (1–16). An account that gets a `FLOOD_WAIT` during a file drops to half for its next files and climbs back by one after 8 files without one. `1` fetches one part at a time, as before 3.4.15. |
-| `TGDL_FILE_DC` | unset | `auto`, `media` or `regular`: overrides the **Download route** setting (`download.route`) for every account. |
+| `TGDL_DOWNLOAD_THREADS` | `4`, not from the [startup settings file](#startup-settings-file) | Parts of one file fetched at the same time (1–16). An account that gets a `FLOOD_WAIT` during a file drops to half for its next files and climbs back by one after 8 files without one. `1` fetches one part at a time, as before 3.4.15. |
+| `TGDL_FILE_DC` | unset, not from the startup settings file | `auto`, `media` or `regular`: overrides the **Download route** setting (`download.route`) for every account. |
 | `TGDL_HEVC_HVC1` | `1` | Renames the HEVC sample entry of new MP4 downloads from `hev1` to `hvc1` when the parameter sets are in the `hvcC` box, so Safari and every iOS browser can play them. Lossless: the file size and every sample stay the same. The hash of Telegram's original bytes is kept as `source_hash`, so duplicate detection and the NSFW blocklist still match copies saved before the change. `0` keeps Telegram's bytes unchanged. |
-| `TGDL_VERIFY_CHUNKS` | `0` | `1` checks every part against Telegram's chunk hashes. It uses 128 KiB parts one at a time, so downloads are several times slower. |
+| `TGDL_VERIFY_CHUNKS` | `0`, not from the startup settings file | `1` checks every part against Telegram's chunk hashes. It uses 128 KiB parts one at a time, so downloads are several times slower. |
 | `TGDL_TELEGRAM_DEBUG` | unset | Writes the Telegram (MTProto) client's own log to standard error: connection drops, reconnects, RPC errors. Any value logs at info level; `debug` logs everything. For troubleshooting only. |
 | `WATCHTOWER_URL` | unset (`http://watchtower:8080` in Compose) | Enables **Install update** through the watchtower sidecar. |
 | `WATCHTOWER_HTTP_API_TOKEN` | generated | Token shared with watchtower. When unset, it is generated once in `data/watchtower/api-token`. |
 | `PUBLIC_URL` | unset | This instance's own address as seen by cluster peers. See [Cluster mode](CLUSTER.md). |
 | `TZ` | host | Time zone for logs and schedules. |
 | `GOMEMLIMIT` | unset | Go runtime soft memory limit, e.g. `1GiB`. Not a hard cap. |
+| `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | unset | Proxy for plain web requests: Bot API (unless a SOCKS proxy is set in the dashboard), update check, webhooks, downloads of models. The accounts use the proxy of the dashboard. |
+| `FAST_BOOT` | `0` | Docker only: `1` skips setting owner and permissions of the data folder at each start. |
 
-Advanced update timings, rarely needed: `UPDATE_SNAPSHOT_TIMEOUT_MS`
-(900000, 15 minutes, for the pre-update database snapshot), `UPDATE_BACKUP_KEEP` (5 pre-update snapshots), `UPDATE_STALL_AFTER_MS`
-(600000) and `UPDATE_OVERLAY_STALL_MS` (120000).
+The variables of `tgdl-server speech-server` are under
+[Speech engine on another computer](#speech-engine-on-another-computer).
+
+Advanced update timings, rarely needed: `UPDATE_SNAPSHOT_TIMEOUT_MS` (900000,
+15 minutes, for the pre-update database snapshot), `UPDATE_BACKUP_KEEP` (5
+pre-update snapshots), `UPDATE_STALL_AFTER_MS` (600000) and
+`UPDATE_OVERLAY_STALL_MS` (120000).
 
 `BACKUP_DROPBOX_CHUNK_BYTES` sets the Dropbox upload chunk size (4–148 MiB,
 default 8 MiB); see [Backup](BACKUP.md).
@@ -1353,13 +1411,15 @@ value counts as unset. Details in [AI](AI.md).
 | `TGDL_FACES_SIDECAR_TOKEN` | Token sent to the faces sidecar; must equal its `TGDL_FACES_API_TOKEN`. |
 | `TGDL_FACES_PATH_MAP` | Path rules for the faces sidecar, like `TGDL_NSFW_PATH_MAP`. |
 
-Face tuning variables from 2.x are also honoured: `TGDL_FACES_MIN_DETECTION_SCORE`,
-`TGDL_FACES_MIN_FACE_SIZE_PX`, `TGDL_FACES_FILE_TYPES`,
-`TGDL_FACES_EXCLUDE_EXTENSIONS`, `TGDL_FACES_BATCH_SIZE`,
-`TGDL_FACES_CPU_THROTTLE_RATIO`, `TGDL_FACES_SIDECAR_WAIT_MS`,
-`TGDL_FACES_REQUEST_TIMEOUT_MS`, `TGDL_FACES_MAX_RETRIES`,
-`TGDL_FACES_MAX_CONCURRENCY`, `TGDL_FACES_EPSILON`, `TGDL_FACES_MIN_POINTS`
-and `TGDL_FACES_LABEL_MATCH_EPS`. Normally the dashboard settings are enough.
+Face tuning variables from 2.x that still work: `TGDL_FACES_MIN_DETECTION_SCORE`,
+`TGDL_FACES_MIN_FACE_SIZE_PX`, `TGDL_FACES_MIN_POINTS`,
+`TGDL_FACES_EXCLUDE_EXTENSIONS`, `TGDL_FACES_CPU_THROTTLE_RATIO` and
+`TGDL_FACES_LABEL_MATCH_EPS`, and with the container also
+`TGDL_FACES_EPSILON`, `TGDL_FACES_SIDECAR_WAIT_MS`,
+`TGDL_FACES_REQUEST_TIMEOUT_MS`, `TGDL_FACES_MAX_RETRIES` and
+`TGDL_FACES_MAX_CONCURRENCY`. `TGDL_FACES_FILE_TYPES` and
+`TGDL_FACES_BATCH_SIZE` count unless `advanced.ai.faces` has its own values.
+Normally the dashboard settings are enough.
 
 ### Launchers (`runner.sh`, `run_safe.bat`, `watchdog.ps1`, `npm start`)
 
@@ -1380,15 +1440,16 @@ Compose reads `.env` next to `docker-compose.yml`. Start from
 | Variable | Default | Meaning |
 |---|---|---|
 | `TGDL_PORT` | `3000` | Host port mapped to the container's port 3000. |
-| `TGDL_MEM_LIMIT` | `8g` | Container memory limit. |
+| `TGDL_MEM_LIMIT` | `8g` (`2g` in `docker-compose.synology.yml`) | Container memory limit. |
 | `PUID`, `PGID` | empty (1000:1000) | Run the app as this user and group, so its files belong to them (Unraid: 99 and 100). On the first start after a change the container hands the data folder and `TGDL_DOWNLOADS_DIR` over to the new owner, even with `FAST_BOOT=1`. |
-| `TZ`, `PUID`, `PGID`, `TGDL_DOWNLOADS_DIR`, `TRUST_PROXY`, `TGDL_SECURE_COOKIES`, `WATCHTOWER_URL`, `WATCHTOWER_HTTP_API_TOKEN`, `TGDL_NSFW_SIDECAR_URL`, `TGDL_NSFW_API_TOKEN` | see above | Passed to the server. |
+| `TZ`, `PUID`, `PGID`, `TGDL_DOWNLOADS_DIR`, `TRUST_PROXY`, `TGDL_SECURE_COOKIES`, `WATCHTOWER_URL`, `WATCHTOWER_HTTP_API_TOKEN`, `TGDL_NSFW_SIDECAR_URL`, `TGDL_NSFW_API_TOKEN`, `GOMEMLIMIT`, `TGDL_DOWNLOAD_THREADS`, `FASTSTART_CONCURRENCY` | see above | Passed to the server. The last three are not in `docker-compose.synology.yml`. |
 | `WATCHTOWER_HTTP_API_PERIODIC_POLLS` | `false` | `true` lets watchtower update all containers on a schedule, not only on **Install update**. |
 | `WATCHTOWER_SCHEDULE` | `0 0 4 * * *` | When to check, as a 6-field cron (seconds first) in the container's `TZ`; default daily at 04:00. |
 
-To pass other server variables (`TGDL_CSP`, `COMPRESSION_LEVEL`,
-`TGDL_METRICS_TOKEN`, `PUBLIC_URL`, `FFMPEG_HWACCEL`, `FACES_SERVICE_URL`, ...) add them to the `environment:` list of
-the `telegram-downloader` service.
+Nothing else in `.env` reaches the server. To pass other server variables
+(`TGDL_CSP`, `COMPRESSION_LEVEL`, `TGDL_METRICS_TOKEN`, `PUBLIC_URL`,
+`FFMPEG_HWACCEL`, `FACES_SERVICE_URL`, ...) add them to the `environment:` list
+of the `telegram-downloader` service.
 
 ### Ignored since 3.0
 
@@ -1400,7 +1461,7 @@ the `telegram-downloader` service.
 
 ## Startup settings file
 
-The server variables above can also be kept in a file, so `tgdl-server`
+Most of the server variables above can also be kept in a file, so `tgdl-server`
 starts by double-click, from a shortcut or at sign-in without a launcher
 script. Variables already set in the environment always win, so Docker,
 systemd, Scoop's `TGDL_DATA_DIR` and existing scripts behave as before.
@@ -1414,8 +1475,10 @@ The first file found is used:
    `~/Library/Application Support` on macOS.
 
 Each line is `KEY=VALUE`; `#` starts a comment and values may be quoted.
-Only `TGDL_…` keys and `PORT` are accepted, so a typo stops the start
-instead of being ignored. Relative paths in `TGDL_DATA_DIR`,
+Only `TGDL_…` keys and `PORT` are accepted; any other name stops the start
+instead of being ignored. `TGDL_DOWNLOAD_THREADS`, `TGDL_FILE_DC` and
+`TGDL_VERIFY_CHUNKS` are read before the file and have to be set in the
+environment. Relative paths in `TGDL_DATA_DIR`,
 `TGDL_DOWNLOADS_DIR` and `TGDL_LOG_FILE` are relative to the file.
 
 ```text
@@ -1461,8 +1524,11 @@ data/
 ├── thumbs/              # generated thumbnails
 ├── photos/              # cached chat and profile photos
 ├── seekbar/             # video preview sprites (<id>.webp + <id>.json)
+├── playable/            # copies of videos a browser cannot show
+├── unsent/              # files of messages people may take back
+├── speech/, picture-text/, picture-search/, assistant/  # downloaded models
 ├── backups/             # database snapshots, incl. db-pre-update-*.sqlite
-├── logs/              # 2.x log files (3.x logs to standard output)
+├── logs/                # 2.x log files, and the log with the tray icon
 └── watchtower/api-token # generated update token
 ```
 

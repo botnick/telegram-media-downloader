@@ -104,10 +104,6 @@ func (a *App) proxyClusterFile(w http.ResponseWriter, r *http.Request, peerID, r
 		writeJSONError(w, 500, "Peer registry read failed")
 		return
 	}
-	if p.StreamMode != "proxy" {
-		writeJSON(w, 501, map[string]any{"error": "unsupported_stream_mode", "message": "Peer direct streaming is not implemented"})
-		return
-	}
 	res, err := a.clusterHTTP.Stream(r.Context(), p, r.Method, "/api/cluster/files/"+url.PathEscape(rel), r.Header)
 	if err != nil {
 		writeJSON(w, 502, map[string]any{"error": "storage_offline", "message": "Peer stream unavailable"})

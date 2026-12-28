@@ -271,7 +271,7 @@ func (a *App) browseDialogsRemote(ctx context.Context) (dialogListing, error) {
 	var openDuration, listDuration, persistDuration time.Duration
 	count := 0
 	defer func() {
-		if a.output != nil {
+		if a.output != nil && (count > 0 || stage != "open") {
 			fmt.Fprintf(a.output, "dialog listing stages: stage=%s open=%s list=%s persist=%s count=%d\n",
 				stage, openDuration, listDuration, persistDuration, count)
 		}

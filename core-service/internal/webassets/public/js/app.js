@@ -692,32 +692,16 @@ async function init() {
         await loadGroups().catch(() => {});
         if (state.currentPage === 'groups') _paintDialogs();
     });
-    // NSFW review tool — server fires `nsfw_progress` every batch and
-    // `nsfw_done` when the scan finishes. We refresh the Maintenance
-    // status line if the user is looking at it (so the progress bar
-    // moves), and toast + browser-notify on completion regardless of
-    // page so the admin doesn't miss a long background scan.
-    ws.on('nsfw_progress', () => {
-        if (state.currentPage === 'settings') {
-            import('./nsfw-ui.js').then((m) => m.refreshNsfwStatus()).catch(() => {});
-        }
-    });
+    // The check for adult content is done, whatever page is open.
     ws.on('nsfw_done', (m) => {
-        if (state.currentPage === 'settings') {
-            import('./nsfw-ui.js').then((m2) => m2.refreshNsfwStatus()).catch(() => {});
-        }
-        const candidates = m?.candidates ?? 0;
+        const found = m?.keep ?? 0;
         const msg =
-            candidates > 0
-                ? i18nTf(
-                      'maintenance.nsfw.done_with_candidates',
-                      { n: candidates },
-                      `Scan done — ${candidates} possibly not 18+`,
-                  )
-                : i18nT('maintenance.nsfw.done_clean', 'Scan done — library is clean.');
+            found > 0
+                ? i18nTf('nsfw.done_found', { n: found }, `Check for adult content finished: ${found} files look like it`)
+                : i18nT('nsfw.done_none', 'Check for adult content finished: nothing found');
         showToast(msg, 'info', 8000);
         try {
-            Notifications.notifyGeneric?.('NSFW scan finished', msg);
+            Notifications.notifyGeneric?.(i18nT('nsfw.title', 'Check for adult content'), msg);
         } catch {}
     });
     // Browser notifications. The runtime spreads `{type, payload}` into the

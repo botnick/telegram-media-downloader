@@ -11,7 +11,7 @@
 <p align="center">
   <b>Self-hosted Telegram media downloader with a web dashboard.</b><br>
   Download and archive photos, videos, files, voice messages and Stories from Telegram channels, groups and chats<br>
-  you belong to, with your own account. One Go binary or Docker image. No bot, no cloud.
+  you belong to, with your own account. One Go binary or Docker image. No bot and no cloud service needed.
 </p>
 
 <p align="center">
@@ -28,7 +28,8 @@
 > (or the Docker image) runs everything. 2.x installs upgrade in place with the
 > same image, port, data folder and logins, and since 3.4 the 2.x background
 > features are back too: auto-forward, self-destructing media, disk rotation,
-> Google Drive and Dropbox backups, seekbar previews, NSFW and face sidecars.
+> Google Drive and Dropbox backups and seekbar previews. The check for adult
+> content and face recognition are built into the server and need no container.
 > See [Upgrading from 2.x](docs/UPGRADING.md).
 
 <p align="center">
@@ -42,11 +43,11 @@
 
 | Problem | What it does |
 |---------|--------------|
-| Bots only see chats they were added to, with file-size limits | Signs in as **your account** over MTProto: if you can read it, it can save it |
+| Bots only see chats they were added to, with file-size limits | Signs in as **your account** over MTProto and saves media from the chats you can read |
 | No easy way to archive a whole channel | **History backfill** that survives restarts, plus a **realtime monitor** |
 | The same video forwarded everywhere | **Skips duplicates before downloading**, then confirms by SHA-256 |
-| Files scattered across devices | **Web dashboard and PWA** on any browser in your network |
-| Sharing files with someone without an account | **Signed, expiring links** to a file or a whole album, which you can revoke |
+| Files scattered across devices | **Web dashboard and PWA** in the browser of any device in your network |
+| Sharing files with someone without an account | **Signed links** to a file or a whole album, with an expiry if you like, which you can revoke |
 | Copying new media to another chat or topic | **Auto-forward** through a durable queue that survives restarts and respects FloodWaits |
 | Keeping a copy somewhere else | **Backups** to a local disk, S3, SFTP, FTP/FTPS, Google Drive or Dropbox, optionally encrypted |
 
@@ -74,8 +75,8 @@ Open `http://localhost:3000` and:
 
 1. **Sign in** with that password.
 2. **Settings → Telegram API**: paste `apiId` and `apiHash`.
-3. **Settings → Accounts → Add**: phone and login code, or scan a QR code from the Telegram app; then the 2FA password if the account has one.
-4. **Chats**: turn on the monitor, start a backfill, or paste a `t.me/` link.
+3. **Settings → Accounts → Add Account**: phone and login code, or scan a QR code from the Telegram app; then the 2FA password if the account has one.
+4. **Chats**: turn on monitoring for a chat and press **Start engine** at the top, run a backfill for older posts, or paste a `t.me/` link.
 
 The image is multi-arch (amd64, arm64). Synology users can start from
 [`docker-compose.synology.yml`](docker-compose.synology.yml). Unraid users can install it from **Apps** (Community
@@ -111,24 +112,23 @@ examples: [Install and deploy](docs/DEPLOY.md).
 
 **Downloading**
 - Realtime monitor for channels, groups, forum topics and private chats, with
-  per-chat media-type, sender and topic filters
+  per-chat filters for media types and topics
 - Monitor that restarts itself after errors, with a per-minute watchdog
 - History backfill (pull older, catch up, rescan, from the first message, optional date window) that
   resumes after a restart
 - Pick from Telegram: look through a chat before downloading, tick what you
   want, with everything you already have marked; most liked posts first if you
-  like
+  like. Videos, songs and voice messages play there before you download them
 - Rules per chat: words that must or must not be there, file types, size and
   length; download only at the hours you choose
-- Info files and subtitles beside the videos for Jellyfin, Kodi and Emby
+- Info files and subtitles beside the videos for a media server (off at first;
+  tried with Jellyfin, not yet with Kodi and Emby, which read the same files)
 - File names of your own from date, caption, chat and more, also for the files
   you already have
-- A music player that goes on while you browse: queue, shuffle, lyrics, sleep
-  timer, lock-screen buttons
 - Send a post, a link or a file to your own bot and it is in your library;
   write a word to it and it sends you the files that match
-- A button on every post in Telegram Web (extension or userscript), a plugin for
-  exteraGram and AyuGram, and the share menu of Android
+- A button on posts in Telegram Web (extension or userscript), the share menu of
+  Android, and a plugin for exteraGram and AyuGram (not yet tried in the real apps)
 - `t.me/` message links, Telegram Stories and self-destructing (TTL) media
 - Auto-forward new files to Saved Messages, channels, chats and forum topics,
   several destinations per chat, through a durable queue that survives
@@ -140,11 +140,12 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - SOCKS5, SOCKS4, HTTP and MTProxy proxies
 - Adaptive parallel downloads (scale between a minimum and maximum with the
   queue), FloodWait protection, retries and a live bandwidth limit
-- Unsent messages: see what people take back in any chat; everything else is
-  forgotten after two days
+- Unsent messages: see what people take back in the chats of your accounts while
+  the server runs; everything else is forgotten after two days (off at first)
 - Deleted on Telegram: files whose post is gone in one place, with a notice if
   you want one
-- Rescue mode: keep only media whose source message was deleted
+- Rescue mode: keep only media whose source message was deleted; the rest is
+  removed from your server again after 48 hours
 - Optional folders per forum topic (`Group/Topic/images`), globally or per chat
 
 **Library**
@@ -156,16 +157,25 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Gallery with thumbnails, search, pins, bulk delete and ZIP download
 - **Speech to text** and **text in pictures**, built in and computed on your
   own server without a graphics card: search what is said and what is shown,
-  Thai included, with captions over the video
-- Albums, hashtags and search by caption; continue watching on any device
-- Video player with MP4 faststart and seekbar hover previews; signed,
-  expiring links to a file or a whole album
+  Thai included, with captions over the video. Both can misread
+- **Search by picture**: describe a photo or a moment in a video, or ask for more
+  like one; you get the closest files, which can be wrong ones
+- **People**: photos of one person together, on your own server; give them a name
+  and search for it
+- Albums, hashtags and search by caption; continue watching on another device
+- **Automations**: put new files into an album, pin, forward or delete them, or
+  get a message, by chat, kind, size, words, person or what a picture shows
+- Video player with seekbar hover previews; a copy is made with
+  ffmpeg of videos your browser cannot show
+- Music player that goes on while you browse: queue, shuffle, sleep timer, lyrics
+  if the file has them
+- Signed links to a file or a whole album, with an expiry if you like
 - Separate tab for deleted or inaccessible chats; leave dead chats in bulk
 - Edited messages keep their earlier text
 - Message archive (per chat): save the text of every message, read the chat
   offline as a conversation, search it and export to HTML or JSON
-- Import a collection downloaded earlier by another app: files are matched to
-  their Telegram messages and never downloaded again
+- Import chats from a Telegram Desktop export (HTML or JSON), or a folder another
+  app downloaded: files matched to their messages are not downloaded again
 - Installable PWA, dark and light theme, English, Thai, Indonesian and Simplified Chinese
 
 **Operations**
@@ -173,7 +183,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
   verified database snapshot first, or scheduled automatic updates
 - Backups to local disk, S3-compatible storage, SFTP, FTP/FTPS, Google Drive
   and Dropbox, with encrypted archives and offline restore
-- Trash with Undo: deleted files can be brought back for 30 days, with their
+- Trash with Undo: files you delete can be brought back for 30 days, with their
   albums, captions and texts
 - Archive locations: move older files to an external drive or NAS folder
   and keep them in the library, verified by SHA-256
@@ -182,10 +192,11 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Cluster mode: pair instances, browse each other's files, cross-peer
   duplicate sweep
 - Optional disk rotation (deletes the oldest downloads over a size cap),
-  periodic integrity sweep, database and file verification, recovery tools
+  periodic integrity sweep, file verification, recovery tools
 - Processing history of every download attempt and forward (30 days)
-- New files, problems and a daily summary sent to Discord, ntfy, Jellyfin, Home
-  Assistant or any address that takes JSON
+- Your own Telegram bot warns you about problems and sends a daily summary; new
+  files, problems and the summary can also go to Discord, ntfy, Jellyfin, Home
+  Assistant or another address that takes JSON
 - Prometheus `/metrics`; `FFMPEG_HWACCEL` hardware decoding for thumbnails
 
 **Security**
@@ -194,15 +205,21 @@ examples: [Install and deploy](docs/DEPLOY.md).
   the server, login limited to 10 attempts per 15 minutes
 - Two-step sign-in with an authenticator app, and recovery codes
 - Passkeys: sign in with a fingerprint, face, PIN or security key
-- Open the dashboard inside Telegram, signed in with your Telegram account
+- Open the dashboard inside Telegram, signed in with your Telegram account (off
+  at first, needs an HTTPS address)
 - A key of its own for each program, limited to what it needs
 - Let someone see the files of chosen chats only, with a link of their own, until a day you choose
 - Read-only guest password; Telegram sessions encrypted at rest
 - Icons, fonts and viewers come from your own server, not from public sites
 - CSP and security headers; `TRUST_PROXY` for reverse proxies
 
-**AI (optional):** seekbar previews, the check for adult content and face
-recognition are built into the server. See [AI: faces, NSFW and previews](docs/AI.md).
+**AI (optional):** the check for adult content, face recognition, speech to text,
+text in pictures and search by picture run on your server without a graphics card
+(the last three download their models once). To ask your messages a question, sum up
+a chat or translate it, connect a language model: one on your own server (a download of
+2.9 or 5.2 GB), Ollama, or a cloud service with a free allowance, which then receives
+the text. All of these can be wrong. See [Configuration](docs/CONFIGURATION.md#ai) and
+[AI: faces, NSFW and previews](docs/AI.md).
 
 ## Dashboard
 
@@ -220,15 +237,15 @@ recognition are built into the server. See [AI: faces, NSFW and previews](docs/A
     <td><img src="docs/screenshots/catch-up.webp" alt="A summary of seven days of a chat, each point linked to its messages"></td>
   </tr>
   <tr>
-    <td align="center"><b>Ask</b> — a question in any language, answered from your own messages</td>
-    <td align="center"><b>Catch up</b> — what a chat said while you were away</td>
+    <td align="center"><b>Ask</b> — a question, answered from your saved messages by a model you connect</td>
+    <td align="center"><b>Catch up</b> — a summary of a chat, with links so that you can check it</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/translate.webp" alt="A chat in Thai and English, read in Spanish"></td>
     <td><img src="docs/screenshots/bot-answers.webp" alt="Questions to the bot and its answers with links to the messages"></td>
   </tr>
   <tr>
-    <td align="center"><b>Translate</b> — read any chat in your own language, the original one tap away</td>
+    <td align="center"><b>Translate</b> — read a saved chat in your own language, the original one tap away</td>
     <td align="center"><b>Ask the bot a question</b> — the same answers, in Telegram</td>
   </tr>
   <tr>
@@ -242,20 +259,20 @@ recognition are built into the server. See [AI: faces, NSFW and previews](docs/A
     <td><img src="docs/screenshots/more-like-this.webp" alt="Photos that show the same kind of thing as one of them"></td>
   </tr>
   <tr>
-    <td align="center"><b>Search by picture</b> — describe a photo in your own language and find it</td>
+    <td align="center"><b>Search by picture</b> — describe a photo and get the closest ones</td>
     <td align="center"><b>More like this</b> — other files that show the same kind of thing</td>
   </tr>
   <tr>
     <td colspan="2"><img src="docs/screenshots/nsfw-review.webp" alt="NSFW review: how many files were checked, their scores in five groups and the files of one group"></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><b>Check for adult content</b> — built in, without a graphics card, and no picture leaves your server</td>
+    <td colspan="2" align="center"><b>Check for adult content</b> — a score to look at before you delete; built in, and no picture leaves your server</td>
   </tr>
   <tr>
     <td colspan="2"><img src="docs/screenshots/faces.webp" alt="People found in a library: portraits of Frederick Douglass and Abraham Lincoln, each put together"></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><b>People</b> — the photos of one person together, recognised on your own server</td>
+    <td colspan="2" align="center"><b>People</b> — photos of one person put together on your own server; mistakes can be corrected</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/pick-from-telegram.webp" alt="Pick from Telegram: thumbnails of a chat with several ticked for download"></td>
@@ -277,14 +294,14 @@ recognition are built into the server. See [AI: faces, NSFW and previews](docs/A
     <td colspan="2"><img src="docs/screenshots/telegram-app.webp" alt="The Library button in the chat with the bot, and the library opened by it"></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><b>Inside Telegram</b> — a button of your bot opens the dashboard, no password to type</td>
+    <td colspan="2" align="center"><b>Inside Telegram</b> — a button of your bot opens the dashboard (needs an HTTPS address)</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/music-player.webp" alt="Player with cover, lyrics that follow the song and the queue"></td>
     <td><img src="docs/screenshots/music-bar.webp" alt="Audio of a chat with the player bar below it"></td>
   </tr>
   <tr>
-    <td align="center"><b>Music player</b> — title, artist, cover and lyrics from the file</td>
+    <td align="center"><b>Music player</b> — title, artist, cover and lyrics, if the file has them</td>
     <td align="center"><b>Plays on</b> — browse, open photos, change pages</td>
   </tr>
   <tr>
@@ -292,7 +309,7 @@ recognition are built into the server. See [AI: faces, NSFW and previews](docs/A
     <td><img src="docs/screenshots/automation-edit.webp" alt="Form of an automation: which files, and what to do"></td>
   </tr>
   <tr>
-    <td align="center"><b>Automations</b> — collect, forward, tell you, or tidy up by themselves</td>
+    <td align="center"><b>Automations</b> — collect, forward, tell you, or tidy up</td>
     <td align="center"><b>You decide</b> — by chat, kind, size and words, and you see what fits</td>
   </tr>
   <tr>
@@ -316,7 +333,7 @@ recognition are built into the server. See [AI: faces, NSFW and previews](docs/A
     <td><img src="docs/screenshots/albums.webp" alt="Albums and hashtags"></td>
   </tr>
   <tr>
-    <td align="center"><b>Continue watching</b> — go on where you stopped, on any device</td>
+    <td align="center"><b>Continue watching</b> — go on where you stopped, on another device too</td>
     <td align="center"><b>Albums and hashtags</b> — a file can be in many, nothing is copied</td>
   </tr>
   <tr>
@@ -324,7 +341,7 @@ recognition are built into the server. See [AI: faces, NSFW and previews](docs/A
     <td><img src="docs/screenshots/unsent-settings.webp" alt="Settings for keeping unsent messages"></td>
   </tr>
   <tr>
-    <td align="center"><b>Unsent messages</b> — what people took back, in any chat</td>
+    <td align="center"><b>Unsent messages</b> — what people took back, in the chats of your accounts</td>
     <td align="center"><b>You choose</b> — which chats, how long, and whether your bot tells you</td>
   </tr>
   <tr>
@@ -348,8 +365,8 @@ recognition are built into the server. See [AI: faces, NSFW and previews](docs/A
     <td><img src="docs/screenshots/playable-copy-done.webp" alt="The same video playing"></td>
   </tr>
   <tr>
-    <td align="center"><b>Every video plays</b> — old MPEG-4, AVI and HEVC get a copy your browser can show</td>
-    <td align="center"><b>Seconds later</b> — it plays, and the original is untouched</td>
+    <td align="center"><b>Videos your browser cannot show</b> — the server makes a copy of old MPEG-4, AVI and HEVC</td>
+    <td align="center"><b>When the copy is ready</b> — it plays, and the original is untouched</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/play-from-telegram.webp" alt="A video of a chat playing in the dashboard before it is downloaded"></td>
@@ -387,7 +404,7 @@ recognition are built into the server. See [AI: faces, NSFW and previews](docs/A
     <td colspan="2"><img src="docs/screenshots/jellyfin.webp" alt="A video from Telegram in Jellyfin with its caption, date, hashtags and chat"></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><b>In your media server</b> — caption, date, chat and subtitles for Jellyfin, Kodi and Emby</td>
+    <td colspan="2" align="center"><b>In your media server</b> — caption, date, chat and subtitles, here in Jellyfin</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/browser-and-apps.webp" alt="Settings for the browser button, phones and connections"></td>
@@ -427,7 +444,7 @@ recognition are built into the server. See [AI: faces, NSFW and previews](docs/A
   </tr>
   <tr>
     <td align="center"><b>Auto-forward</b> — custom captions, find and replace, topic-to-topic routes</td>
-    <td align="center"><b>Processing history</b> — what happened to every file, with filters and retry</td>
+    <td align="center"><b>Processing history</b> — what happened to each download in the last 30 days, with filters and retry</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/chat-folders.webp" alt="Dashboard settings: start page, new content badges and chat folders"></td>
@@ -474,19 +491,19 @@ flowchart LR
     queue --> files[(downloads/)]
     server <--> db[(SQLite)]
     server -- thumbnails, previews --> ffmpeg[ffmpeg]
-    server -. optional .-> sidecars[tgdl-faces / tgdl-nsfw]
+    server -. optional .-> sidecars[tgdl-faces / tgdl-nsfw containers]
 ```
 
 `tgdl-server` is a single Go program. It serves the embedded dashboard, owns
 the SQLite database and the Telegram connections, and runs downloads, dedup,
 backups and maintenance. Downloads are written to a `.part` file and published
-atomically, so an interrupted transfer never leaves a half file in the library.
+atomically, so an interrupted transfer does not leave half a file in the library.
 More in [Architecture](docs/ARCHITECTURE.md).
 
 ## Updating
 
-- **In the dashboard (Docker):** Settings → Maintenance → **Install update**.
-- **Automatically (Docker):** `WATCHTOWER_HTTP_API_PERIODIC_POLLS=true` in `.env` updates all containers on a schedule (default daily 04:00).
+- **In the dashboard (Docker):** Settings → Tools → System → Updates → **Install update**.
+- **Automatically (Docker):** `WATCHTOWER_HTTP_API_PERIODIC_POLLS=true` in `.env` updates all containers on a schedule (default daily 04:00), without the database snapshot the button makes first.
 - **Docker, by hand:** `docker compose pull && docker compose up -d`
 - **Native:** replace the binary, or `git pull` and restart `./runner.sh`.
 
@@ -517,6 +534,8 @@ data/
 ├── downloads/<chat>/  # your media
 ├── thumbs/            # generated thumbnails
 ├── seekbar/           # video preview sprites
+├── playable/          # copies of videos a browser cannot show (10 GB at most)
+├── speech/ …          # models of features you switched on
 └── backups/           # database snapshots (incl. pre-update)
 ```
 
@@ -527,7 +546,7 @@ data/
 Add your Telegram account (Settings → Accounts), open **Chats**, pick the
 channel and start a **backfill**. Choose how many messages to read, or 0 for
 all of them. The queue shows each file with progress, speed and ETA. Turn on
-the realtime monitor for that chat to keep the archive current.
+monitoring for that chat, with the engine started, to keep the archive current.
 
 ### Can it download from private channels and groups?
 
@@ -578,7 +597,7 @@ for old setups; they only call the launcher, which downloads that binary.
 Under `data/downloads/<chat>/`, or `TGDL_DOWNLOADS_DIR` on another disk.
 Backups go to a local folder, S3-compatible storage (AWS, R2, B2, Wasabi,
 MinIO), SFTP, FTP/FTPS, Google Drive or Dropbox, with optional encryption and
-an offline restore command. Maintenance → Backup → **Whole-app backup**
+an offline restore command. Settings → Tools → Backup & sync → Backup → **Whole-app backup**
 downloads the database, settings and Telegram accounts as one encrypted file
 and restores it from the dashboard. See
 [Backup](docs/BACKUP.md).
@@ -591,6 +610,7 @@ and restores it from the dashboard. See
 ดึงข้อความย้อนหลังทั้งช่อง ข้ามไฟล์ซ้ำ และสำรองข้อมูลไป S3, Google Drive หรือ Dropbox ได้
 ส่งต่อไฟล์ใหม่ไปหลายแชตหรือหลาย topic ผ่านคิวที่ไม่หายเมื่อรีสตาร์ท
 แยกโฟลเดอร์ตาม topic ได้ เก็บข้อความแชตไว้อ่านและค้นหาแบบออฟไลน์ และนำเข้าไฟล์เก่าที่เคยโหลดด้วยโปรแกรมอื่นโดยไม่ต้องโหลดซ้ำ
+เลือกดูไฟล์ในแชตก่อนโหลด ค้นจากคำพูดในวิดีโอหรือคำในรูป แยกรูปตามใบหน้า และตั้งงานอัตโนมัติได้
 หน้าเว็บจัดการมีภาษาไทย อ่านต่อที่[หน้าเว็บภาษาไทย](https://botnick.github.io/telegram-media-downloader/th/)
 
 ## Documentation
@@ -601,7 +621,7 @@ and restores it from the dashboard. See
 | [Install and deploy](docs/DEPLOY.md) | Docker, release binaries, systemd, reverse proxy, updating |
 | [Upgrading from 2.x](docs/UPGRADING.md) | What carries over, what changed, rolling back |
 | [Configuration](docs/CONFIGURATION.md) | Dashboard settings, environment variables, data folder |
-| [Features](docs/FEATURES.md) | Everything 3.x does and what is still missing |
+| [Features](docs/FEATURES.md) | What 3.x does and what is still missing |
 | [Backup](docs/BACKUP.md) | Local, S3, SFTP, FTP/FTPS, Google Drive, Dropbox, encryption, restore |
 | [Cluster mode](docs/CLUSTER.md) | Pairing several instances |
 | [Forward queue](docs/GO-FORWARD-QUEUE.md) | Auto-forward jobs, retries, FloodWait, restart recovery |

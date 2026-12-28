@@ -3,8 +3,10 @@
 # existing install upgrades with `docker compose pull && docker compose up -d`
 # or the dashboard's "Install update" button.
 #
-# First run: `docker compose up -d`, open http://localhost:3000 from this
-# machine to set the dashboard password, then add a Telegram account.
+# First run: `docker compose up -d`, then set the dashboard password:
+#   docker compose exec -T -u node telegram-downloader \
+#     tgdl-server setup --password-stdin < file-with-the-password
+# Open http://localhost:3000, sign in and add a Telegram account.
 services:
   telegram-downloader:
     # Prebuilt multi-arch image; `pull_policy: always` makes
@@ -91,8 +93,8 @@ services:
         max-size: "1m"
         max-file: "3"
 
-  # Updater behind Settings → Maintenance → "Install update". It touches only
-  # containers with the watchtower label (all four here, itself included) and
+  # Updater behind Settings → Tools → System → Updates. It touches only
+  # containers with the watchtower label (all in this file, itself included) and
   # the dashboard never sees the docker socket. Automatic updates: set
   # WATCHTOWER_HTTP_API_PERIODIC_POLLS=true in .env (schedule below, 6-field
   # cron in the container TZ; default daily 04:00).

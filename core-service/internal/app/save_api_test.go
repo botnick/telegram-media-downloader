@@ -222,7 +222,7 @@ func TestExtensionFitsItsBrowser(t *testing.T) {
 	if err != nil {
 		return
 	}
-	check := exec.Command(python, "-I", "-c", "import ast,sys; t=ast.parse(sys.stdin.read()); [ast.literal_eval(n.value) for n in t.body if isinstance(n,ast.Assign)]")
+	check := exec.Command(python, "-I", "-X", "utf8", "-c", "import ast,sys; t=ast.parse(sys.stdin.read()); [ast.literal_eval(n.value) for n in t.body if isinstance(n,ast.Assign)]")
 	check.Stdin = strings.NewReader(body)
 	if out, err := check.CombinedOutput(); err != nil {
 		t.Fatalf("plugin is no Python: %s", out)

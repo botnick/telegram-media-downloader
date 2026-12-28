@@ -2,6 +2,36 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.72.0] — 2026-12-28
+### Added
+- **Shared links** and **Sign out everywhere** under **Settings → Dashboard security**: see every link that still works and end it, and have every browser and phone sign in again. Both existed without a button.
+- **Look for damage** and **Give free space back** for the database under **Settings → Tools → System → Recovery**.
+- **Server logs show the server's log**: the last 2,000 lines since the start and new ones as they come. The page was empty, and the page of tools said "No errors in the last hour" whatever happened.
+- Deletes meant for a cluster peer that was offline are sent when it is back within 7 days. Before, they were noted and forgotten.
+- Faces are looked for in new videos as they arrive, when **Videos, too** is on.
+### Changed
+- **Settings without effect are gone**: the card *Federation*, *Backup peer*, *Stream mode*, *Idle sleep*, *Auto-backfill on first add*, *Auto catch-up after restart*, *Batch insert size*, *Auto-generate on download*, *Warn about thumb misses* and the card *Auto-optimise on download* of the videos.
+- The check for adult content says how many files look like it. It used to warn about ordinary photos that "may not be 18+".
+- Resolving a duplicate between cluster peers, and a delete a peer asks for, go to the trash.
+- **Use low-resource profile** also stops speech to text, text in pictures and search by picture for new files.
+- The README and every guide were compared with the program and corrected. The guides for backups recommended Rescue mode, which deletes files whose post still exists.
+- `POST /api/config` answers `415` to anything but JSON. Gone, because they never answered anything real: `/api/system/health`, `/api/maintenance/session/export` and `/api/maintenance/faststart/auto-stats`.
+- Service worker cache version `v372000`.
+### Fixed
+- Windows: files uploaded for an import stayed on the disk. The tests now run on Windows for every change.
+- **Delete after forward** left the file when a backup had not copied it yet. It is deleted once the backup is done.
+- A link to a file, and the ZIP of a selection, include files moved to an archive location.
+- Bringing one of two entries of the same archived file back no longer deletes the archive copy the other one needs.
+- *Retry all* for forwards gives every job its five attempts again.
+- `TGDL_DOWNLOAD_THREADS`, `TGDL_FILE_DC` and `TGDL_VERIFY_CHUNKS` work from the startup settings file, `TGDL_SESSION_TTL_DAYS` after settings were saved, `TGDL_FACES_FILE_TYPES` and `TGDL_FACES_BATCH_SIZE` at all, and `FFMPEG_PATH` for thumbnails and the check for adult content.
+- A backfill that waits for the queue gave up after 5 minutes instead of 15 once settings had been saved.
+- Cats, hands and drawings are no longer taken for faces so easily.
+- With search by picture on, pictures that clearly show it come before screenshots that only have the words somewhere, and a search of several words does not find those letters inside other words: `a cat` found texts about education.
+- Speech to text wrote "Thank you." and worse under music, wind and silence. It now writes nothing when it is not clear that somebody speaks. In 55 clips of public chats that emptied 20 texts nobody had said; 52 recordings of people reading in 13 languages kept theirs.
+- The small built-in AI model summed up chats in the language of the messages instead of yours.
+- A wrong key for Google AI is called that.
+- White text on blue buttons was dark in the light theme, and warnings in the log were yellow on white. In the check for adult content red now stands for adult content, not for its absence.
+
 ## [3.71.0] — 2026-12-28
 ### Added
 - **Find people by name.** Give somebody a name under **Maintenance → Faces**, and the search of the library finds their photos and videos. With search by picture on, both go together: `Anna on a bike`. Everybody with a name has a place on the page **Albums**, and their files can be saved as an album, which keeps itself up to date.

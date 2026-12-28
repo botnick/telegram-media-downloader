@@ -10,10 +10,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/auth"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/telegram"
@@ -22,7 +20,6 @@ import (
 func registerGalleryRoutes(mux *http.ServeMux, a *App) {
 	guard := a.requireSession
 	mux.Handle("GET /api/stats", guard(http.HandlerFunc(a.handleAPIStats)))
-	mux.Handle("GET /api/system/health", a.requireAdmin(http.HandlerFunc(a.handleAPISystemHealth)))
 	mux.Handle("GET /api/monitor/status", guard(http.HandlerFunc(a.handleAPIMonitorStatus)))
 	mux.Handle("GET /api/queue/snapshot", guard(http.HandlerFunc(a.handleAPIQueueSnapshot)))
 	mux.Handle("GET /api/forward-queue", a.requireAdmin(http.HandlerFunc(a.handleAPIForwardQueueSnapshot)))
@@ -34,28 +31,6 @@ func registerGalleryRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("GET /api/groups", guard(http.HandlerFunc(a.handleAPIGroups)))
 	mux.Handle("GET /api/groups/{id}/stats", guard(http.HandlerFunc(a.handleAPIGroupStats)))
 	mux.Handle("GET /api/groups/{id}/files", guard(http.HandlerFunc(a.handleAPIGroupFiles)))
-}
-
-func (a *App) handleAPISystemHealth(w http.ResponseWriter, _ *http.Request) {
-	var journal string
-	_ = a.db.Reader.QueryRow("PRAGMA journal_mode").Scan(&journal)
-	var dbSize int64
-	if st, err := os.Stat(filepath.Join(a.dataDir, "db.sqlite")); err == nil {
-		dbSize = st.Size() / (1024 * 1024)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"connections": map[string]any{"wsClients": a.hub.Count()},
-		"database":    map[string]any{"journalMode": strings.ToLower(journal), "sizeMB": dbSize, "walPages": 0},
-		"disk":        nil,
-		"goCore": map[string]any{
-			"allowRoots": []string{a.downloadsDir, filepath.Join(a.dataDir, "thumbs"), filepath.Join(a.dataDir, "seekbar"), filepath.Join(a.dataDir, "backups")},
-			"binary":     map[string]any{"path": os.Args[0], "source": "development"}, "error": nil,
-			"expectedVersion": "0.4.0", "features": map[string]any{"dbscan": map[string]any{"available": true}, "hash": map[string]any{"available": true}, "stat": map[string]any{"available": true}, "walk": map[string]any{"available": true}},
-			"pid": os.Getpid(), "platform": runtime.GOOS + "/" + runtime.GOARCH, "problem": nil, "restarts": 0, "since": time.Now().UnixMilli(), "state": "running", "version": "0.4.0",
-		},
-		"process": map[string]any{"memoryMB": map[string]any{"external": 0, "heapTotal": 0, "heapUsed": 0, "rss": 0}, "nodeVersion": runtime.Version(), "pid": os.Getpid(), "uptime": 0.0},
-		"system":  map[string]any{"arch": runtime.GOARCH, "cpuCount": runtime.NumCPU(), "cpuModel": "", "freeMemMB": 0, "hostname": hostname(), "loadAvg": map[string]any{"1m": 0, "5m": 0, "15m": 0}, "platform": runtime.GOOS, "totalMemMB": 0, "usedMemPercent": 0},
-	})
 }
 
 func hostname() string {

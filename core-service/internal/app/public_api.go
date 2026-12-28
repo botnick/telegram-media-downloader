@@ -145,7 +145,7 @@ func (a *App) handleAPIVersionCheck(w http.ResponseWriter, r *http.Request) {
 	latestRelease.mu.Lock()
 	cached, at := latestRelease.data, latestRelease.fetchedAt
 	latestRelease.mu.Unlock()
-	if r.URL.Query().Get("force") != "1" && cached != nil && time.Since(at) < updateCheckTTL && compareSemver(current, toString(cached["latest"])) < 0 {
+	if r.URL.Query().Get("force") != "1" && cached != nil && time.Since(at) < updateCheckTTL {
 		answer(cached, map[string]any{"cached": true})
 		return
 	}

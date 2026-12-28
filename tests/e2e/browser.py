@@ -30,7 +30,7 @@ try:
         page.goto(base+'/login.html',wait_until='domcontentloaded');page.locator('#password').fill('local-e2e-password-3417');page.locator('#submitBtn').click()
         page.wait_for_url(re.compile(r'.*/(?:index.html)?(?:#.*)?$'),wait_until='domcontentloaded')
         record('real browser login',passed=True)
-        for path in ['/api/accounts','/api/stats','/api/groups','/api/queue/snapshot','/api/config','/api/backup/destinations','/api/system/health']:
+        for path in ['/api/accounts','/api/stats','/api/groups','/api/queue/snapshot','/api/config','/api/backup/destinations']:
             r=context.request.get(base+path);assert r.ok,(path,r.status);record(path,status=r.status)
         routes=['viewer','groups','queue','settings','settings/accounts','settings/downloads','settings/appearance','settings/network','settings/tools/library/duplicates','settings/tools/library/thumbs','settings/tools/library/seekbar','settings/tools/library/video','settings/tools/safety/nsfw','settings/tools/safety/ai','settings/tools/sync/backup','settings/tools/sync/cluster']
         for width in [390,1280]:

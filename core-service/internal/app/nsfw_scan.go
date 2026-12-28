@@ -441,9 +441,9 @@ func (a *App) nsfwDecodeSprite(ctx context.Context, stored, format string) (imag
 	if format != "" && format != "webp" {
 		return nil, fmt.Errorf("unsupported sprite format %q", format)
 	}
-	bin, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		return nil, err
+	bin := seekbar.FFmpegPath()
+	if bin == "" {
+		return nil, exec.ErrNotFound
 	}
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, bin, "-hide_banner", "-loglevel", "error", "-f", "webp_pipe", "-i", "pipe:0", "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "pipe:1")

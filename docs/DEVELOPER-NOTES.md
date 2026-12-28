@@ -31,4 +31,5 @@ behaves, start with the user guides: [Install and deploy](DEPLOY.md),
 | [Stories](GO-STORIES.md) | Stories and the proxy probe |
 | [Message links](GO-URL-DOWNLOADS.md) | `t.me` link downloads |
 | [Sessions and WebSockets](GO-WEBSOCKET-SESSIONS.md) | Dashboard session revocation |
+| [Forward queue](GO-FORWARD-QUEUE.md) | Forward jobs, retries, FloodWait and restart recovery |
 | [Live large-file test](LIVE-DOWNLOAD-TESTING.md) | Opt-in download test against a real Telegram account |

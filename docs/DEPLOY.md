@@ -7,8 +7,8 @@ nav_order: 2
 # Install and deploy
 
 Telegram Media Downloader is one `tgdl-server` process with the dashboard
-embedded in the binary. ffmpeg (for thumbnails, seekbar previews and video
-work) is the only external program it calls. Pick one of these ways to run it:
+embedded in the binary. For thumbnails, previews, copies of videos and speech to
+text it calls ffmpeg; without it the rest still works. Pick one of these ways to run it:
 
 | Option | Best for | Needs |
 |---|---|---|
@@ -38,7 +38,7 @@ What you get:
   linux/arm64) on port `3000`. All state lives in `./data`, mounted at
   `/app/data`. Change the host port with `TGDL_PORT` in `.env`.
 - `autoheal` restarts the container if `/health` stops answering.
-- `watchtower` updates the containers carrying its label (all four, itself
+- `watchtower` updates the containers carrying its label (itself
   included) when you press **Install update**, or automatically on a schedule
   when `WATCHTOWER_HTTP_API_PERIODIC_POLLS=true` is set in `.env`. It has no
   published port.
@@ -50,7 +50,9 @@ file allow 60 seconds for a clean shutdown.
 
 Optional settings go in a `.env` file next to `docker-compose.yml`; start from
 [`.env.example`](https://github.com/botnick/telegram-media-downloader/blob/main/.env.example)
-and see [Configuration](CONFIGURATION.md).
+and see [Configuration](CONFIGURATION.md). Only the variables named under
+`environment:` in `docker-compose.yml` reach the container. For others, such as
+`FFMPEG_HWACCEL`, `TGDL_METRICS_TOKEN` or `FACES_SERVICE_URL`, add a line there.
 
 **Unraid:** install it from **Apps** (Community Applications): search for
 *telegram-media-downloader* and click **Install**. The template is also in
@@ -60,8 +62,9 @@ Media goes to `/mnt/user/media/telegram` by default. The app runs as
 change both under *Show more settings*.
 
 **Synology:** download `docker-compose.synology.yml` instead, adjust the data
-volume path, and start it the same way (Container Manager project or
-`docker compose -f docker-compose.synology.yml up -d`).
+volume paths (one in the app, one in `watchtower`), and start it the same way (Container Manager project or
+`docker compose -f docker-compose.synology.yml up -d`). It passes the graphics
+chip through; on a NAS without `/dev/dri`, delete the `devices:` lines.
 
 To build the image from source, replace the `image:` and `pull_policy:` lines
 in `docker-compose.yml` with `build: .` inside a git checkout.
@@ -69,11 +72,12 @@ in `docker-compose.yml` with `build: .` inside a git checkout.
 ### Optional AI sidecars
 
 Seekbar previews, NSFW review and face recognition need nothing extra. To score
-NSFW pictures with a larger model or a graphics card instead, both compose files contain a commented `tgdl-nsfw` service: uncomment it and the `volumes:`
-block at the end of the file, set `TGDL_NSFW_SIDECAR_URL=http://tgdl-nsfw:8012`
-in `.env`, and run `docker compose up -d`. Face recognition uses the
-`tgdl-faces` container in the same way. Leaving them commented changes
-nothing. Setup, tokens and GPU images: [AI](AI.md).
+NSFW pictures with a larger model or a graphics card instead, both compose files
+contain a commented `tgdl-nsfw` service: uncomment it and the `volumes:` block at
+the end of the file, set `TGDL_NSFW_SIDECAR_URL=http://tgdl-nsfw:8012` in `.env`,
+and run `docker compose up -d`. A `tgdl-faces` service for face recognition is not
+in the files; [AI](AI.md#with-the-tgdl-faces-container) has the lines to add, and
+the tokens and GPU images.
 
 ## First dashboard password
 
@@ -98,9 +102,9 @@ from the dashboard.
 Then:
 
 1. **Settings → Telegram API**: paste `apiId` and `apiHash`.
-2. **Settings → Accounts → Add**: phone number and login code, or *Sign in with a QR code instead* and scan it from the Telegram app (Settings → Devices → Link Desktop Device); then the 2FA password if the account has one.
-3. **Chats**: turn on the monitor for a chat, start a backfill, or paste a
-   `t.me/` link.
+2. **Settings → Accounts → Add Account**: phone number and login code, or *Sign in with a QR code instead* and scan it from the Telegram app (Settings → Devices → Link Desktop Device); then the 2FA password if the account has one.
+3. **Chats**: turn on monitoring for a chat and press **Start engine** at the top,
+   run a backfill for older posts, or paste a `t.me/` link.
 
 ## Release binary
 
@@ -110,7 +114,7 @@ arm64, arm, 386), Windows (amd64, arm64) and macOS (amd64, arm64), plus a
 `SHA256SUMS` file.
 
 ```sh
-VERSION=3.71.0
+VERSION=3.72.0
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/tgdl-server-v$VERSION-linux-amd64.tar.gz
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
@@ -120,7 +124,8 @@ TGDL_DATA_DIR=./data PORT=3000 ./tgdl-server
 
 Install ffmpeg from your package manager for thumbnails, or point
 `FFMPEG_PATH` at it. `./tgdl-server help` lists the commands (`setup`,
-`backup-restore`, `backup-decrypt`, `backup-oauth`, `speech-server`, `version`).
+`config`, `autostart`, `--tray`, `backup-restore`, `backup-decrypt`, `backup-oauth`,
+`speech-server`, `version`).
 
 ### Windows with Scoop
 
@@ -251,7 +256,7 @@ server {
 
 ## Updating
 
-- **Dashboard (Docker):** Settings → Maintenance → **Install update**. It
+- **Dashboard (Docker):** Settings → Tools → System → Updates → **Install update**. It
   checks the database, saves a verified snapshot to
   `data/backups/db-pre-update-*.sqlite`, then asks watchtower to recreate the
   container.
@@ -259,9 +264,11 @@ server {
   `.env` (and optionally `WATCHTOWER_SCHEDULE`, a 6-field cron; default
   `0 0 4 * * *`, daily at 04:00), then `docker compose up -d`. The app,
   autoheal and watchtower itself are kept current; the download queue survives
-  the restart and the monitor resumes on its own.
+  the restart and the monitor resumes on its own if it was running. This way makes
+  no database snapshot first.
 - **Docker, by hand:** `docker compose pull && docker compose up -d`
-- **Release binary:** replace `tgdl-server` with the new one and restart.
+- **Release binary:** replace `tgdl-server` with the new one and restart. With
+  Scoop: `scoop update tgdl-server`.
 - **Git checkout:** `git pull`, then restart; the launcher fetches the
   matching binary.
 

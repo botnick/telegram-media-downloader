@@ -1241,9 +1241,6 @@ ${dashboardSectionHtml(g)}
                     <label class="cd-label" for="group-owner-peer">${escapeHtml(i18nT('group.cluster.owner_peer', 'Owner peer'))}</label>
                     <select id="group-owner-peer" class="tg-input cd-input"></select>
                     <p class="cd-help">${escapeHtml(i18nT('group.cluster.owner_help', 'Designates which peer downloads this group. Empty = any peer with the matching account.'))}</p>
-                    <label class="cd-label" for="group-backup-peer">${escapeHtml(i18nT('group.cluster.backup_peer', 'Backup peer'))}</label>
-                    <select id="group-backup-peer" class="tg-input cd-input"></select>
-                    <p class="cd-help">${escapeHtml(i18nT('group.cluster.backup_help', 'If the owner is silent past the cluster grace window, the backup takes over downloading.'))}</p>
                 </div>
             </div>
         </section>
@@ -1416,10 +1413,6 @@ async function loadAccountsAndPeers(token) {
         document.getElementById('group-owner-peer').innerHTML = opts(
             g?.ownerPeerId,
             i18nT('group.cluster.any_peer', '(Any peer — first online wins)'),
-        );
-        document.getElementById('group-backup-peer').innerHTML = opts(
-            g?.backupPeerId,
-            i18nT('group.cluster.no_backup', '(No automatic failover)'),
         );
         cluster.classList.remove('hidden');
     }
@@ -2348,8 +2341,6 @@ async function onChange(e) {
         queueSave({ forwardAccount: e.target.value || null }, 0);
     } else if (id === 'group-owner-peer' && cur.clusterEditable) {
         queueSave({ ownerPeerId: e.target.value || null }, 0);
-    } else if (id === 'group-backup-peer' && cur.clusterEditable) {
-        queueSave({ backupPeerId: e.target.value || null }, 0);
     }
 }
 

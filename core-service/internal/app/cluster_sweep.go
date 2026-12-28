@@ -292,7 +292,7 @@ func (a *App) resolveClusterConflict(ctx context.Context, c cluster.Conflict, lo
 		// Match the hash too so a stale conflict never deletes a row whose
 		// content changed since the sweep.
 		args = append(args, c.FileHash, c.FileSize)
-		n, err := a.deleteByWhere(contextRequest(ctx), `id IN (`+strings.Join(ids, ",")+`) AND file_hash=? AND file_size=?`, args...)
+		n, err := a.trashWhere(contextRequest(ctx), a.newTrashBatch(ctx), `id IN (`+strings.Join(ids, ",")+`) AND file_hash=? AND file_size=?`, args...)
 		if err != nil && n == 0 {
 			return res, err
 		}
@@ -317,6 +317,29 @@ func (a *App) resolveClusterConflict(ctx context.Context, c cluster.Conflict, lo
 	return res, nil
 }
 
+// clusterDeleteWaits is how long a peer has to come back for a delete.
+const clusterDeleteWaits = 7 * 24 * time.Hour
+
+// deleteOnPeersLater sends the deletes that a peer could not take before.
+func (a *App) deleteOnPeersLater(ctx context.Context) error {
+	waiting, err := a.cluster.PendingPeerDeletes(ctx, time.Now().Add(-clusterDeleteWaits).UnixMilli(), 50)
+	if err != nil {
+		return err
+	}
+	silent := map[string]bool{}
+	for _, d := range waiting {
+		if silent[d.PeerID] || ctx.Err() != nil {
+			continue
+		}
+		done := a.deleteOnPeer(ctx, cluster.ConflictOwner{PeerID: d.PeerID, RemoteID: d.RemoteID})
+		silent[d.PeerID] = !done
+		if err := a.cluster.PeerDeleteTried(ctx, d.ID, done); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (a *App) deleteOnPeer(ctx context.Context, o cluster.ConflictOwner) bool {
 	p, err := a.cluster.Peer(ctx, o.PeerID)
 	if err != nil || p.Status == "revoked" {
@@ -324,7 +347,8 @@ func (a *App) deleteOnPeer(ctx context.Context, o cluster.ConflictOwner) bool {
 	}
 	ctx, cancel := context.WithTimeout(ctx, clusterRemoteDeleteTimeout)
 	defer cancel()
-	return a.clusterHTTP.DeleteRemoteFile(ctx, p, o.RemoteID, o.FilePath, "cluster_dedup") == nil
+	err = a.clusterHTTP.DeleteRemoteFile(ctx, p, o.RemoteID, o.FilePath, "cluster_dedup")
+	return err == nil || errors.Is(err, cluster.ErrPeerHasNoFile)
 }
 
 // handlePeerFileDelete is the signed peer side of a dedup resolve: it deletes
@@ -361,7 +385,7 @@ func (a *App) handlePeerFileDelete(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, 500, "Catalog read failed")
 		return
 	}
-	n, err := a.deleteByWhere(r, `id=?`, id)
+	n, err := a.trashWhere(r, a.newTrashBatch(r.Context()), `id=?`, id)
 	if err != nil && n == 0 {
 		writeJSONError(w, 500, "Delete failed")
 		return

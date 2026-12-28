@@ -167,6 +167,9 @@ func (a *App) runMonitorWatchdog(ctx context.Context) {
 			return
 		case <-ticker.C:
 		}
+		if err := a.deleteForwardedLater(ctx); err != nil && ctx.Err() == nil {
+			a.logf("AutoForward: delete after the backup: %v", err)
+		}
 		a.restartMu.Lock()
 		pending := a.restartPending
 		a.restartMu.Unlock()

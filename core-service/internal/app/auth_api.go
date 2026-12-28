@@ -177,7 +177,9 @@ func (a *App) startSession(w http.ResponseWriter, r *http.Request, create func(t
 		days, err = strconv.ParseFloat(text, 64)
 		ok = err == nil
 	}
-	if ok && days >= 1 && days <= 365 {
+	// The page of settings saves the default along with everything else; it does
+	// not stand against TGDL_SESSION_TTL_DAYS.
+	if ok && days >= 1 && days <= 365 && (days != 7 || ttl == 7*24*time.Hour) {
 		ttl = time.Duration(days * float64(24*time.Hour))
 	}
 	token, err := create(ttl)
@@ -345,7 +347,7 @@ func (a *App) handleResetRequest(w http.ResponseWriter, r *http.Request) {
 		delete(a.resetTokens, oldest)
 	}
 	a.resetTokens[token] = now.Add(10 * time.Minute)
-	_, err = fmt.Fprintf(a.output, "Dashboard password reset — valid for 10 minutes, single use.\nToken: %s\n", token)
+	_, err = fmt.Fprintf(a.console, "Dashboard password reset — valid for 10 minutes, single use.\nToken: %s\n", token)
 	if err != nil {
 		delete(a.resetTokens, token)
 	}

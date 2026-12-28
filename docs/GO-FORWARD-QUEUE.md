@@ -7,7 +7,7 @@ nav_order: 5
 
 # Forward queue
 
-Since 3.5.0 every forward goes through a queue stored in the database
+Since 3.5.0 forwards go through a queue stored in the database
 (`tgdl_forward_queue`), so forwarding work survives restarts and crashes.
 This page explains what enters the queue, how a job moves through it and what
 happens when Telegram, the network or the server gets in the way. Per-chat
@@ -21,8 +21,8 @@ only**: guests do not see it, not even inside the download queue snapshot.
 
 | Source | When |
 |---|---|
-| Auto-forward after a download | A chat with **Forward new files** on downloads a new file. A file that was a duplicate skip, or a message that already has a forward job, is not forwarded again (so a download retried after a failure does not forward twice). |
-| Native forward during the download | With **Try direct forward first** on and no destination needing an upload, the native forward starts while the file downloads. It is recorded in the queue as it runs. When the queue is paused or full, it waits for the download and goes through the queue instead. |
+| Auto-forward after a download | A chat with **Forward new files** on downloads a new file. Only while the monitor runs. A file that was a duplicate skip, a message whose file was in the library before, or one that already has a forward job, is not forwarded (so a download retried after a failure does not forward twice). |
+| Native forward during the download | With **Try direct forward first** on, no destination needing an upload and *Skip duplicates* off, the native forward starts while the file downloads. It is recorded in the queue as it runs. When the queue is paused or full, it waits for the download and goes through the queue instead. |
 | Direct scan route | `scanRoute` `direct` or `both`: each message seen by the live monitor or a backfill is queued for forwarding straight away, at most once per message, without waiting for a download. |
 | Manual forward | Selected library items forwarded from the dashboard (1–100 at a time). |
 | Forward download history | Queue → **Forward download history…**: older downloads of one chat, up to 100 per batch, newest first. |
@@ -56,7 +56,7 @@ so a retry only sends to the destinations that still need it.
 |---|---|---|
 | `pending` | Waiting for a worker, or for its retry time. | Picked up oldest first when it is due and the queue is not paused. |
 | `processing` | A worker is sending it. | Ends in one of the states below. |
-| `forwarded` | Every destination received it. | The last 10 are listed under the queue. **Delete after forward** removes the local copy now. |
+| `forwarded` | All its destinations received it. | The last 10 are listed under the queue. **Delete after forward** removes the local copy now, for good (not to the trash). If a mirror backup has not copied the file yet, the local copy goes within a minute after that, if the chat still asks for it. |
 | `failed` | It failed 5 times, Telegram refused the destination, or its saved data is unusable. | **Retry** or **Retry all** sends it back to `pending`. |
 | `interrupted` | The worker was stopped while the job was running, before any destination was being sent. | **Retry** or **Retry all**. A destination that was being sent at that moment makes the job `uncertain` instead. |
 | `uncertain` | A request reached Telegram but its answer was lost, so the message may or may not be in the destination. | Never resent automatically. An operator reconciles it (see below). |
@@ -76,8 +76,8 @@ Forward workers run only while the monitor is running; jobs wait with
   too.
 - `advanced.forwarder.queueSize` (1–10000, default 256) caps pending and
   running jobs. A job added over the cap is kept as `pending` with the reason
-  "forward queue capacity reached" and picked up once the backlog drains; it
-  is never dropped.
+  "forward queue capacity reached" and picked up after the older ones; it is not
+  dropped.
 
 See [Configuration](CONFIGURATION.md#advanced-settings) for all
 `advanced.forwarder` keys.
@@ -85,21 +85,24 @@ See [Configuration](CONFIGURATION.md#advanced-settings) for all
 ## Retries
 
 A job whose attempt fails goes back to `pending` and is retried after 2 s,
-then 10 s, 45 s and 3 min. After the **fifth** failed attempt it stays `failed`. A Telegram
-answer that the destination refuses the forward account (not a member, no
-right to post, the chat is gone) is not retried automatically: that
-destination is paused and checked again after about 1 h, 6 h and 24 h.
+then 10 s, 45 s and 3 min. After the **fifth** failed attempt it stays `failed`.
 
-**Retry** on one job resets its attempt count. **Retry all** returns every
-`failed` and `interrupted` job to the queue; it never touches `uncertain`
-jobs.
+A Telegram answer that the destination refuses the forward account (not a
+member, no right to post, the chat is gone) is not retried automatically: that
+destination is paused. Jobs for it fail meanwhile. The first forward after about
+1 h is the next check; if that is refused too, the following ones are after
+about 6 h and then 24 h.
+
+**Retry** and **Retry all** reset the attempt count, so a job gets its five
+attempts again. **Retry all** takes the `failed` and `interrupted` jobs; it does
+not touch `uncertain` ones.
 
 ## FloodWait
 
 When Telegram answers a forward with a FloodWait, the forward account's gate
 is closed until the wait is over (plus one second). The gate is stored in
-`tgdl_forward_account_limits`, so every forward worker respects it and it
-still holds after a restart.
+`tgdl_forward_account_limits`: the forward workers wait for it, also after a
+restart.
 
 - During an upload, the same send is tried again after the wait, up to
   `advanced.forwarder.floodWaitAttempts` sends in total (1–10, default 3).
@@ -135,8 +138,8 @@ while sending is marked `uncertain`, not resent.
 
 A forward whose Telegram response was lost (timeout, dropped connection, an
 upload cancelled while sending) may have been delivered. Telegram gives no
-receipt to check, so the app never sends it again by itself and does not fall
-back to an upload. The job shows as `uncertain` until an operator looks at
+receipt to check, so the app does not send it again by itself or fall back to
+an upload. The job shows as `uncertain` until an operator looks at
 the destination and reconciles it in the forward view:
 
 - **Confirm sent**: the message is there. The uncertain destinations are marked
@@ -146,17 +149,17 @@ the destination and reconciles it in the forward view:
   that a duplicate may be created; the uncertain destinations go back to
   `pending`.
 
-Either action can be limited to one destination. Every reconcile is written
+Either action can be limited to one destination. A reconcile is written
 to `tgdl_forward_queue_audit`. Delivery is at most once without an operator,
 not exactly once.
 
 ## Processing history
 
-**Maintenance → Logs** also shows the processing history
-(`tgdl_processing_attempts`): every download attempt with its outcome
+**Settings → Tools → System → Logs** also shows the processing history
+(`tgdl_processing_attempts`): the download attempts with their outcome
 (downloaded, reused, duplicate skipped, failed, interrupted), the forward
 result and whether the local copy was deleted after forwarding, with totals
 and a per-chat filter. It is a diagnostic log, not the library: attempts
 older than 30 days, and anything beyond the newest 200,000 attempts, are
 removed (a minute after start, then every 6 hours). Attempts that an open
-forward job still points at are kept.
+unfinished forward job still points at are kept.

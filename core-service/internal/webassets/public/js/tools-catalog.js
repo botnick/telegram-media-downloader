@@ -71,7 +71,7 @@ export const TOOLS = {
         name: ['nav.maintenance.seekbar', 'Seekbar previews'],
         desc: [
             'maintenance.hub.seekbar.body',
-            'WebP sprite-sheet hover previews on the video player seek bar.',
+            'Small previews when you point at the time bar of a video.',
         ],
         words: 'seekbar sprite hover preview video timeline',
     },
@@ -91,7 +91,7 @@ export const TOOLS = {
         name: ['nav.maintenance.nsfw', 'NSFW'],
         desc: [
             'maintenance.hub.nsfw.body',
-            'Five-tier classifier — keep what is confidently 18+, delete what is not.',
+            'Finds photos and videos that look like adult content, in five groups to look through.',
         ],
         words: 'nsfw adult classifier review 18+',
     },
@@ -101,7 +101,7 @@ export const TOOLS = {
         name: ['tools.faces', 'Faces'],
         desc: [
             'maintenance.hub.ai.body',
-            'Face clustering via a local Python sidecar (insightface buffalo_l) — opt-in, no upload.',
+            'Puts the photos of one person together, so that you can give them a name. Runs on this server.',
         ],
         words: 'ai faces people face clustering insightface sidecar',
     },
@@ -131,7 +131,7 @@ export const TOOLS = {
         name: ['nav.maintenance.logs', 'Logs'],
         desc: [
             'maintenance.hub.logs.body',
-            'Realtime tail of every backend log source — no docker logs needed.',
+            'What the server writes to its log, as it happens, and the history of downloads.',
         ],
         words: 'logs log errors console tail debug',
     },

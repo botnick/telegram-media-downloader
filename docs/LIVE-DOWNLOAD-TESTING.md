@@ -41,8 +41,8 @@ source files, mode `0700`, containing these mode `0600` files:
 ```
 
 IDs, access hashes, sizes and digests must come from the operator's actual
-account/catalog; the example values are placeholders. Each source file must be
-at least 256 MiB. Keep all credentials and manifests out of Git and public logs.
+account/catalog; the example values are placeholders. The messages must be posts
+of a channel or supergroup. Each source file must be at least 256 MiB. Keep all credentials and manifests out of Git and public logs.
 Use a separate Telegram authorization for the test machine; do not run one
 copied session key simultaneously on machines with different public IPs.
 
@@ -55,8 +55,9 @@ go test -v -count=1 -timeout=45m ./internal/telegram \
   -run '^TestLargeMediaLiveAcceptance$'
 ```
 
-Set `TGDL_LIVE_DOWNLOAD_THREADS=1` for a sequential baseline (allowed range
-1–16). Run measurements serially so sessions and bandwidth do not compete.
+Set `TGDL_LIVE_DOWNLOAD_THREADS=1` for a sequential baseline (1–16, default 4).
+Unset `TGDL_VERIFY_CHUNKS`, which the test refuses. One file may take 15 minutes,
+the whole run 40. Run measurements serially so sessions and bandwidth do not compete.
 The test stops after the first failed file and cleans up only its own temporary
 download directories. It leaves the supplied manifest and test authorization
 in place for the operator to retain securely or revoke after testing.

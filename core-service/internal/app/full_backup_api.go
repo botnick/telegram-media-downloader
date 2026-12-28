@@ -54,6 +54,7 @@ func (d *fullBackupDownloads) put(id string, f fullBackupFile) {
 	}
 	d.sweepLocked()
 	d.files[id] = f
+	time.AfterFunc(fullBackupTTL+time.Minute, func() { d.get(id) }) // which deletes what expired
 }
 func (d *fullBackupDownloads) get(id string) (fullBackupFile, bool) {
 	d.mu.Lock()

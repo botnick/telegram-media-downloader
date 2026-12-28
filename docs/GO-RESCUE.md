@@ -7,22 +7,21 @@ sitemap: false
 noindex: true
 ---
 
-# Native rescue retention and live dashboard status
+# Rescue retention and live dashboard status
 
-Go now records rescue retention before a message enters the download queue,
-retains received source-deletion events through transfer and restart, and
-removes expired catalog entries through the existing durable file-cleanup
-journal. This applies to live messages, history and explicit URL downloads.
-Stories retain their separate identity and are excluded from rescue retention.
-
-This is fixture-verified behavior, not a live Telegram reliability guarantee.
+With rescue on, files are removed after a while unless their post was deleted on
+Telegram. The deadline is recorded before a message enters the download queue,
+received source-deletion events are kept through transfer and restart, and
+expired entries go through the durable file-cleanup journal, not to the trash.
+This applies to live messages, history and explicit URL downloads; stories are
+excluded.
 
 ## Retention and source deletion
 
 The global `rescue.enabled` setting supplies the default. A group's `rescueMode`
 can explicitly select `on` or `off`. Positive `rescueRetentionHours` overrides
 global `rescue.retentionHours`; the default is 48 hours and the effective range
-is 1–720 hours. Numeric strings are accepted for migrated configuration.
+is 1–720 hours. Numeric strings are accepted.
 
 `tgdl_rescue_messages` stores the first observed deadline, source account and
 channel, keyed by group/message. Queue transactions include this receipt, so a
@@ -98,56 +97,31 @@ use two-second query contexts and never overlap attempts.
 The rescue sweep emits ordered flat `file_deleted` frames followed by a flat
 `rescue_sweep_done` count and a stats update. One internal queue item carries
 the deletion batch; the writer expands it into ordinary individual JSON
-frames. A 500-row sweep therefore does not itself overflow the dashboard's
-64-item queue. Role filtering applies to every frame, and a batch's writes
+frames. A 500-row sweep therefore takes one place in the 64-item queue of a
+socket. Role filtering applies to every frame, and a batch's writes
 share a ten-second deadline bounded by session expiry. Revocation/shutdown
 cancellation is checked between frames and closes a blocked transport.
 
 The event hub remains bounded and nonblocking: batches are capped at 512 frames
 per item, and a full subscriber queue can still drop later items. It is not a
-durable event log or an acknowledged delivery protocol. Sustained overload and
-browser resynchronization after lost events remain broader release concerns.
+durable event log or an acknowledged delivery protocol; pages read their state
+again after a reconnect.
 
 Application shutdown cancels and joins the periodic workers before closing
-SQLite. No browser-specific timers, per-tick goroutines, external schedulers or
-Node process implement these workflows.
+SQLite.
 
-## Verification and boundaries
+## Tests and limits
 
-Native race regressions cover:
+`rescue_test.go` covers a deletion during a blocked transfer, expiry of a duplicate
+without deleting the rescued shared file, receipts for live/history/URL work,
+account isolation of message IDs, retention overrides, pinned and shared rows,
+500-row batches, rollback, cleanup retry after a restart and recovery remapping.
+Telegram is injected.
 
-- Received source deletion during a blocked transfer, then expiration of a
-  duplicate sibling without deleting the rescued shared file.
-- Queue-time receipts for live/history/URL work, transaction rollback, Stories
-  exclusion and refusal to acknowledge a failed deletion observer.
-- Account isolation for ordinary message IDs, permanent-file preservation,
-  original deadlines, retention overrides and publication-journal recovery.
-- Pinned/rescued/future/shared rows, bounded 500-row batches, SQL rollback and
-  physical cleanup retry after reopening the application.
-- Recovery group remapping and receipt collisions, HTTP/WebSocket projection
-  agreement, idle subscriptions, cancellation and non-overlapping snapshots.
-- Ordered batch delivery, per-frame role filtering and bounded queue capacity.
-
-The independent process check uses Python's standard library against the built
-Go executable, with a raw RFC6455 handshake/frame reader. It seeds 503 expired
-rows plus a permanent shared-file owner, waits for real timers, checks both
-500+3 deletion batches and all 503 frames, and verifies file retention/removal,
-catalog counts, empty cleanup journal, restart persistence and SIGTERM exit 0.
-The script is local development evidence; Python is not a runtime dependency.
-
-The final full Go race suite and `go vet ./...` pass. Linux, Windows amd64 and
-macOS arm64 builds pass with the foreign builds using `CGO_ENABLED=0`; the
-Windows/macOS executables were not run. The unchanged frozen suite passes
-239/324 cases in 23/36 files, including both periodic WebSocket/rescue cases,
-in 58.42 seconds. Its other 85 failures remain counted and documented in the
-migration status; no snapshots were rewritten to obtain these results.
-
-Telegram transport in the native integration tests is injected. There has been
-no live account or browser E2E run for this feature. Updates not received before
-expiration cannot rescue bytes that were already deleted. Offline/account-wide
-update-gap repair, source message-ID ambiguity in older catalogs and provider
-availability remain outside these guarantees. A passing expired-row contract
-alone does not establish the entire rescue workflow.
+A deletion the server does not hear about before the file expires cannot rescue
+it: when the server or the account was off for too long, or when the chat was
+left. Private chats and basic groups number their messages per account, so old
+catalog rows without a source account cannot be matched.
 
 ## References
 
@@ -157,5 +131,3 @@ alone does not establish the entire rescue workflow.
 - [SQLite transactions](https://www.sqlite.org/lang_transaction.html)
 - [Go directory-confined file operations](https://pkg.go.dev/os#Root)
 
-These define the wire fields and storage primitives used above; transaction
-ordering, retention policy and batching are application design choices.

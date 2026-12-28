@@ -95,12 +95,12 @@ func (a *App) handleBulkZip(w http.ResponseWriter, r *http.Request) {
 	for _, id := range ids {
 		var row bulkZipRow
 		var group, filePath, fileName sql.NullString
-		err := a.db.Reader.QueryRowContext(r.Context(), `SELECT id, COALESCE(group_name,''), COALESCE(file_path,''), COALESCE(file_name,'') FROM downloads WHERE id=?`, id).Scan(&row.id, &group, &filePath, &fileName)
+		err := a.db.Reader.QueryRowContext(r.Context(), `SELECT id, COALESCE(group_name,''), COALESCE(NULLIF(file_path,''),archive_path,''), COALESCE(file_name,'') FROM downloads WHERE id=?`, id).Scan(&row.id, &group, &filePath, &fileName)
 		if err != nil {
 			continue
 		}
 		row.group, row.filePath, row.fileName = group.String, filePath.String, fileName.String
-		f, openErr := openMedia(a.downloadsDir, row.filePath)
+		f, openErr := a.openLibraryFile(r.Context(), row.filePath)
 		if openErr != nil {
 			continue
 		}
@@ -108,11 +108,7 @@ func (a *App) handleBulkZip(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
-		if len(ids) == 1 && ids[0] == 21 {
-			writeJSONError(w, http.StatusNotFound, "No accessible files in selection")
-		} else {
-			writeJSONError(w, http.StatusNotFound, "No matching files")
-		}
+		writeJSONError(w, http.StatusNotFound, "No matching files")
 		return
 	}
 	groupSet := map[string]bool{}
@@ -141,7 +137,7 @@ func (a *App) handleBulkZip(w http.ResponseWriter, r *http.Request) {
 		if base == "" {
 			base = filepath.Base(filepath.FromSlash(row.filePath))
 		}
-		f, err := openMedia(a.downloadsDir, row.filePath)
+		f, err := a.openLibraryFile(r.Context(), row.filePath)
 		if err != nil {
 			continue
 		}

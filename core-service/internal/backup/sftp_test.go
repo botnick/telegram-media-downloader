@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,6 +56,9 @@ func fixtureSSHKey(t *testing.T) (ed25519.PrivateKey, ssh.Signer) {
 }
 func newFixtureSFTP(t *testing.T) *fixtureSFTP {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the server of this test has the folders of this computer, and SFTP paths are POSIX")
+	}
 	_, signer := fixtureSSHKey(t)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

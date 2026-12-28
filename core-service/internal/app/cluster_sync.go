@@ -86,6 +86,9 @@ func (a *App) runClusterSync(ctx context.Context) {
 		pass, cancel := context.WithTimeout(ctx, time.Minute)
 		_, _, err := a.syncCluster(pass)
 		cancel()
+		if err := a.deleteOnPeersLater(ctx); err != nil && ctx.Err() == nil {
+			a.logf("Cluster: deletes that wait: %v", err)
+		}
 		if err != nil && ctx.Err() == nil && !errors.Is(err, errClusterSyncBusy) && a.output != nil {
 			fmt.Fprintf(a.output, "Cluster sync remains pending: %v\n", err)
 		}

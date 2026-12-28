@@ -13,7 +13,7 @@ It reads the same data folder, so an existing install upgrades in place.
 
 | How you run it | Upgrade |
 |---|---|
-| Docker, with the bundled watchtower service | Dashboard → **Settings → Maintenance → Install update** |
+| Docker, with the bundled watchtower service | In the dashboard, **Install update** under **Settings → Tools → System → Updates** (before 2.28: **Settings → Maintenance**) |
 | Docker, by hand | `docker compose pull && docker compose up -d` |
 | From a git checkout (`./runner.sh`, `run_safe.bat`, `npm start`, PM2) | `git pull`, then restart the same way |
 | Release archive (`tgdl-server` / `tgdl-server.exe` run directly) | Download the archive for your system from [Releases](https://github.com/botnick/telegram-media-downloader/releases/latest), stop the server, replace the executable, start it again. The data folder stays. *Install update* in the dashboard is greyed out here: only Docker with watchtower can replace the running server. |
@@ -80,6 +80,11 @@ release:
 | Face recognition (`tgdl-faces`; built in since 3.70.0) | 3.3.0 |
 | Auto-forward, self-destructing media capture, disk rotation, periodic integrity sweep, Google Drive and Dropbox backups, cluster dedup sweep, backfill date window, `FFMPEG_HWACCEL`, real `/metrics` values | 3.4.0 |
 
+What was added since then, such as speech to text, search by picture, albums
+and automations, is on the [Features](FEATURES.md) page. Most of it is off until
+you switch it on. One change you will notice: since 3.43.0 files you delete go to
+a [trash](CONFIGURATION.md#trash) for 30 days and use disk space until then.
+
 Your saved 2.x settings for these features are used as they are. Two of them
 act on files, so check them before upgrading:
 
@@ -92,8 +97,9 @@ act on files, so check them before upgrading:
 
 - Cluster LAN discovery, relay, failover, settings replication and *direct*
   streaming. See [Cluster mode](CLUSTER.md#limitations).
+- Auto-tags (removed in 2.16).
 
-The full list of what 3.x does is on the [Features](FEATURES.md) page.
+What 3.x does is listed on the [Features](FEATURES.md) page.
 
 ## Rolling back to 2.32.1
 

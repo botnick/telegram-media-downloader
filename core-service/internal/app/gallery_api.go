@@ -268,9 +268,21 @@ func (a *App) queryGalleryFiles(r *http.Request, q galleryQuery) ([]map[string]a
 			seen = slices.DeleteFunc(seen, func(s sighting) bool { return s.id == q.like })
 			join = " JOIN"
 		} else {
+			var late []int64
+			if total > 0 {
+				var none []int64
+				if none, late, err = lesserWords(r.Context(), tx, q.search, people, localWhere, localArgs); err != nil {
+					return nil, 0, err
+				}
+				if len(none)+len(late) > 0 {
+					raw, _ := json.Marshal(slices.Concat(none, late))
+					localWhere, localArgs = "("+localWhere+") AND d.id NOT IN (SELECT value FROM json_each(?))", append(slices.Clone(localArgs), string(raw))
+				}
+			}
 			if seen, err = withoutWords(r.Context(), tx, seen, localWhere, localArgs); err != nil {
 				return nil, 0, err
 			}
+			seen = afterPictures(seen, late)
 			localWhere = "(shown.id IS NOT NULL OR " + localWhere + ")"
 		}
 		shown = "shown.rank AS shown"

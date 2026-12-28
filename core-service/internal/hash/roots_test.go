@@ -149,6 +149,9 @@ func TestRootsSymlinkInsideRoot(t *testing.T) {
 // Downloads dir that is itself a link (e.g. /app/data/downloads -> /mnt/hdd):
 // paths written either way are accepted.
 func TestRootThatIsALink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the short names of a temporary folder")
+	}
 	base := t.TempDir()
 	real := filepath.Join(base, "hdd")
 	p := write(t, real, "clip.mp4", []byte("x"))

@@ -7,7 +7,7 @@ nav_order: 4
 
 # API reference
 
-This page lists every HTTP route and WebSocket event served by `tgdl-server`, the single Go binary that runs the dashboard in 3.x. The dashboard itself uses these routes, so anything it can do you can script.
+This page lists the HTTP routes and WebSocket events of `tgdl-server`, the single Go binary that runs the dashboard in 3.x, as of 3.71.0. The dashboard itself uses these routes, so what it does can be scripted.
 
 Base URL: `http://<host>:3000` (`PORT` changes the port, `TGDL_BIND_HOST` the listen address). Requests and responses are JSON unless a row says otherwise.
 
@@ -17,24 +17,35 @@ The routes are internal to the dashboard rather than a versioned public contract
 
 ### API tokens
 
-For scripts, make a token under **Settings → Browser and apps** and send it
-with every request. No cookie, no password, and no `Origin` rules:
+For scripts, make a token under **Settings → Browser and apps** (at most 50)
+and send it with each request. No cookie, no password, and no `Origin` rules:
 
 ```sh
 curl -H "Authorization: Bearer tgdl_..." -H "Content-Type: application/json" \
      -d '{"url":"https://t.me/channel/123"}' http://localhost:3000/api/save
 ```
 
+| Scope | What it may do |
+|---|---|
+| `save` | `/api/save` and `/api/save/have`, nothing else. |
+| `read` | What a guest may read under `/api/` (see [Access levels](#access-levels-used-in-the-tables)), and `/files/…`. |
+| `full` | What the admin may do, except: sign-in and passwords (`/api/auth/…`), saving `/api/config`, `/api/tokens`, `/api/people`, `/api/webhooks`, `/api/maintenance/session…` and adding Telegram accounts (`/api/accounts/auth…`). |
+
+A `full` token can still delete files, chats and backups, and change what has
+routes of its own (alerts, automations, speech to text, backups, cluster), so
+keep it like a password. Routes that ask for the dashboard password ask a
+token for it, too.
+
 A token that is unknown or was removed gets `401` with code `BAD_TOKEN`, one
-that may not do something `403` with `TOKEN_SCOPE`. No token can sign in,
-change passwords or settings, add Telegram accounts or make other tokens.
+that may not do something `403` with `TOKEN_SCOPE`. The WebSocket takes no
+tokens.
 
 ### Session cookie
 
 - `POST /api/login` with `{"password": "..."}` sets the **`tg_dl_session`** cookie (`HttpOnly`, `SameSite=Strict`, path `/`; `Secure` only when `TGDL_SECURE_COOKIES=1`). Send that cookie on every later request.
 - With [two-step sign-in](CONFIGURATION.md#two-step-sign-in) on, the admin password alone answers `403 {"code": "TWO_STEP_REQUIRED"}`. Send both together: `{"password": "...", "code": "123456"}`; `code` is from the app or a recovery code.
 - The password decides the role: the admin password gives **`admin`**, the optional guest password gives **`guest`**. The code of a [person](#people) in place of a password signs in as that person.
-- Sessions are stored server-side. They last 7 days by default (`TGDL_SESSION_TTL_DAYS`, or the dashboard's session-length setting, 1–365 days) and are renewed as they are used. Logging out, changing a password, turning guest access off or *Revoke all sessions* deletes them on the server and closes their WebSockets.
+- Sessions are stored server-side. They last 7 days by default (`TGDL_SESSION_TTL_DAYS`, or the dashboard's session-length setting, 1–365 days) and are renewed when they are used in the last quarter of that time. Logging out, changing a password, turning guest access off or *Revoke all sessions* deletes them on the server and closes their WebSockets.
 - Until a dashboard password exists (or while the dashboard is disabled), `/api/*`, `/v1/*` and WebSocket requests get `503 {"setupRequired": true}` and pages redirect to `/setup-needed.html`. Set the first password with `tgdl-server setup --password-stdin` (see [Deploy](DEPLOY.md)).
 
 ### Access levels used in the tables
@@ -42,13 +53,13 @@ change passwords or settings, add Telegram accounts or make other tokens.
 | Level | Meaning |
 |---|---|
 | **Public** | No cookie needed. |
-| **Guest** | Any signed-in session, admin or guest. |
+| **Guest** | Signed-in sessions, admin or guest. Rows marked **Session** are the same. |
 | **Admin** | Admin session only. A guest gets `403 {"error":"Admin only","adminRequired":true}`. |
 | **Peer** | Called by another tgdl-server in your cluster and checked with that peer's signature, not a cookie. |
 
 Without a valid session, API calls get `401 {"error":"Unauthorized"}` and pages redirect to `/login.html`.
 
-Guest sessions are **read-only and allowlisted**. Before any route runs, a guest may only make `GET` requests under `/api/auth_check`, `/api/version`, `/api/downloads`, `/api/groups`, `/api/stats`, `/api/thumbs`, `/api/seekbar/sprite`, `/api/seekbar/meta`, `/api/music`, `/api/playable`, `/api/timeline`, `/api/on-this-day`, `/api/monitor/status` and `/api/files/token`, plus `POST /api/logout`. Guests may also open `/files/…`, `/photos/…` and the WebSocket. Every other API call is admin-only for guests, including some routes whose handler only asks for "a session", such as `/api/config`, `/api/jobs`, `/api/dialogs`, `/api/ai/*` and `/api/update/status`. The tables below mark those as **Admin**.
+Guest sessions are **read-only and allowlisted**. Before a route runs, a guest may only make `GET` requests under `/api/auth_check`, `/api/version`, `/api/downloads`, `/api/albums`, `/api/groups`, `/api/stats`, `/api/thumbs`, `/api/seekbar/sprite`, `/api/seekbar/meta`, `/api/music`, `/api/playable`, `/api/timeline`, `/api/on-this-day`, `/api/monitor/status` and `/api/files/token`, plus `POST /api/logout`. Guests may also open `/files/…`, `/photos/…` and the WebSocket. Other API calls answer a guest with `403`, also where the handler itself only asks for a session, such as `/api/config`, `/api/queue/*`, `/api/jobs`, `/api/dialogs`, `/api/ai/*`, `/api/power/status` and `/api/update/status`. The tables below mark those as **Admin**.
 
 A [person](CONFIGURATION.md#people) who sees chosen chats has a shorter list of their own: `GET` on `/api/downloads`, `/api/downloads/all`, `/api/downloads/search`, `/api/downloads/{chat}`, `/api/timeline`, `/api/on-this-day`, `/api/music`, `/api/stats`, `/api/groups` (without settings), `/api/groups/{id}/stats`, `files` and `photo`, the thumbnail, seekbar, playable copy, lyrics, transcript and picture text of a file, `/files/…` and `/photos/…`. The answers are about their chats only, and a file or chat that is not theirs is `404`, as if it did not exist. Without permission to download, `/files/…` needs `inline=1` (`403 {"code": "NO_DOWNLOAD"}`). Everything else is `403`. Their WebSocket connects and stays silent.
 
@@ -59,18 +70,22 @@ A [person](CONFIGURATION.md#people) who sees chosen chats has a shorter list of 
 | `POST /api/login/passkey…` | 60 per 15 minutes |
 | `POST /api/login/telegram` | 60 per 15 minutes |
 | `POST /api/login`, `/api/auth/change-password`, `/api/auth/reset/request`, `/api/auth/reset/confirm` (they share one bucket) | 10 per 15 minutes |
+| `POST /api/login`, wrong passwords of all clients together | 100 per 15 minutes |
+| `POST /api/auth/two-step/…`, `POST /api/auth/passkeys…`, `PUT /api/alerts/app` (one bucket) | 30 per 15 minutes |
 | `POST /api/auth/setup` | 20 per 15 minutes |
 | `GET /share/{id}` | 60 per minute by default (adjustable in the share settings) |
 | `GET /share/album/…` | 1800 per minute (each picture is a request) |
 | `POST /share/album/{token}/unlock` | 10 wrong passwords per 15 minutes; 200 for all clients together |
 
-Limited responses carry `RateLimit` and `RateLimit-Policy` headers. Over the limit, the server answers `429` with `Retry-After`. The client IP is only taken from `X-Forwarded-For`/`Forwarded` when `TRUST_PROXY` says the proxy is trusted. See [Deploy](DEPLOY.md) for reverse-proxy setup.
+An optional limit for all of `/api/` (`web.rateLimit` in the settings, off by default) comes on top. The IPv6 addresses of one `/64` network count as one client. The limits are kept in memory and start again with the server.
+
+Responses of a per-client limit carry `RateLimit` and `RateLimit-Policy` headers. Over the limit, the server answers `429` with `Retry-After`. The client IP is only taken from `X-Forwarded-For`/`Forwarded` when `TRUST_PROXY` says the proxy is trusted. See [Deploy](DEPLOY.md) for reverse-proxy setup.
 
 ### Cross-origin protection
 
-There is no CSRF token. Instead, every `POST`, `PUT`, `PATCH` and `DELETE` that carries an `Origin` (or, failing that, `Referer`) header must come from the same host as the request, with `localhost`, `127.0.0.1` and `::1` on the same port counted as one host. A mismatch gets `403 "Cross-origin request blocked"`. Requests with neither header, such as `curl` or scripts, are allowed and depend on the cookie alone, which `SameSite=Strict` keeps out of other sites.
+There is no CSRF token. Instead, a `POST`, `PUT`, `PATCH` or `DELETE` that carries an `Origin` (or, failing that, `Referer`) header (and no API token) must come from the same host as the request, with `localhost`, `127.0.0.1` and `::1` on the same port counted as one host. A mismatch gets `403 "Cross-origin request blocked"`. Requests with neither header, such as `curl` or scripts, are allowed and depend on the cookie alone, which `SameSite=Strict` keeps out of other sites.
 
-When *Force HTTPS* is on, plain-HTTP requests from anything but loopback are redirected with `308` (`GET`/`HEAD`) or refused with `403 "HTTPS required"`. Security headers (CSP, frame options, HSTS when forced) are added to every response. `TGDL_CSP=off` drops the CSP header.
+When *Force HTTPS* is on, plain-HTTP requests from anything but loopback are redirected with `308` (`GET`/`HEAD`) or refused with `403 "HTTPS required"`. Security headers (CSP, frame options, HSTS when forced) are added to the responses. `TGDL_CSP=off` drops the CSP header.
 
 ### Scripting example
 
@@ -84,11 +99,11 @@ curl -b jar http://localhost:3000/api/stats
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/health` | Public | Liveness only: always `200 {"ok":true,"service":"tgdl-server"}` while the process is serving HTTP. It does not check Telegram, the database or disk. Used by the Docker `HEALTHCHECK`. |
-| `GET` | `/metrics` | Public, or token | Prometheus text format. If `TGDL_METRICS_TOKEN` is set, the request must include `?token=<value>`, otherwise it gets `401`. Exposes `tgdl_accounts_loaded`, `tgdl_active_downloads`, `tgdl_queue_size` (both queue lanes), `tgdl_workers` (current download concurrency), `process_resident_memory_bytes`, `process_heap_bytes` and `process_uptime_seconds`. Before 3.4.0 the four `tgdl_*` gauges always reported `0`. |
+| `GET` | `/health` | Public | Liveness only: `200 {"ok":true,"service":"tgdl-server"}` while the process is serving HTTP. It does not check Telegram, the database or disk. Used by the Docker `HEALTHCHECK`. |
+| `GET` | `/metrics` | Public, or token | Prometheus text format. If `TGDL_METRICS_TOKEN` is set, the request must include `?token=<value>`, otherwise it gets `401`. Exposes `tgdl_accounts_loaded`, `tgdl_active_downloads`, `tgdl_queue_size` (both queue lanes), `tgdl_workers` (current download concurrency), `process_resident_memory_bytes` (the memory the Go runtime holds from the system, not ffmpeg or the page cache), `process_heap_bytes` and `process_uptime_seconds`. If the queue cannot be read, the four `tgdl_*` values are left out. |
 | `GET` | `/api/version` | Public | `{version, commit, builtAt}`. Supports `If-None-Match`. |
-| `GET` | `/api/version/check` | Public | `{current, latest, updateAvailable, …}` from the newest stable GitHub release, cached 10 minutes (`?force=1` skips the cache). When GitHub can't be reached it returns the last cached answer, or `latest: null` with `error: "unreachable"`. |
-| `GET` | `/api/system/health` | Admin | Detailed runtime and system health for the Maintenance page. |
+| `GET` | `/api/version/check` | Public | `{current, latest, updateAvailable, …}` from the newest stable GitHub release. An answer that says there is an update is kept for 10 minutes (`?force=1` skips that); without one, each call asks GitHub. When GitHub can't be reached it returns the last answer with `stale: true`, or `latest: null` with `error: "unreachable"`. |
+| `GET` | `/api/power/status` | Admin | [Keeping the computer awake](CONFIGURATION.md#keep-the-computer-awake): `{mode, active, reason, reasonCode, since, method, error}`. |
 
 ## Save
 
@@ -116,12 +131,12 @@ of admins get `trash_changed`.
 
 ## Automations
 
-[Automations](CONFIGURATION.md#automations): what happens by itself with files that fit.
+[Automations](CONFIGURATION.md#automations): what the server does by itself with files that fit.
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | `GET` | `/api/automations` | Admin | `{automations: [{id, name, enabled, existing, days, when, do, handled, lastAt, problem}], heard, trashDays, people, pictures}`. `problem` is `album` (it is gone), `trash` (switched off), `account` (none to forward with), `people` (nobody has the name) or `pictures` (search by picture is not ready); `people` are the names to choose from, `pictures` whether `shows` works; `heard`: a bot or webhook takes the messages. |
-| `POST` | `/api/automations` | Admin | `{name, enabled, existing, days, when: {chats, types, words, notWords, minSize, maxSize, people, shows, alike}, do: {album, pin, forward, tell, trash}}` → `{id}`. `types` are `photo`, `video`, `audio`, `document`; sizes in bytes; `people` are names, `shows` a description of the picture, `alike` empty, `less` or `more` sure; `album` is an ID; `forward` a chat ID, `me` or `storage`. `trash` goes only with `tell`. `409` with code `TRASH_OFF` or `TOO_MANY` (50). |
+| `POST` | `/api/automations` | Admin | `{name, enabled, existing, days, when: {chats, types, words, notWords, minSize, maxSize, people, shows, alike}, do: {album, pin, forward, tell, trash}}` → `{id}`. `types` are `photo`, `video`, `audio`, `document`; sizes in bytes; `people` are names, `shows` a description of the picture, `alike` empty, `less` or `more` sure; `album` is an ID; `forward` a chat ID, `me` or `storage`. `trash` goes only with `tell`. `409` with code `TRASH_OFF` or `TOO_MANY` (50 at most). |
 | `PUT` | `/api/automations/{id}` | Admin | The same fields, all of them. |
 | `POST` | `/api/automations/preview` | Admin | The same fields, with `id` for a saved one. Changes nothing → `{total, bytes, files, now}`; `now` is how many it would handle right after saving. |
 | `DELETE` | `/api/automations/{id}` | Admin | Remove it. What it did stays. |
@@ -150,7 +165,10 @@ requests. Other events have only `text` and, for problems, `over` (false when
 it starts, true when it ends): `disk_low`, `disk_paused`, `disk_ok`, `account`,
 `account_ok`, `monitor`, `monitor_ok`, `backup`, `daily`, `unsent` (what people took back), `gone` (posts deleted
 on Telegram), `automation` (what an [automation](#automations) did), `test`. Answer with
-any `2xx`; anything else is tried again, after `Retry-After` if you send it.
+any `2xx`; redirects are not followed. Anything else is tried again, after
+`Retry-After` if you send it, otherwise after 1 minute, then twice as long each
+time up to an hour. New files wait until they are taken; other events are
+dropped after 24 hours, or when more than 50 wait.
 
 With a signing key, `X-Tgdl-Signature` is `sha256=` and the HMAC-SHA256 of the
 body in hexadecimal.
@@ -158,7 +176,7 @@ body in hexadecimal.
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | `GET` | `/api/webhooks` | Admin | `{webhooks: [{id, name, kind, host, hasKey, enabled, events, chats, pictures, lastSentAt, lastError, waiting}]}`; never the address or key. |
-| `POST` | `/api/webhooks` | Admin | `{kind, url, token, name, events: {files, problems, daily, gone, unsent, automation}, chats, pictures, lang, timezone}`; `kind` is `discord`, `ntfy`, `jellyfin` or `json`. |
+| `POST` | `/api/webhooks` | Admin | Up to 20 (`409` `TOO_MANY`). `{kind, url, token, name, events: {files, problems, daily, gone, unsent, automation}, chats, pictures, lang, timezone}`; `kind` is `discord`, `ntfy`, `jellyfin` or `json`. |
 | `PUT` | `/api/webhooks/{id}` | Admin | The same fields; what is missing stays, also `url` and `token`. `enabled` switches it on or off. |
 | `DELETE` | `/api/webhooks/{id}` | Admin | Remove it with its address. |
 | `POST` | `/api/webhooks/test` | Admin | The same fields, or `{id}` of a saved one. Sends a test now → `422` with the reason when it fails. |
@@ -177,11 +195,11 @@ API tokens cannot use these.
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/auth_check` | Public | `{configured, enabled, authenticated, role, person, passkey, setupRequired, guestEnabled}`. `passkey` says, to someone not signed in, whether there is one for this address. `person` is `{name, download, until}` for someone who sees chosen chats (their `role` reads `guest`), else `null`. |
+| `GET` | `/api/auth_check` | Public | `{configured, enabled, authenticated, role, person, passkey, setupRequired, guestEnabled, assistant, pictureSearch}`; the last two say whether the AI is on (for the admin) and whether pictures can be searched by what they show. `passkey` says, to someone not signed in, whether there is one for this address. `person` is `{name, download, until}` for someone who sees chosen chats (their `role` reads `guest`), else `null`. |
 | `POST` | `/api/login` | Public | `{password, code?}` → sets the cookie and returns `{success, role}`. Wrong password: `401`. Two-step sign-in on and no `code`: `403` `TWO_STEP_REQUIRED`. Wrong code: `401` with `BAD_CODE` or `CODE_USED`; `429` `TOO_MANY_CODES` after 20 wrong codes in 15 minutes from all callers together. |
 | `POST` | `/api/logout` | Public | Revokes the current session (if any), closes its WebSockets and clears the cookie. |
 | `POST` | `/api/auth/setup` | Public, loopback only | First password, `{password}` (at least 8 characters). Refused through a proxy (`Forwarded`/`X-Forwarded-For` present) or from a non-loopback address. `409` once a password exists. |
-| `POST` | `/api/auth/change-password` | Admin | `{currentPassword, newPassword}`. Must differ from the guest password. Issues a fresh session. |
+| `POST` | `/api/auth/change-password` | Admin | `{currentPassword, newPassword}`, at least 8 characters and not the guest password. Signs out the other admin sessions and issues a fresh one. |
 | `POST` | `/api/auth/guest-password` | Admin | Exactly one of `{password}`, `{enabled}` or `{clear: true}`. Changing or disabling guest access revokes guest sessions. |
 | `GET` | `/api/auth/two-step` | Admin | `{enabled, since, recoveryLeft}`. |
 | `POST` | `/api/auth/two-step/start` | Admin | `{password}` → `{secret, uri, qrImage}`. Nothing changes until it is confirmed. |
@@ -195,10 +213,9 @@ API tokens cannot use these.
 | `POST` | `/api/login/passkey/start` | Public | The options for `navigator.credentials.get`. |
 | `POST` | `/api/login/passkey` | Public | `{credential}` within 5 minutes, once → the session cookie. `401` with the `code` `BAD_PASSKEY`. |
 | `POST` | `/api/login/telegram` | Public | `{data}`: `tgWebAppData` as Telegram gave it to the page, at most 10 minutes old → the session cookie. `403` `APP_OFF`; `401` `APP_STRANGER` (another account, or not signed for this bot) or `APP_LATE`. |
-| `POST` | `/api/auth/reset/request` | Public | Prints a single-use reset token, valid 10 minutes, to the **server log/stdout**. The answer holds only `twoStep`: whether two-step sign-in is on. |
-| `POST` | `/api/auth/reset/confirm` | Public | `{token, newPassword, twoStepOff?}` sets a new admin password. Two-step sign-in stays on unless `twoStepOff` is `true`. |
-| `POST` | `/api/maintenance/sessions/revoke-all` | Admin | Signs out every dashboard session. |
-| `POST` | `/api/maintenance/session/export` | Admin | Export one account's saved Telegram session. Requires `{confirm: true, password, accountId}` and re-checks the admin password. |
+| `POST` | `/api/auth/reset/request` | Public | Prints a single-use reset token, valid 10 minutes, to the **server log/stdout**. The answer holds `ttlSeconds` and `twoStep`: whether two-step sign-in is on. |
+| `POST` | `/api/auth/reset/confirm` | Public | `{token, newPassword, twoStepOff?}` sets a new admin password, signs out everybody, removes all passkeys and switches off opening the dashboard inside Telegram. Two-step sign-in stays on unless `twoStepOff` is `true`. |
+| `POST` | `/api/maintenance/sessions/revoke-all` | Admin | `{confirm: true, password}`. Signs out every dashboard session, yours too. |
 
 #### People
 
@@ -235,18 +252,18 @@ API tokens cannot use these. See [People](CONFIGURATION.md#people).
 | `GET` | `/api/dialogs/{id}/topics` | Admin | Forum topics of a group, `{topics: [...]}`. |
 | `GET` | `/api/dialogs/{id}/comments` | Admin | The discussion group holding a channel's comments, `{comments: {id, name, username?, member}}`; `404 {error: "no_comments"}` when comments are off. |
 | `POST` | `/api/dialogs/{id}/comments/join` | Admin | Joins that discussion group with the first account that can read the channel; same reply. Add it with `PUT /api/groups/{commentsId}` and `commentsOf: "<channel id>"`, which skips the channel's posts copied into the group. |
-| `GET` | `/api/groups` | Guest | Configured chats with download counts and access state. |
+| `GET` | `/api/groups` | Guest | Configured chats with their settings and access state. The numbers of files are in `/api/downloads` and `/api/groups/{id}/stats`. |
 | `PUT` | `/api/groups/{id}` | Admin | Save one chat's settings. `{"completed": true}` marks the chat **Backup completed** (#156): monitoring turns off and nothing more is downloaded from it; the reply adds `stoppedBackfills` and `cancelledDownloads`. `{"completed": false}` turns it off. While it is on, `{"enabled": true}` returns `409` with code `CHAT_COMPLETED`. |
 | `POST` | `/api/groups/{id}/rules/test` | Admin | What [download rules](CONFIGURATION.md#download-rules) do with the last 200 messages. Optional `rules` and `filters` that are not saved yet; without them the saved ones are used. Reply: `scanned`, `media`, `passed` and `items` (`id`, `date`, `type`, `name`, `size`, `durationMs`, `text`, `pass`, `reason`: `type`, `size_limit`, `sender`, `topic`, `comments`, `words`, `not_words`, `extension`, `size`, `length`). Downloads and saves nothing. |
 | `GET` | `/api/groups/{id}/stats` | Guest | Per-chat statistics. |
-| `GET` | `/api/groups/{id}/files` | Guest | Files downloaded from one chat. |
+| `GET` | `/api/groups/{id}/files` | Guest | Files downloaded from one chat, latest first: `page` or `offset`, `limit` (default 50, at most 500), `type`. |
 | `GET` | `/api/groups/{id}/photo` | Guest | Chat profile photo, downloaded on first request and then cached. |
 | `POST` | `/api/groups/refresh-info` | Admin | Refresh chat names and details from Telegram (background). |
 | `GET` | `/api/groups/refresh-info/status` | Guest | Progress of the above. |
 | `POST` | `/api/groups/refresh-photos` | Admin | Refresh chat profile photos (background). |
 | `GET` | `/api/groups/refresh-photos/status` | Guest | Progress of the above. |
-| `DELETE` | `/api/groups/{id}/purge` | Admin | Remove a chat's downloads, files and settings (background). |
-| `POST` | `/api/groups/{id}/delete-files` | Admin | Delete a chat's downloaded files only (background). |
+| `DELETE` | `/api/groups/{id}/purge` | Admin | Remove a chat's downloads, files and settings (background). Not through the [trash](#trash): this cannot be undone. |
+| `POST` | `/api/groups/{id}/delete-files` | Admin | Delete a chat's downloaded files only (background). Not through the trash either. |
 | `GET` | `/api/groups/{id}/purge/status` | Guest | Progress of either purge. |
 
 ### Chat access
@@ -261,8 +278,8 @@ Deleted, restricted and unreachable chats.
 | `POST` | `/api/chats/access/stop` | Admin | Stop the re-check. |
 | `POST` | `/api/chats/access/remove` | Admin | Remove dead chats from the dashboard's list. |
 | `GET` | `/api/chats/lookup?q=` | Admin | Resolve a username, link or ID to a chat. |
-| `POST` | `/api/chats/{id}/leave` | Admin | *Leave / remove from Telegram* for one chat with the selected account. |
-| `POST` | `/api/chats/leave-batch` | Admin | Leave several dead chats from one account, keeping or deleting their files. |
+| `POST` | `/api/chats/{id}/leave` | Admin | *Leave / remove from Telegram* for one chat: `{accountId, confirm}` with the chat ID as `confirm`. |
+| `POST` | `/api/chats/leave-batch` | Admin | Leave several dead chats from one account, `{accountId, ids, deleteFiles, confirm}`: up to 500, `confirm` is their number. |
 | `GET` | `/api/chats/leave-batch/status` | Admin | Progress of the batch leave. |
 | `POST` | `/api/chats/{id}/follow-migration` | Admin | Move a basic group's settings to the supergroup it was upgraded to. |
 
@@ -419,8 +436,8 @@ re-reads the counts on either event (debounced ~1.5 s).
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | `GET` | `/api/stats` | Guest | Library totals for the dashboard header. |
-| `GET` | `/api/downloads` | Guest | Downloads overview. |
-| `GET` | `/api/downloads/all` | Guest | Paged list of all downloads (gallery). Local items other than stories carry `messageLink`: `linked` with `messageId`, or `unlinked` when the entry has no Telegram message yet (see [Message links](#message-links)). `sort`: `posted` (newest post first), `posted_asc`, `liked` (most reactions first) or `size`; without it, the latest download comes first. Items carry `postedAt` (unix ms), `caption`, `reactions` and `views` when known. `/api/downloads/{groupId}` and the search take and return the same. |
+| `GET` | `/api/downloads` | Guest | The chats that have files, with their number and size. |
+| `GET` | `/api/downloads/all` | Guest | Paged list of all downloads (gallery): `{files, total, page, totalPages}`. Query: `page`, `limit` (default 50, at most 500; 200 for the search), `type` (`images`, `videos`, `audio`, `documents`), `pinned`, `pinnedFirst` and what the rows below name. Local items other than stories carry `messageLink`: `linked` with `messageId`, or `unlinked` when the entry has no Telegram message yet (see [Message links](#message-links)). `sort`: `posted` (newest post first), `posted_asc`, `liked` (most reactions first) or `size`; without it, the latest download comes first. Items carry `postedAt` (unix ms), `caption`, `reactions` and `views` when known. `/api/downloads/{groupId}` and the search take and return the same. |
 | `GET` | `/api/downloads/search` | Guest | Search the library: `q` is matched against file names, captions and chat names; every word has to be found, `"a phrase"` as it is. Best match first, `order=newest` for the latest download first, or `sort`. |
 | `GET` | `/api/downloads/undated` | Guest | `{left, uncounted, reading}`: files whose post date, and whose reactions, were not read yet, and whether an account is connected to read them. |
 | `GET` | `/api/downloads/{id}` | Guest | Downloads of one chat (`{id}` is the chat ID). |
@@ -438,7 +455,7 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `GET` | `/api/unsent` | Admin | [Unsent messages](CONFIGURATION.md#unsent-messages), latest first: `{items, total, next, enabled}`. Query: `chat`, `q`, `before` (the last answer's `next`). An item has `id, groupId, messageId, kind` (`private`, `groups`, `channels`), `chat, sender, senderId, date, deletedAt, text, before` (its first words, when it was edited), `entities` and `media` (`kind, name, size, seconds, file`: `here`, `library` with `downloadId`, or `missing`). |
 | `GET` | `/api/unsent/{id}/file` | Admin | The file of an unsent message. |
 | `DELETE` | `/api/unsent` | Admin | `{ids}` or `{all: true}`. |
-| `GET`, `PUT` | `/api/unsent/settings` | Admin | `{enabled, hours, private, groups, channels, files}`; what is left out stays. The answer adds `waiting`, `kept` and `watching` (an account is connected). |
+| `GET`, `PUT` | `/api/unsent/settings` | Admin | `PUT` takes any of `enabled`, `hours`, `private`, `groups`, `channels`, `files`; what is left out stays. Both answer `{settings, waiting, kept, watching}`; `watching`: an account is connected. |
 | `GET` | `/api/downloads/all?person={name}` | Admin | Files that show somebody of this name. A search (`q`) by the admin finds names, too. |
 | `GET` | `/api/albums/{id}` | Guest | Name and search of one album. Its files: `album={id}` on `/api/downloads/all` and `/api/downloads/search`. |
 | `GET` | `/api/albums/hashtags` | Guest | Hashtags in captions, most used first (`limit`). Their files: `tag=` on the same lists. |
@@ -447,15 +464,15 @@ re-reads the counts on either event (debounced ~1.5 s).
 | `DELETE` | `/api/albums/{id}` | Admin | Delete the album. Its files stay. |
 | `POST` | `/api/albums/{id}/files` | Admin | Add `{ids}`, or take them out with `remove: true`. |
 | `POST` | `/api/albums/containing` | Admin | How many of `{ids}` each album has. |
-| `GET` | `/api/watch` | Admin | Unfinished videos and recordings of 5 minutes or more, latest first, as in the library lists. `watched` is the part played (0 to 1), `watchLeft` the seconds left. |
+| `GET` | `/api/watch` | Admin | Unfinished videos and recordings of 5 minutes or more that were played for at least 30 seconds, latest first, up to 50, as in the library lists. `watched` is the part played (0 to 1), `watchLeft` the seconds left. |
 | `GET` | `/api/watch/{id}` | Admin | `{known, position, duration, done}` of one file, in seconds. |
 | `PUT` | `/api/watch/{id}` | Admin | Save `{position, duration}` in seconds; near the end the file counts as `done`. |
 | `DELETE` | `/api/watch/{id}` | Admin | Take a file off the list. Its position is kept. |
-| `POST` | `/api/downloads/{id}/pin` | Admin | Pin or unpin one download. |
-| `POST` | `/api/downloads/pin` | Admin | Pin or unpin several downloads. |
-| `POST` | `/api/downloads/bulk-delete` | Admin | Delete several downloads and their files (background). They go to the [trash](#trash); `dedup_delete_done` has the batch as `trash`. |
-| `POST` | `/api/downloads/bulk-zip` | Admin | Stream the selected downloads as a ZIP. |
-| `GET` | `/api/files/archive-list` | Admin | List of files for an archive download. |
+| `POST` | `/api/downloads/{id}/pin` | Admin | `{pinned}`: pin or unpin one download. |
+| `POST` | `/api/downloads/pin` | Admin | `{ids, pinned}`: pin or unpin up to 5000 downloads. |
+| `POST` | `/api/downloads/bulk-delete` | Admin | `{ids}` or `{paths}`, up to 2000: delete downloads and their files (background). `409` `ALREADY_RUNNING` while another delete runs. They go to the [trash](#trash); `dedup_delete_done` has the batch as `trash`. |
+| `POST` | `/api/downloads/bulk-zip` | Admin | `{ids}`: stream these downloads as a ZIP. Archived files are read from their location; missing ones are left out. |
+| `GET` | `/api/files/archive-list` | Admin | `?path=`: what is inside a ZIP file of the library. Other archives answer `supported: false`. |
 | `DELETE` | `/api/file?path=` | Admin | Delete one file under the downloads folder → `{success, trash}`; `trash` is the batch to restore, empty while the trash is off. |
 | `GET` | `/api/thumbs/{id}` | Guest | Thumbnail image for a download. |
 | `GET` | `/api/seekbar/meta/{id}` | Guest | Video seekbar sprite metadata. |
@@ -466,7 +483,7 @@ re-reads the counts on either event (debounced ~1.5 s).
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET`, `HEAD` | `/files/{path}` | Guest, or file token | A file from the downloads folder (`TGDL_DOWNLOADS_DIR` if set). Supports range requests. Instead of a cookie, `?token=<value from /api/files/token>` works too, which is useful for external players. The token opens `/files/` and nothing else. |
+| `GET`, `HEAD` | `/files/{path}` | Guest, or file token | A file from the downloads folder (`TGDL_DOWNLOADS_DIR` if set). Supports range requests. Sent as a download; with `inline=1` it opens in place. Instead of a cookie, `?token=<value from /api/files/token>` works too, which is useful for external players. The token opens `/files/` and nothing else. |
 | `GET` | `/photos/{id}` | Guest | Cached profile photo from `data/photos/`. |
 
 ### A chat on Telegram
@@ -609,21 +626,21 @@ and cluster peers' items.
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/queue/snapshot` | Guest | Current download queue. `queued` lists the next 1000 jobs in the order the engine will start them; each carries `queuePos` (1 = next) and `priority` (`1` high, `0` normal, `-1` low). For an admin session it also carries `forwardQueue`, the first page of the [forward queue](#forward-queue). |
-| `POST` | `/api/queue/{key}/pause` | Admin | Pause one item. |
+| `GET` | `/api/queue/snapshot` | Admin | Current download queue. `queued` lists the next 1000 jobs in the order the engine will start them; each carries `queuePos` (1 = next) and `priority` (`1` high, `0` normal, `-1` low). It also carries `forwardQueue`, the first page of the [forward queue](#forward-queue). |
+| `POST` | `/api/queue/{key}/pause` | Admin | Pause one item. Queue actions other than `priority` and `clear-finished` need the engine to run and answer `409` when it does not. |
 | `POST` | `/api/queue/{key}/resume` | Admin | Resume one item. |
 | `POST` | `/api/queue/{key}/cancel` | Admin | Cancel one item. |
 | `POST` | `/api/queue/{key}/retry` | Admin | Retry one failed item. |
 | `POST` | `/api/queue/{key}/priority` | Admin | `{"priority":"high"\|"normal"\|"low"}`. Changes when a queued item starts; a running download continues. Works while the engine is stopped. |
-| `POST` | `/api/queue/batch` | Admin | Apply one action to several items: `{"keys":[…],"action":"pause"\|"resume"\|"cancel"\|"retry"\|"dismiss"\|"priority"}`, with `"priority":"high"\|"normal"\|"low"` for `priority`. |
+| `POST` | `/api/queue/batch` | Admin | Apply one action to up to 1000 items: `{"keys":[…],"action":"pause"\|"resume"\|"cancel"\|"retry"\|"dismiss"\|"priority"}`, with `"priority":"high"\|"normal"\|"low"` for `priority`. |
 | `POST` | `/api/queue/download/pause` | Admin | Pause the download queue only. |
 | `POST` | `/api/queue/download/resume` | Admin | Resume the download queue. |
 | `POST` | `/api/queue/pause-all` | Admin | Pause everything, the forward queue included. |
 | `POST` | `/api/queue/resume-all` | Admin | Resume everything, the forward queue included. |
-| `POST` | `/api/queue/cancel-all` | Admin | Cancel everything. |
+| `POST` | `/api/queue/cancel-all` | Admin | Cancel what waits in the download queue. |
 | `POST` | `/api/queue/retry-all` | Admin | Retry all failed items. |
 | `POST` | `/api/queue/clear-finished` | Admin | Clear finished items. |
-| `GET` | `/api/jobs` | Admin | Background jobs on the durable work queue. |
+| `GET` | `/api/jobs` | Admin | Not used in 3.x: no job runs here, so `jobs` is empty and the two routes below find nothing. Long tasks have `…/status` routes of their own. |
 | `GET` | `/api/jobs/{id}` | Admin | One job. |
 | `POST` | `/api/jobs/{id}/cancel` | Admin | Cancel a job. |
 
@@ -647,15 +664,15 @@ and schedule changes send `queue_changed` with `op` `priority`, `schedule` or
 
 ### Queue: finished history, low-disk pause, download order (#147)
 
-#### GET /api/queue/snapshot (changed)
+#### More fields of GET /api/queue/snapshot
 
-- `recent` still holds the 100 most recently finished jobs, and now also **every failed job** up to 1000 (newest first). Older failed jobs are read with `GET /api/queue/finished`.
-- New fields:
+- `recent` holds the 100 most recently finished jobs and failed jobs beyond them, up to 1000 (newest first). Older failed jobs are read with `GET /api/queue/finished`.
+- Further fields:
   - `finishedTotals`: `{ "failed": n, "cancelled": n, "done": n }`. These are the true counts in the durable queue (`cancelled` = stored `skipped`, `done` = `completed`).
   - `disk`: the low-disk guard, same shape as `GET /api/queue/disk`.
   - `schedule`: the active download order, `{ "policy": "order|smallest|largest|threshold", "thresholdMB": 50, "maxWaitMin": 120, "hours": { "enabled", "open", "from", "to", "timezone" } }`. `hours.open` is false while downloads wait.
 
-#### GET /api/queue/finished (session)
+#### GET /api/queue/finished (admin)
 
 Lists finished jobs of one status, newest first (by finish time). Works while the engine is stopped.
 
@@ -667,7 +684,7 @@ Lists finished jobs of one status, newest first (by finish time). Works while th
 
 Response: `{ "status", "items": [queue rows, same shape as snapshot.recent], "total", "offset", "limit", "hasMore" }`. Invalid parameters return 400.
 
-#### GET /api/queue/disk (session)
+#### GET /api/queue/disk (admin)
 
 The guard's last measurement. It is not re-measured on this call.
 
@@ -689,9 +706,9 @@ The body is optional: `{ "force": false }`.
 
 Response: the updated disk status. A `queue_disk_status` WS event is broadcast as well.
 
-#### WS event `queue_disk_status` (new)
+#### WS event `queue_disk_status`
 
-`{ "type": "queue_disk_status", "payload": <disk status> }`. It is sent to all sessions whenever the guard pauses or resumes, and after every recheck.
+`{ "type": "queue_disk_status", "payload": <disk status> }`. It is sent to all sessions when the guard pauses or resumes, and after a recheck.
 
 #### Config `download.route` (3.21.3)
 
@@ -699,7 +716,7 @@ Response: the updated disk status. A `queue_disk_status` WS event is broadcast a
 - `POST /api/config` returns 400 for any other value, including null.
 - It takes effect on save for downloads that start afterwards. `TGDL_FILE_DC` overrides it.
 
-#### Config `download.minFreeGB` (new)
+#### Config `download.minFreeGB`
 
 - A number from 0 to 1048576, in GiB (decimals allowed). The default is 1 when the key is missing. 0 turns the threshold off; a disk-full error still pauses claiming.
 - `POST /api/config` returns 400 for anything else, including null, a string or a negative value.
@@ -724,7 +741,7 @@ announced with the `forward_queue_changed` WebSocket event.
 | `POST` | `/api/forward-queue/backfill` | Admin | Forward a chat's earlier downloads: `{groupId, destination, caption, beforeMessageId, limit}` (`limit` 1–100, default 50; newest first, below `beforeMessageId` when set). `202 {success, scanned, queued, skipped, nextBeforeMessageId, hasMore}`; pass `nextBeforeMessageId` back to continue. |
 | `POST` | `/api/forward-queue/pause` | Admin | Pause forwarding only. `{success, bucket: "forward", paused: true}`. |
 | `POST` | `/api/forward-queue/resume` | Admin | Resume forwarding. `{success, bucket: "forward", paused: false}`. |
-| `POST` | `/api/forward-queue/retry-all` | Admin | Return every `failed` and `interrupted` job to the queue (never `uncertain` ones). `{success, retried}`. |
+| `POST` | `/api/forward-queue/retry-all` | Admin | Return every `failed` and `interrupted` job to the queue (never `uncertain` ones). They keep their attempt count, so a job that used up its 5 attempts gets one more. `{success, retried}`. |
 | `POST` | `/api/forward-queue/{id}/retry` | Admin | Retry one `failed` or `interrupted` job with a fresh attempt count. `409` for any other state. |
 | `POST` | `/api/forward-queue/{id}/reconcile` | Admin | Settle an `uncertain` job: `{action: "sent"}` marks its uncertain destinations forwarded; `{action: "resend", confirmDuplicateRisk: true}` queues them again. Optional `destinationIndex` limits it to one destination. Audited. Returns `{success, status, warning}`; `409` when the job is not uncertain. |
 | `PUT` | `/api/forwarding/default-protection` | Admin | `{protect: true}` or `{protect: false}`: the default for protected forwarded copies (`forwarding.protect`). `{success}`. |
@@ -733,25 +750,23 @@ announced with the `forward_queue_changed` WebSocket event.
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `POST` | `/api/history` | Admin | Start a backfill of a chat's older messages: `{groupId, limit, mode, offsetId, offsetDate, minDate}`. `offsetDate` takes only messages sent before it (Telegram's `offset_date`), `minDate` stops at messages sent before it; both are unix seconds, `YYYY-MM-DD` (UTC) or RFC 3339. Returns `409` with code `CHAT_UNREACHABLE` if the chat can't be read, or `CHAT_COMPLETED` if it is marked Backup completed. |
-| `GET` | `/api/history` | Admin | Running backfills. |
-| `GET` | `/api/history/jobs` | Admin | Recent backfill jobs. |
-| `GET` | `/api/history/{jobId}` | Admin | One backfill job. |
+| `POST` | `/api/history` | Admin | Start a backfill of a chat's older messages: `{groupId, limit, mode, offsetId, offsetDate, minDate}`. `limit` is 1 to 50,000 messages (default 100), `0` for no limit. `offsetDate` takes only messages sent before it (Telegram's `offset_date`), `minDate` stops at messages sent before it; both are unix seconds, `YYYY-MM-DD` (UTC) or RFC 3339. Returns `409` with code `ALREADY_RUNNING`, `CHAT_UNREACHABLE` if the chat can't be read, or `CHAT_COMPLETED` if it is marked Backup completed. |
+| `GET` | `/api/history` | Admin | Running backfills, and those that ended in the last 5 minutes. |
+| `GET` | `/api/history/jobs` | Admin | `active`, and `recent`: the last 30 that ended. |
+| `GET` | `/api/history/{jobId}` | Admin | One backfill job that runs or ended in the last 5 minutes. |
 | `POST` | `/api/history/{jobId}/cancel` | Admin | Cancel it. |
 | `DELETE` | `/api/history/{jobId}` | Admin | Remove a finished job from the list. |
 | `DELETE` | `/api/history` | Admin | Clear finished jobs. |
 
 ### Backfill and processing history (#147)
 
-#### `POST /api/history` (changed)
-
-New / changed body fields:
+#### `POST /api/history`: where to start
 
 | Field | Type | Notes |
 |---|---|---|
-| `mode` | `pull-older` \| `catch-up` \| `rescan` \| `from-first` | Omitted or empty: `advanced.history.defaultMode` (default `pull-older`). Any other value: `400`. A bare `offsetId > 0` with no `mode` still means `rescan` (old contract). `from-first` walks oldest to newest from the chat's first message (or from `startFrom`, or after `offsetId`); with `minDate`/`offsetDate` it answers `400`, unless it only came from the saved default, which then runs as `pull-older`. |
+| `mode` | `pull-older` \| `catch-up` \| `rescan` \| `from-first` | Omitted or empty: `advanced.history.defaultMode` (default `pull-older`). Any other value: `400`. A bare `offsetId > 0` with no `mode` means `rescan`. `from-first` walks oldest to newest from the chat's first message (or from `startFrom`, or after `offsetId`); with `minDate`/`offsetDate` it answers `400`, unless it only came from the saved default, which then runs as `pull-older`. |
 | `startFrom` (alias `startLink`) | number or string | "Start from message": a message ID (`77`, `"#77"`) or a message link (`https://t.me/c/<id>/<msg>`, `t.me/<username>/<msg>`, `tg://privatepost?...`, `tg://resolve?...`). The walk includes that message and goes older from it. Works with every mode; with `pull-older` it replaces the "below the oldest download" start. |
-| `offsetId` | number or string | Still a number (exclusive Telegram offset). A non-numeric string is read as `startFrom`. |
+| `offsetId` | number or string | A number (exclusive Telegram offset). A non-numeric string is read as `startFrom`. |
 
 Start-link checks:
 - Private (`/c/`) links must name the same chat as `groupId` (marked `-100…` and the legacy unsigned form are the same chat), else `400 {"code":"START_OTHER_CHAT"}`.
@@ -760,19 +775,19 @@ Start-link checks:
 
 Response adds `startId` when a start message was given. Job objects (`GET /api/history`, `/api/history/jobs`, WS payloads that carry the job) add `startId` and `requeuedFailed`.
 
-Failed downloads (all modes): when a job starts, every `failed` queue row of the chat that still holds its message is put back to `pending` (attempts reset; `live` rows become `history` rows so the jobs-only pool claims them); the count is `requeuedFailed`. While walking, a message whose last download failed is requeued even outside `rescan` (counted in `downloaded`). Completed/skipped messages are still re-checked only by `rescan`.
+Failed downloads (all modes): when a job starts, each `failed` queue row of the chat that still holds its message is put back to `pending` (attempts reset; `live` rows become `history` rows so the jobs-only pool claims them); the count is `requeuedFailed`. While walking, a message whose last download failed is requeued even outside `rescan` (counted in `downloaded`). Completed/skipped messages are still re-checked only by `rescan`.
 
-#### `GET /api/history/defaults` (new, admin)
+#### `GET /api/history/defaults` (admin)
 
 `200 {"defaultMode":"pull-older","modes":["pull-older","catch-up","rescan","from-first"],"maxLimit":50000}`
 
-#### Config key `advanced.history.defaultMode` (new)
+#### Config key `advanced.history.defaultMode`
 
 `pull-older` | `catch-up` | `rescan` | `from-first`, default `pull-older`. Saving any other value stores `pull-older`. Settings → Advanced → history: "Default backfill mode".
 
-#### `GET /api/maintenance/processing-history` (changed)
+#### `GET /api/maintenance/processing-history`: filters
 
-New query parameters (all optional, combinable with `groupId`, `limit`, `offset`):
+Query parameters (all optional, combinable with `groupId`, `limit`, `offset`):
 
 | Param | Notes |
 |---|---|
@@ -780,7 +795,7 @@ New query parameters (all optional, combinable with `groupId`, `limit`, `offset`
 | `q` | Up to 200 chars. Matches file name or chat name (substring, case-insensitive for ASCII), exact chat ID, or exact message ID (`123` or `#123`). |
 | `since`, `until` | `created_at >= since`, `created_at < until`. Unix ms, unix seconds, `YYYY-MM-DD` (UTC midnight) or RFC 3339. Bad value: `400`. |
 
-#### `POST /api/maintenance/processing-history/retry` (new, admin)
+#### `POST /api/maintenance/processing-history/retry` (admin)
 
 Body: `{"items":[{"groupId":"-100…","messageId":123}, …]}` — 1 to 500 items (duplicates folded). Missing `groupId`/`messageId`: `400`.
 
@@ -795,7 +810,7 @@ For each item: a `failed` queue row that still holds its message is requeued dir
 | `POST` | `/api/stories/user` | Admin | List a user's or channel's stories, `{username}`. |
 | `POST` | `/api/stories/all` | Admin | All active stories the account can see. |
 | `POST` | `/api/stories/download` | Admin | `{username, storyIds}` (at most 100 IDs) → queue those stories. |
-| `POST` | `/api/download/url` | Admin | `{urls: [...]}`: queue downloads from Telegram message links. Each link gets its own result. |
+| `POST` | `/api/download/url` | Admin | `{urls: [...]}` or `{url}` with a link per line, up to 100: queue downloads from Telegram message links. Each link gets its own result and stands for one message, also in an album. |
 
 ## Monitor
 
@@ -803,11 +818,11 @@ For each item: a `failed` queue row that still holds its message is requeued dir
 |---|---|---|---|
 | `GET` | `/api/monitor/status` | Guest | Monitor state and per-account status. |
 | `POST` | `/api/monitor/start` | Admin | Start the realtime monitor. |
-| `POST` | `/api/monitor/stop` | Admin | Stop it. |
+| `POST` | `/api/monitor/stop` | Admin | Stop it. It also stays off after a restart of the server. |
 | `POST` | `/api/monitor/restart` | Admin | Restart it. |
-| `POST` | `/api/maintenance/restart-monitor` | Admin | Restart the monitor as a tracked maintenance task. |
+| `POST` | `/api/maintenance/restart-monitor` | Admin | `{confirm: true}`. Restart the monitor as a tracked maintenance task. |
 | `GET` | `/api/maintenance/restart-monitor/status` | Admin | Progress of the above. |
-| `POST` | `/api/maintenance/resync-dialogs` | Admin | Re-read every account's chat list from Telegram. |
+| `POST` | `/api/maintenance/resync-dialogs` | Admin | Re-read every account's chat list from Telegram and fill in missing chat names and photos. `{renamed: true}` also takes the new names of chats renamed on Telegram. |
 | `GET` | `/api/maintenance/resync-dialogs/status` | Admin | Progress of the above. |
 
 ## Maintenance
@@ -818,7 +833,7 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 |---|---|---|---|
 | `POST` | `/api/maintenance/db/integrity` | Admin | SQLite integrity check. |
 | `GET` | `/api/maintenance/db/integrity/status` | Admin | |
-| `POST` | `/api/maintenance/db/vacuum` | Admin | Compact the database. |
+| `POST` | `/api/maintenance/db/vacuum` | Admin | `{confirm: true}`. Compact the database. |
 | `GET` | `/api/maintenance/db/vacuum/status` | Admin | |
 | `POST` | `/api/maintenance/db/backup` | Admin | Write a database snapshot to `data/backups/`. |
 | `POST` | `/api/maintenance/files/verify` | Admin | Check that downloaded files still exist on disk. |
@@ -833,7 +848,7 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `POST` | `/api/maintenance/dedup/scan` | Admin | Scan for duplicates. |
 | `POST` | `/api/maintenance/dedup/scan/stop` | Admin | Stop the scan. |
 | `GET` | `/api/maintenance/dedup/status` | Admin | Scan progress. |
-| `POST` | `/api/maintenance/dedup/delete` | Admin | Delete chosen duplicates. |
+| `POST` | `/api/maintenance/dedup/delete` | Admin | `{ids}`: delete chosen duplicates. They go to the [trash](#trash). |
 | `GET` | `/api/maintenance/dedup/delete/status` | Admin | Delete progress. |
 | `GET` | `/api/maintenance/similar` | Admin | Look-alike check: `{scan:{running,done,total,skipped,finishedAt,error?}, files, left}`; `left` files were not checked yet. |
 | `POST` | `/api/maintenance/similar/scan` | Admin | Check the photos and videos that were not checked yet. |
@@ -852,18 +867,17 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `POST` | `/api/maintenance/thumbs/rebuild-one/{id}` | Admin | Rebuild one thumbnail. |
 | `GET` | `/api/maintenance/thumbs/hwaccel-probe` | Admin | Accelerators the ffmpeg build was compiled with. The backend used comes from `FFMPEG_HWACCEL` or `advanced.thumbs.hwaccel`. |
 | `GET` | `/api/maintenance/faststart/stats` | Admin | MP4 faststart coverage. |
-| `GET` | `/api/maintenance/faststart/auto-stats` | Admin | |
 | `GET` | `/api/maintenance/faststart/status` | Admin | |
 | `POST` | `/api/maintenance/faststart/scan` | Admin | Move video metadata to the front so playback starts sooner. |
 | `GET` | `/api/maintenance/recovery/list` | Admin | Items needing recovery, including paused chats. |
 | `GET` | `/api/maintenance/recovery/status` | Admin | |
-| `POST` | `/api/maintenance/recovery/{op}` | Admin | `{op}` is `resolve`, `disable`, `ignore`, `unignore`, `reassign` or `delete`. |
+| `POST` | `/api/maintenance/recovery/{op}` | Admin | `{op}` is `resolve`, `disable`, `ignore`, `unignore`, `reassign` (with `monitorAccount`) or `delete` (with `purgeDownloads: true` also the files). Body `{ids}`, up to 10,000 chats. |
 | `GET` | `/api/rescue/stats` | Admin | Rescue statistics. |
-| `GET` | `/api/maintenance/logs` | Admin | Log files. |
-| `GET` | `/api/maintenance/logs/recent` | Admin | Recent log lines. |
-| `GET` | `/api/maintenance/logs/download` | Admin | Download a log file. |
+| `GET` | `/api/maintenance/logs` | Admin | The `*.log` files in `data/logs/`. The server writes one there with the tray, or when `TGDL_LOG_FILE` points there; in Docker read the container log. |
+| `GET` | `/api/maintenance/logs/recent` | Admin | The last lines the server wrote to its log since it started, at most 2,000: `{logs: [{ts, source, level, msg}], total, bufferSize}`. `level` is `info`, `warn` or `error`, guessed from the words. Query: `level`, `limit`. New lines come as the `log` WebSocket event. |
+| `GET` | `/api/maintenance/logs/download` | Admin | Download one of these files, `?name=` and `lines` (default 5000, from the end). |
 | `GET` | `/api/maintenance/processing-history` | Admin | Processing history: `?groupId=&limit=&offset=` (`limit` default 100, at most 500). Returns `stats` (`attempts`, `downloaded`, `reused`, `duplicates`, `failed`, `forwarded`, `forwardFailed`, `deleted`, `deleteFailed`, `uniqueFiles`), `items` (`id`, `groupId`, `groupName`, `messageId`, `fileName`, `fileSize`, `origin`, `outcome`, `reason`, `forwardStatus`, `forwardReason`, `deleteStatus`, `deleteReason`, `localDeleted`, `createdAt`), `groups` (`id`, `name`), `total`, `limit`, `offset`. Kept for 30 days and at most 200,000 attempts. |
-| `DELETE` | `/api/purge/all` | Admin | Factory reset. Body must be `{"confirm": "DELETE ALL"}`. |
+| `DELETE` | `/api/purge/all` | Admin | Factory reset: all downloads, files and chat settings. Body must be `{"confirm": "DELETE ALL"}`. |
 | `GET` | `/api/purge/all/status` | Admin | Progress of the reset. |
 
 ## Settings
@@ -871,11 +885,11 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | `GET` | `/api/config` | Admin | Effective settings, with secrets redacted. |
-| `POST` | `/api/config` | Admin | Save settings. Connected dashboards get `config_updated`. |
+| `POST` | `/api/config` | Admin | Save settings; send only what changes. Connected dashboards get `config_updated`. Send it as `Content-Type: application/json`: a body of another type is ignored, and the answer is still `success`. |
 | `GET` | `/api/maintenance/config/raw` | Admin | Raw stored configuration, with secrets redacted. |
 | `GET` | `/api/csp` | Admin | The Content-Security-Policy currently in effect. |
 | `GET` | `/api/alerts` | Admin | Telegram alerts: connected bot and chat, settings, last delivery and error. Never the token. `save` is whether messages to the bot are downloaded, `canSave` whether they can be (private chat), `saveError` why they cannot be read; the same switch lets the bot answer questions. `address` is the dashboard address for its buttons; `app` is whether the dashboard opens inside Telegram, `canApp` whether it could. `digests` are the IDs of the chats that are summed up every day, `digestChats` all that can be (`id`, `name`, `on`). |
-| `PUT` | `/api/alerts` | Admin | Any of `enabled`, `events` (`disk`, `account`, `monitor`, `backup`, `daily`, `gone`, `unsent`), `diskGB`, `dailyTime` (`HH:MM`), `timezone` (IANA name), `lang` (`en`, `th`, `id`, `zh-CN`), `save`, `address` (`http` or `https`, empty for none; another one switches `app` off), `digests` (`{"<chat ID>": true}` to have a chat summed up every day, `false` to end it). |
+| `PUT` | `/api/alerts` | Admin | Any of `enabled`, `events` (`disk`, `account`, `monitor`, `backup`, `daily`, `gone`, `unsent`, `automation`), `diskGB`, `dailyTime` (`HH:MM`), `timezone` (IANA name), `lang` (`en`, `th`, `id`, `zh-CN`), `save`, `address` (`http` or `https`, empty for none; another one switches `app` off), `digests` (`{"<chat ID>": true}` to have a chat summed up every day, `false` to end it). |
 | `PUT` | `/api/alerts/app` | Admin | `{on, password, code}`: whether the dashboard opens inside Telegram (`password`, and `code` with two-step sign-in, only to switch it on). `409` `NO_APP_HERE` without a private chat and an `https` address; `422` when Telegram refuses the button. |
 | `POST` | `/api/alerts/bot` | Admin | `{token}`. Checks the bot and returns its one-time `link` (15 minutes). |
 | `POST` | `/api/alerts/link` | Admin | Looks once for the chat that opened the link: `{linked:false}` until it did. Optional `lang`, `timezone` and `address`. |
@@ -883,6 +897,8 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `DELETE` | `/api/alerts` | Admin | Disconnects the bot and deletes its token. |
 | `POST` | `/api/maintenance/file-names/preview` | Admin | `{template}`. `examples` (`from`, `to`) on files of the library, `files` in total. `400` with `BAD_TEMPLATE` for one that cannot be a name. |
 | `POST` | `/api/maintenance/file-names` | Admin | `{confirm: true}`. Renames the files of the library after the saved `download.nameTemplate`; progress in `file_names_*` events and `GET …/status`. `409` with `NO_TEMPLATE` when none is set. |
+| `GET` | `/api/maintenance/folder-names` | Admin | Chats whose folder does not have the name of the chat: `{chats, files}`. Changes nothing. |
+| `POST` | `/api/maintenance/folder-names` | Admin | `{ids, confirm: true}`. Renames the folders of these chats, with downloads paused meanwhile; progress in `folder_names_*` events and `GET …/status`. |
 | `GET` | `/api/assistant` | Admin | AI: `on`, `local` (chosen model, empty for none), `localReady`, `models`, `private`, `services` with `connected`, `model` and the last `problem`, `download`. Never a key. |
 | `PUT` | `/api/assistant` | Admin | Any of `local` (`small`, `better`, empty to remove it; downloads in the background) and `private` (only the model on this server answers). |
 | `PUT` | `/api/assistant/services/{id}` | Admin | `{key, model}` for `google`, `openrouter`, `groq`, `zai`, `cloudflare` (also `account`) or `custom` (also `url`). Tries it, then saves it. Without `key` the stored one is kept, without `model` one is chosen. `409` with `CHOOSE_MODEL` and `models` when a server has several. |
@@ -891,7 +907,8 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `POST` | `/api/assistant/summary` | Admin | `{chat, topic, from, last, lang, timezone}`: sums up a chat since `from` (seconds) or its `last` messages, in the language `lang` names in English. The same events. |
 | `POST` | `/api/assistant/translate` | Admin | `{chat, ids, lang}` for 1 to 40 saved messages, or `{file, lang}` for the caption of a file; `lang` is the English name of the language. Events: `text` (`id` and the next piece), `again` (`id`, start over), `one` (`id` with the whole `text`; `same` when there is nothing to translate, `failed` when the model left it out), `done`, `error` (`code`). Translations are kept and come back without asking a model. |
 | `GET` | `/api/picture-search` | Admin | Search by picture: `pack` (empty while off), `ready`, settings, counts (`done`, `failed`, `queued`, `leftPhotos`, `leftVideos`), the file in work, `download`, last `error`. |
-| `PUT` | `/api/picture-search` | Admin | Any of `pack` (`standard`; switches it on and downloads the model in the background), `auto`, `photo`, `video`. `DELETE` switches it off and deletes the model. |
+| `PUT` | `/api/picture-search` | Admin | Any of `pack` (`standard`; switches it on and downloads the model in the background), `auto`, `photo`, `video`. |
+| `DELETE` | `/api/picture-search` | Admin | Switches it off and deletes the model. |
 | `POST` | `/api/picture-search/existing` | Admin | `{run}`. Starts or stops the pass over files already in the library. |
 | `GET` | `/api/downloads/all?like={id}` | Session | Files that show the same kind of thing as this one, the closest first. `409` with `NOT_LOOKED_AT` when the server has not seen it. In results of a search and of `like`, `shown` marks files found by what they show, `shownAt` the moment in a video (ms). |
 | `GET` | `/api/picture-text` | Admin | Text in pictures: `pack` (empty while off), settings, counts (`done`, `withText`, `failed`, `queued`, `leftPhotos`, `leftVideos`), the file in work, `download`, last `error`. |
@@ -925,7 +942,7 @@ Destinations and modes are covered in [Backup](BACKUP.md).
 | `GET` | `/api/backup/destinations/{id}/config` | Admin | Its stored settings. |
 | `GET` | `/api/backup/destinations/{id}/status` | Admin | Progress and last result. |
 | `GET` | `/api/backup/destinations/{id}/jobs` | Admin | Its job history. |
-| `GET` | `/api/backup/destinations/{id}/recovery` | Admin | Recovery details for an interrupted run. |
+| `GET` | `/api/backup/destinations/{id}/recovery` | Admin | The [recovery parameters](BACKUP.md#save-your-recovery-parameters) of an encrypted destination: salt and key derivation, no key. |
 | `POST` | `/api/backup/destinations/{id}/test` | Admin | Test the connection. |
 | `POST` | `/api/backup/destinations/{id}/run` | Admin | Run now. |
 | `POST` | `/api/backup/destinations/{id}/pause` | Admin | Pause it. |
@@ -934,7 +951,7 @@ Destinations and modes are covered in [Backup](BACKUP.md).
 | `POST` | `/api/backup/destinations/{id}/unlock` | Admin | Unlock an encrypted destination, `{passphrase}`. |
 | `GET` | `/api/backup/jobs/recent` | Admin | Recent jobs across destinations. |
 | `POST` | `/api/backup/jobs/{id}/retry` | Admin | Retry a failed job. |
-| `GET` | `/api/backup/cleanup` | Admin | Cleanup state. |
+| `GET` | `/api/backup/cleanup` | Admin | Interrupted uploads whose leftovers still have to be removed (`limit` up to 200, `offset`). |
 | `POST` | `/api/backup/full` | Admin | Build a whole-app backup, `{passphrase, password}` (the dashboard password). Returns `{id, name, size}`. |
 | `GET` | `/api/backup/full/{id}` | Admin | Download that file (kept for one hour). |
 | `POST` | `/api/backup/full/restore/upload` | Admin | Upload a `.tgdl-backup` file as the raw request body (`application/octet-stream`, up to 16 GiB). Returns `{uploadId}`. |
@@ -949,8 +966,7 @@ Destinations and modes are covered in [Backup](BACKUP.md).
 | `POST` | `/api/archive-locations/{id}/scan` | Admin | Adopt files that were moved to the location by hand (same relative path and size). Background job like `move`. |
 | `POST` | `/api/archived/restore` | Admin | Copy archived files back into the downloads folder, `{ids:[…]}` or `{groupId}`. Background job like `move`. |
 
-Library items (`GET /api/downloads/{groupId}`, `GET /api/downloads/all`) of an archived file have `storage: "archived"` (drive connected) or `"offline"`, `path` set to the relative path, and `archiveLocation: {id, name}` plus `archivedAt`.
-
+Library items (`GET /api/downloads/{groupId}`, `GET /api/downloads/all`) without a file in the downloads folder have `storage: "missing"`. Those of an archived file have `storage: "archived"` (drive connected) or `"offline"`, `path` set to the relative path, and `archiveLocation: {id, name}` plus `archivedAt`.
 
 Whole-app backups are restored through the endpoints above ([details](BACKUP.md#whole-app-backup-and-restore)). Destination snapshots are restored offline with `tgdl-server backup-restore` (and `backup-decrypt` for encrypted archives).
 
@@ -979,10 +995,10 @@ Setup and concepts are in [Cluster](CLUSTER.md).
 | `GET` | `/api/cluster/sweep/status` | Admin | Sweep progress. |
 | `POST` | `/api/cluster/sweep/cancel` | Admin | Cancel the sweep. |
 | `GET` | `/api/cluster/conflicts` | Admin | Duplicate groups found by the last sweep. |
-| `POST` | `/api/cluster/conflicts/{id}/resolve` | Admin | Keep one copy and delete the others, locally and on peers. |
+| `POST` | `/api/cluster/conflicts/{id}/resolve` | Admin | `{keep: {peerId, remoteId}}`: keep one copy and delete the others, locally and on peers. Not through the trash. |
 | `GET` | `/api/cluster/thumbs/{peerID}/{remoteID}` | Admin | A peer file's thumbnail through this peer; a 1×1 placeholder when the peer can't serve it. |
 
-Peer-to-peer routes are not for scripts. Every request is signed with the shared cluster secret through the `X-Peer-Id`, `X-Peer-Ts` and `X-Peer-Signature` headers. Failures return `401 {"error":"cluster auth failed","code":…}` and are written to the audit log.
+Peer-to-peer routes are not for scripts. Requests are signed with the secret of the pair (the handshake with a key from the pairing code or cluster token) through the `X-Peer-Id`, `X-Peer-Ts` and `X-Peer-Signature` headers. Failures return `401 {"error":"cluster auth failed","code":…}` and are written to the audit log.
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
@@ -994,7 +1010,7 @@ Peer-to-peer routes are not for scripts. Every request is signed with the shared
 | `GET` | `/api/cluster/groups/snapshot` | Peer | Chat snapshot. |
 | `GET` | `/api/cluster/accounts/snapshot` | Peer | Account snapshot. |
 | `GET` | `/api/cluster/files/{path}` | Peer | Media transfer with range requests. |
-| `POST` | `/api/cluster/files/delete` | Peer | Delete a copy during a conflict resolve. |
+| `POST` | `/api/cluster/files/delete` | Peer | Delete a file of this library, for the peer that resolves a conflict. Not through the trash. |
 | `GET` | `/api/cluster/peer-thumbs/{id}` | Peer | Thumbnail of one of this peer's files. |
 | `GET` (upgrade) | `/ws/cluster` | Peer | Peer WebSocket. |
 
@@ -1019,17 +1035,16 @@ set up. See [AI](AI.md#face-recognition).
 | `POST` | `/api/ai/preload-model/{model}` | Admin | Ask the container to load a model; `GET …/status` for progress. |
 | `POST` | `/api/ai/backfill-quality` | Admin | Fill in missing face quality scores; `GET /api/ai/backfill-quality/status`. |
 | `POST` | `/api/ai/faces/install-deps` | Admin | Kept for 2.x; there is nothing to install: answers `NOT_APPLICABLE`. |
-| `POST` | `/api/ai/search`, `/api/ai/search/similar` | Admin | Removed features: `501 SEARCH_UNAVAILABLE`. |
 | `GET` | `/api/ai/people` | Admin | People list. Query: `limit`, `offset`, `sort` (`face_count`, `name`, `avg_quality`), `dir`. |
 | `GET` | `/api/ai/people/{id}/photos` | Admin | Photos of one person. |
 | `GET` | `/api/ai/person/{id}/face` | Admin | Cover face crop for a person. |
 | `GET` | `/api/ai/faces/by-download/{id}` | Admin | Faces found in one download. |
 | `GET` | `/api/ai/faces/{id}/crop` | Admin | One face crop image. |
 | `GET` | `/api/ai/group-by-person` | Admin | Downloads grouped by person. |
-| `PATCH` | `/api/ai/people/{id}` | Admin | Rename or edit a person. |
-| `POST` | `/api/ai/people/{id}/merge` | Admin | Merge people. |
-| `POST` | `/api/ai/people/{id}/split` | Admin | Split a person. |
-| `POST` | `/api/ai/faces/{id}/reassign` | Admin | Move a face to another person. |
+| `PATCH` | `/api/ai/people/{id}` | Admin | `{label}`: name a person. |
+| `POST` | `/api/ai/people/{id}/merge` | Admin | `{otherId}`: merge that person into this one. |
+| `POST` | `/api/ai/people/{id}/split` | Admin | `{faceIds, newLabel}`: make these faces a person of their own. |
+| `POST` | `/api/ai/faces/{id}/reassign` | Admin | `{personId}`: move a face to another person. |
 | `POST` | `/api/ai/faces/reindex` | Admin | **Deletes all faces and people** and marks every photo for a new scan. `409` while a scan runs. |
 | `DELETE` | `/api/ai/people/{id}` | Admin | Delete a person. |
 
@@ -1085,10 +1100,10 @@ Built in the server with ffmpeg. See [AI](AI.md#seekbar-previews).
 | `GET` | `/share/album/{token}/files?page=` | Public | `{name, total, bytes, more, files: [{id, name, type, size, duration}]}`, 60 at a time; `bytes` on the first page. |
 | `GET` | `/share/album/{token}/thumb/{id}`, `/file/{id}` | Public | Thumbnail and file. Add `?download=1` to force a download. |
 | `GET` | `/share/album/{token}/playable/{id}`, `/playable/{id}/file` | Public | A copy of a video of the album for browsers that cannot show it, as at `/api/playable/{id}`. `ready` comes without `url`, and the only reasons are `no_picture` and `failed`. |
-| `GET` | `/share/album/{token}/zip` | Public | All files as one ZIP. Files that cannot be read are named in `missing.txt`. |
+| `GET` | `/share/album/{token}/zip` | Public | All files as one ZIP; up to 4 at a time are made, others wait. Files that cannot be read are named in `missing.txt`. |
 | `POST` | `/share/album/{token}/unlock` | Public | `{password}` → a cookie for this link only. `401` for a wrong password. |
 
-Link format: `https://<host>/share/<linkId>?s=<signature>`, where the signature is an HMAC-SHA256 of the link ID and expiry made with a server-side secret. Links made by 2.x (`?sig=…&exp=…`) keep working. Revoked, expired or tampered links get `401 {"error":"Share link is not valid","code":…}`. A file missing on disk gets `404`. Links to albums carry their signature in `{token}` and answer `403` with the code `revoked`, `expired`, `not_found`, `bad_sig` or `password` (one is needed). The public routes are rate-limited (see [Rate limits](#rate-limits)).
+Link format: `https://<host>/share/<linkId>?s=<signature>`, where the signature is an HMAC-SHA256 of the link ID and expiry made with a server-side secret. Links made by 2.x (`?sig=…&exp=…`) keep working. Revoked, expired or tampered links get `401 {"error":"Share link is not valid","code":…}`, a link without a signature `400`. A file that is not in the downloads folder gets `404`, also while it is in an archive location (links to albums do open archived files). Links to albums carry their signature in `{token}` and answer `403` with the code `revoked`, `expired`, `not_found`, `bad_sig` or `password` (one is needed). The public routes are rate-limited (see [Rate limits](#rate-limits)).
 
 ## Update
 
@@ -1097,27 +1112,28 @@ One-click update uses the watchtower sidecar, as in 2.x. See [Deploy](DEPLOY.md)
 | Method | Path | Access | Notes |
 |---|---|---|---|
 | `GET` | `/api/update/status` | Admin | `{available, inDocker, watchtowerConfigured, watchtowerUrl, overlayStallMs}`. |
-| `POST` | `/api/update` | Admin | Ping watchtower, check the database, write a verified pre-update snapshot, then trigger the update. |
+| `POST` | `/api/update` | Admin | Ping watchtower, check the database, write a verified pre-update snapshot, then trigger the update. Only in Docker with the watchtower sidecar. |
 | `GET` | `/api/auto-update/status` | Admin | Progress of the current update. |
 | `GET` | `/api/update/history` | Admin | Past updates. |
 
 ## WebSocket
 
-Connect to `ws://<host>:3000/ws` (or `wss://` behind TLS). An upgrade on `/` is accepted too. The upgrade needs a valid `tg_dl_session` cookie, otherwise it gets `401`. Guest sessions may connect.
+Connect to `ws://<host>:3000/ws` (or `wss://` behind TLS). An upgrade on `/` is accepted too. The upgrade needs a valid `tg_dl_session` cookie, otherwise it gets `401`; API tokens do not work here. Guest sessions may connect; they do not get the events marked *admin*.
 
 - The socket is **server-push only**. Anything the client sends is read and ignored.
 - The server pings every 30 seconds and drops the connection after 90 seconds without a pong. The socket closes when its session expires or is revoked (logout, password change, *Revoke all sessions*). Socket traffic does not extend the session.
-- Events are not replayed. A client that reconnects, or wants to be sure it missed nothing, reads `GET /api/queue/snapshot` again; the dashboard does this after every reconnect and every 30 seconds while the Queue page is open.
+- Events are not replayed, and a client that reads too slowly loses some (64 may wait for each). A client that reconnects, or wants to be sure it missed nothing, reads `GET /api/queue/snapshot` again; the dashboard does this after every reconnect and every 30 seconds while the Queue page is open.
 - Each message is one JSON object with a `type`. Most events carry their data in `payload`, as in `{"type": "...", "payload": {...}}`. Some, mainly progress events, put their fields directly beside `type`.
 
 | Area | Event types |
 |---|---|
-| Downloads & queue | `download_complete`, `queue_changed`, `stats_update`, `stats_push`, `file_deleted`, `bulk_delete`, `download_pinned`, `downloads_pinned` |
+| Downloads & queue | `download_complete`, `queue_changed`, `queue_disk_status`, `stats_update`, `stats_push`, `file_deleted`, `bulk_delete`, `download_pinned`, `downloads_pinned` |
 | Download jobs (`payload` uses the row shape of `GET /api/queue/snapshot`) | `download_start` (a worker picked the job up), `download_progress` (`{key, received, total, progress, bps, eta}` for every running job, once a second), `download_requeued` (`{key}`: back in the queue after a retry, flood wait or cancelled attempt), `download_finished` (`{key}`: the attempt ended successfully; `download_complete` carries the file when there is one), `download_skipped` (`{key}`: filtered out), `download_error` (`{job, error}`: failed for good) |
-| Monitor | `monitor_state`, `monitor_status_push`, `resync_dialogs_progress`/`_done`, `restart_monitor_progress`/`_done` |
-| Chats | `groups_refreshed`, `groups_refresh_info_progress`/`_done`, `groups_refresh_photos_progress`/`_done`, `chat_access_changed`, `chat_access_recheck_progress`/`_done`, `chat_leave_batch_progress`/`_done`, `group_files_deleted`, `group_purged`, `group_purge_progress`/`_done` |
+| Monitor | `monitor_state`, `monitor_status_push`, `resync_dialogs_progress`/`_done`, `restart_monitor_progress`/`_done`, `power_status` |
+| Chats | `unseen_changed` (admin), `unsent` (no data; read `/api/unsent` again), `groups_refreshed`, `groups_refresh_info_progress`/`_done`, `groups_refresh_photos_progress`/`_done`, `chat_access_changed`, `chat_access_recheck_progress`/`_done`, `chat_leave_batch_progress`/`_done`, `group_files_deleted`, `group_purged`, `group_purge_progress`/`_done` |
 | History backfill | `history_progress`, `history_done`, `history_error`, `history_cancelled`, `history_cancelling`, `history_deleted`, `history_cleared` |
 | Maintenance | `integrity_swept`, `db_integrity_progress`/`_done`, `db_vacuum_progress`/`_done`, `files_verify_progress`/`_done`, `reindex_progress`/`_done`, `dedup_progress`/`_done`, `dedup_delete_progress`/`_done`, `similar_progress`/`_done`, `thumbs_progress`/`_done`, `thumbs_rebuild_progress`/`_done`, `faststart_progress`/`_done`, `recovery_bulk_progress`/`_done`, `disk_rotator_swept` (admin), `purge_all_progress`/`_done`, `purge_all` |
+| Files and folders | `import_progress`, `relink_progress`, `archive_job`, `file_names_progress`/`_done`, `folder_names_progress`/`_done`, `trash_changed` (admin), `automations` (admin) |
 | Rescue | `rescued`, `rescue_sweep_done` |
 | Backup (admin sockets only) | `backup_progress`, `backup_done`, `backup_error`, `backup_queue_drained`, `backup_destination_added`, `backup_destination_updated`, `backup_destination_removed`, `log` |
 | Cluster | `peer_catalog_update`, `cluster_sweep_progress`/`_done` |
@@ -1125,18 +1141,19 @@ Connect to `ws://<host>:3000/ws` (or `wss://` behind TLS). An upgrade on `/` is 
 | NSFW | `nsfw_progress`, `nsfw_done`, `nsfw_bulk_progress`/`_done`, `nsfw_model_downloading`, `nsfw_blocklist_deleted` |
 | Seekbar | `seekbar_progress`/`_done`, `seekbar_rebuild_progress`/`_done`, `seekbar_sprite_ready` |
 | Faces | `ai_faces_status`, `ai_people_progress`/`_done`, `quality_backfill_progress`/`_done` |
+| Speech, pictures and AI (admin) | `speech_status`, `transcript`, `picture_text`, `picture_text_status`, `picture_search`, `picture_search_status`, `assistant_status` |
 | Settings & AI | `config_updated`, `ai_config_changed`, `ai_faces_reindexed`, `seekbar_config_changed`, `seekbar_sidecar_status` |
 | Session & update | `sessions_revoked`, `update_started`, `update_done` |
 
 ## Internal routes
 
-- **`/v1/db/*`** (`POST`, admin session) are read helpers that `tgdl-server` registers for its own use, behind the same session gate. The dashboard does not call them directly, and they are not a supported API.
-- Every path not listed here serves the embedded dashboard (HTML, JS, CSS, service worker).
+- **`/v1/db/*`** (`POST`, admin session or a `full` token) are read helpers that `tgdl-server` registers for its own use. The dashboard does not call them, and they are not a supported API.
+- Other paths serve the embedded dashboard (HTML, JS, CSS, service worker); an unknown path is `404`.
 
 ## See also
 
 - [Deploy](DEPLOY.md): ports, environment variables, reverse proxy, first password
-- [Configuration](CONFIGURATION.md): every setting and environment variable
+- [Configuration](CONFIGURATION.md): settings and environment variables
 - [Upgrading](UPGRADING.md): moving from 2.x to 3.x
 - [Troubleshooting](TROUBLESHOOTING.md)
 - [Architecture](ARCHITECTURE.md)

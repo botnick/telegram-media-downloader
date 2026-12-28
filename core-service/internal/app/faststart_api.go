@@ -8,18 +8,17 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/faststart"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/hash"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/seekbar"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
 func registerFaststartRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("GET /api/maintenance/faststart/stats", a.requireAdmin(http.HandlerFunc(a.handleFaststartStats)))
-	mux.Handle("GET /api/maintenance/faststart/auto-stats", a.requireAdmin(http.HandlerFunc(a.handleFaststartAutoStats)))
 	mux.Handle("GET /api/maintenance/faststart/status", a.requireAdmin(http.HandlerFunc(a.handleFaststartStatus)))
 	mux.Handle("POST /api/maintenance/faststart/scan", a.requireAdmin(http.HandlerFunc(a.handleFaststartScan)))
 }
@@ -101,14 +100,7 @@ func (a *App) handleFaststartStats(w http.ResponseWriter, r *http.Request) {
 		last = cloneConfigValue(a.faststartLastRun)
 	}
 	a.faststartMu.Unlock()
-	ffmpeg := false
-	if _, err := exec.LookPath("ffmpeg"); err == nil {
-		ffmpeg = true
-	}
-	writeJSON(w, 200, map[string]any{"success": true, "ffmpegAvailable": ffmpeg, "lastRun": last, "missing": missing, "optimized": optimized, "pending": pending, "total": len(rows), "unknown": unknown})
-}
-func (a *App) handleFaststartAutoStats(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, 200, map[string]any{"success": true, "ffmpegAvailable": true, "lastAt": nil, "lastError": nil, "lastResult": nil, "already": 0, "errored": 0, "optimized": 0, "skipped": 0, "total": 0})
+	writeJSON(w, 200, map[string]any{"success": true, "ffmpegAvailable": seekbar.FFmpegPath() != "", "lastRun": last, "missing": missing, "optimized": optimized, "pending": pending, "total": len(rows), "unknown": unknown})
 }
 func (a *App) handleFaststartStatus(w http.ResponseWriter, _ *http.Request) {
 	a.faststartMu.Lock()

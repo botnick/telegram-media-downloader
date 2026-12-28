@@ -93,6 +93,15 @@ const (
 	askEvery   = 5 // parts the language is asked for again
 	// Whisper takes much Thai for something else, often for English.
 	thaiFrom = 0.1
+
+	// Whisper writes "Thank you." under music, wind and an empty room. It does
+	// not know their language well either: of 55 clips from public chats, those
+	// with speech had 0.63 and more, those without mostly less.
+	speechFrom    = 0.6
+	speechClearly = 0.9
+	// How sure a text has to be of itself, as in attempt.
+	leastSure        = -1.5
+	leastSureInDoubt = -1
 )
 
 // TranscribeAll writes down one part of the recording. It has the shape of
@@ -115,10 +124,17 @@ func (r *Recording) TranscribeAll(ctx context.Context, samples []int16) (asr.Res
 		return asr.Result{}, false, err
 	}
 	var first heard
-	sound := floats(samples)
+	sound, least := floats(samples), leastSure
 	if language == "" {
-		if language, first, err = r.listen(ctx, whisper, sound); err != nil {
+		var known float32
+		if language, known, first, err = r.listen(ctx, whisper, sound); err != nil {
 			return asr.Result{}, false, err
+		}
+		if language == "" {
+			return asr.Result{Timed: true}, false, nil
+		}
+		if known < speechClearly {
+			least = leastSureInDoubt
 		}
 		if language == "th" {
 			result, err := r.thaiEnglish(ctx, samples)
@@ -128,7 +144,7 @@ func (r *Recording) TranscribeAll(ctx context.Context, samples []int16) (asr.Res
 	if hopeless[language] {
 		return asr.Result{Language: language, Timed: true}, false, nil
 	}
-	phrases, err := whisper.read(ctx, sound, first, language)
+	phrases, err := whisper.read(ctx, sound, first, language, least)
 	if err != nil {
 		return asr.Result{}, false, err
 	}
@@ -139,15 +155,16 @@ func (r *Recording) TranscribeAll(ctx context.Context, samples []int16) (asr.Res
 	return result, false, nil
 }
 
-// listen finds the language by the first half minute of a part.
-func (r *Recording) listen(ctx context.Context, m *whisper, sound []float32) (string, heard, error) {
+// listen finds the language by the first half minute of a part, and how likely
+// it is. It is empty when nobody seems to speak.
+func (r *Recording) listen(ctx context.Context, m *whisper, sound []float32) (string, float32, heard, error) {
 	if r.trusted > 0 {
 		r.trusted--
-		return r.found, nil, nil
+		return r.found, 1, nil, nil
 	}
 	h, err := m.listen(ctx, sound[:min(len(sound), whisperWindow)])
 	if err != nil {
-		return "", nil, err
+		return "", 0, nil, err
 	}
 	likely, language := m.language(h), "en"
 	for code, p := range likely {
@@ -155,8 +172,12 @@ func (r *Recording) listen(ctx context.Context, m *whisper, sound []float32) (st
 			language = code
 		}
 	}
+	known := likely[language]
 	if likely["th"] >= thaiFrom {
-		language = "th"
+		language, known = "th", 1
+	}
+	if known < speechFrom {
+		return r.found, known, h, nil // what was spoken before, if anything
 	}
 	if language != r.found {
 		r.found, r.agreed = language, 0
@@ -164,7 +185,7 @@ func (r *Recording) listen(ctx context.Context, m *whisper, sound []float32) (st
 	if r.agreed++; r.agreed >= agreeAfter {
 		r.trusted = askEvery - 1
 	}
-	return language, h, nil
+	return language, known, h, nil
 }
 
 func (r *Recording) thaiEnglish(ctx context.Context, samples []int16) (asr.Result, error) {

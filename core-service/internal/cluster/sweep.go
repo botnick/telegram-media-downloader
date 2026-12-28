@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"sort"
 	"strconv"
 	"time"
@@ -181,6 +182,9 @@ func (c *Client) DeleteRemoteFile(ctx context.Context, p Peer, remoteID int64, f
 		return err
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusNotFound {
+		return ErrPeerHasNoFile
+	}
 	if res.StatusCode < 200 || res.StatusCode > 299 {
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 512))
 		return fmt.Errorf("peer refused delete: HTTP %d %s", res.StatusCode, bytes.TrimSpace(msg))
@@ -188,3 +192,36 @@ func (c *Client) DeleteRemoteFile(ctx context.Context, p Peer, remoteID int64, f
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
 	return nil
 }
+
+// PeerDelete is a delete that waits for its peer.
+type PeerDelete struct {
+	ID, RemoteID   int64
+	PeerID, Reason string
+}
+
+// PendingPeerDeletes are those asked for since the time (milliseconds).
+func (s Store) PendingPeerDeletes(ctx context.Context, since int64, limit int) ([]PeerDelete, error) {
+	rows, err := s.Reader.QueryContext(ctx, `SELECT id,remote_id,peer_id,COALESCE(reason,'') FROM peer_delete_jobs WHERE status='pending' AND created_at>=? ORDER BY attempts,id LIMIT ?`, since, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PeerDelete
+	for rows.Next() {
+		var d PeerDelete
+		if err := rows.Scan(&d.ID, &d.RemoteID, &d.PeerID, &d.Reason); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// PeerDeleteTried notes how a delete went.
+func (s Store) PeerDeleteTried(ctx context.Context, id int64, done bool) error {
+	_, err := s.Writer.ExecContext(ctx, `UPDATE peer_delete_jobs SET attempts=attempts+1,status=CASE WHEN ? THEN 'done' ELSE status END,finished_at=CASE WHEN ? THEN ? ELSE finished_at END WHERE id=?`, done, done, time.Now().UnixMilli(), id)
+	return err
+}
+
+// ErrPeerHasNoFile is a delete of something the peer does not have any more.
+var ErrPeerHasNoFile = errors.New("the peer does not have this file")

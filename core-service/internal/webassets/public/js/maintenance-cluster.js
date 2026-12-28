@@ -104,12 +104,6 @@ function _healthPill(peer) {
     };
 }
 
-function _streamModeLabel(mode) {
-    return mode === 'direct'
-        ? i18nT('cluster.peer.stream_mode.direct', 'Browser fetches direct')
-        : i18nT('cluster.peer.stream_mode.proxy', 'Proxy through this peer');
-}
-
 function _abbrevId(id) {
     if (!id) return '—';
     return id.length > 16 ? id.slice(0, 8) + '…' + id.slice(-4) : id;
@@ -134,7 +128,6 @@ function _renderPeerCard(p) {
                             <span class="w-1.5 h-1.5 rounded-full ${pill.dot}"></span>
                             ${escapeHtml(pill.label)}
                         </span>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-tg-bg/50 text-tg-textSecondary">${escapeHtml(_streamModeLabel(p.streamMode))}</span>
                     </div>
                     <div class="text-[11px] text-tg-textSecondary mt-1 truncate" title="${escapeHtml(p.url)}">${escapeHtml(p.url)}</div>
                 </div>
@@ -611,14 +604,6 @@ function _editPeer(peerId) {
                 <input id="edit-peer-name" type="text" maxlength="64" class="w-full bg-tg-bg/50 px-2 py-1.5 rounded text-sm mt-1" />
             </label>
             <label class="block">
-                <span class="text-xs text-tg-textSecondary">${escapeHtml(i18nT('cluster.peer.stream_mode', 'Stream mode'))}</span>
-                <select id="edit-peer-stream-mode" class="w-full bg-tg-bg/50 px-2 py-1.5 rounded text-sm mt-1">
-                    <option value="proxy">${escapeHtml(i18nT('cluster.peer.stream_mode.proxy', 'Proxy through this peer'))}</option>
-                    <option value="direct">${escapeHtml(i18nT('cluster.peer.stream_mode.direct', 'Browser fetches direct'))}</option>
-                </select>
-                <p class="text-[11px] text-tg-textSecondary mt-1" id="edit-peer-stream-mode-help"></p>
-            </label>
-            <label class="block">
                 <span class="text-xs text-tg-textSecondary">${escapeHtml(i18nT('cluster.peer.notes', 'Notes'))}</span>
                 <textarea id="edit-peer-notes" maxlength="512" rows="2"
                     class="w-full bg-tg-bg/50 px-2 py-1.5 rounded text-sm mt-1"
@@ -634,30 +619,11 @@ function _editPeer(peerId) {
         size: 'md',
     });
     node.querySelector('#edit-peer-name').value = peer.name || '';
-    node.querySelector('#edit-peer-stream-mode').value =
-        peer.streamMode === 'direct' ? 'direct' : 'proxy';
     node.querySelector('#edit-peer-notes').value = peer.notes || '';
-    const helpEl = node.querySelector('#edit-peer-stream-mode-help');
-    const updateHelp = () => {
-        const v = node.querySelector('#edit-peer-stream-mode').value;
-        helpEl.textContent =
-            v === 'direct'
-                ? i18nT(
-                      'cluster.peer.stream_mode.direct.help',
-                      'Browser is redirected to the owner peer. Faster but requires the owner to be browser-reachable.',
-                  )
-                : i18nT(
-                      'cluster.peer.stream_mode.proxy.help',
-                      "Browser fetches files from this peer's URL only. Works behind any NAT/firewall.",
-                  );
-    };
-    node.querySelector('#edit-peer-stream-mode').addEventListener('change', updateHelp);
-    updateHelp();
     node.querySelector('#edit-peer-save').addEventListener('click', async () => {
         try {
             const patch = {
                 name: node.querySelector('#edit-peer-name').value.trim(),
-                streamMode: node.querySelector('#edit-peer-stream-mode').value,
                 notes: node.querySelector('#edit-peer-notes').value.trim(),
             };
             const r = await api.put(`/api/cluster/peers/${encodeURIComponent(peerId)}`, patch);
