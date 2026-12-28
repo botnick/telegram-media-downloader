@@ -695,6 +695,14 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("unseen badge schema: %w", err)
 		}
 	}
+	// How far somebody has read in the conversation itself (#159): everything
+	// up to the message read_message (see readingOrder in app/unseen_api.go)
+	// that was here at read_at, and files up to read_media.
+	for _, column := range []string{"read_message", "read_at", "read_media"} {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE tgdl_chat_seen ADD COLUMN `+column+` INTEGER`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			return 0, fmt.Errorf("unseen badge schema: %w", err)
+		}
+	}
 	// Files written beside the videos for Jellyfin and Kodi (app/info_files.go).
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS tgdl_info_files (
 		location TEXT NOT NULL, path TEXT NOT NULL, signature TEXT NOT NULL, PRIMARY KEY(location, path)) WITHOUT ROWID`); err != nil {

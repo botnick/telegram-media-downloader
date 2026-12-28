@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.74.0] — 2026-12-28
+### Added
+- **A conversation opens at the first new message**, with the line *New messages* above it, and the badge goes down as you scroll: of 100 new messages it says 70 after 30. Under **Settings → Dashboard** you choose where a conversation opens (first new message, newest, where you left it) and when new becomes seen (as you scroll, when you open the chat, only when you say so). Until now every chat opened at the newest message and was seen at once; *The newest message* and *When I open the chat* bring that back. (#159)
+- **Seen up to here** and **New from here** in the menu of a message, **Mark as new** for a chat, and a button to the first new message.
+- Messages that arrive while the end of a conversation is open appear there.
+### Changed
+- The media page of a chat takes its badge away once the last new file came into view, not on opening.
+- `GET /api/chats/{id}/messages` has `unseen=1`, `firstUnseen` and `cursor`; `POST /api/chats/{id}/seen` takes `message`; new: `POST /api/chats/{id}/unseen`.
+- Service worker cache version `v374000`.
+
 ## [3.73.0] — 2026-12-28
 ### Added
 - **Text in pictures reads Russian and other languages in Cyrillic, Korean, Arabic, Hindi, Marathi, Tamil, Telugu and Greek**, with the choice *Thai, English and more*. Before, these came out as wrong letters. The download grows from 33 to 94 MB, the memory while reading from about 450 to 650 MB, and the server fetches the new part by itself after the update.

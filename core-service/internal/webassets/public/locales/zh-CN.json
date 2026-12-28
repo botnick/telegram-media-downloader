@@ -3948,5 +3948,22 @@
     "seekbar.card_help": "显卡不可用时由处理器完成。",
     "seekbar.probe": "查看可用的显卡",
     "seekbar.probe_some": "此处可用：{list}",
-    "seekbar.probe_none": "此处均不可用，由处理器生成预览图。"
+    "seekbar.probe_none": "此处均不可用，由处理器生成预览图。",
+    "settings.dashboard.open_at": "对话打开时位于",
+    "settings.dashboard.open_at_unseen": "第一条新消息",
+    "settings.dashboard.open_at_newest": "最新消息",
+    "settings.dashboard.open_at_last": "上次离开的位置",
+    "settings.dashboard.open_at_help": "没有新消息时，打开最新消息。上次离开的位置保存在此浏览器中。",
+    "settings.dashboard.mark_seen": "新内容何时算已看",
+    "settings.dashboard.mark_seen_scroll": "滚动经过时",
+    "settings.dashboard.mark_seen_open": "打开聊天时",
+    "settings.dashboard.mark_seen_manual": "仅在我标记时",
+    "settings.dashboard.mark_seen_help": "滚动到某条消息时，其之前的所有消息都算已看，与 Telegram 相同。聊天的媒体页面在最后一个新文件出现后算已看。",
+    "unseen.mark_new": "标为未看",
+    "unseen.marked_new": "已标为未看",
+    "unseen.nothing": "此聊天中还没有内容。",
+    "unseen.line": "新消息",
+    "unseen.first": "第一条新消息",
+    "unseen.seen_to": "已看到这里",
+    "unseen.new_from": "从这里起未看"
 }

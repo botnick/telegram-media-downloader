@@ -10,18 +10,20 @@
 //   - the "New only" filter and "Mark all as seen" under the sidebar search;
 //   - "Mark as seen" for one chat: right-click / long-press on its row, and
 //     a header button (desktop) / ⋮ menu row (phones) inside the chat;
-//   - marks a chat seen while it is open: the media view clears its file
-//     counts, the conversation view clears its message count.
+//   - marks a chat seen while it is open, as Settings → Dashboard says: at
+//     once, as far as somebody scrolls (conversation.js; the media view once
+//     its last new file came into view), or not at all.
 // Telegram's own read status is never touched. Admin sessions only (the
 // API is admin-only).
 
 import { api } from './api.js';
 import { ws } from './ws.js';
 import { state, getGroupName } from './store.js';
+import { gallerySort } from './gallery-toolbar.js';
 import { escapeHtml, showToast } from './utils.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
 import { openSheet, confirmSheet } from './sheet.js';
-import { getUnseenBadges } from './dashboard-prefs.js';
+import { getUnseenBadges, getMarkSeen } from './dashboard-prefs.js';
 
 const FILTER_KEY = 'tgdl.sidebar.unseenOnly';
 const MEDIA_KEYS = ['photos', 'videos', 'audio', 'files'];
@@ -43,6 +45,7 @@ let _fetchTimer = null;
 let _inflight = null;
 let _refetch = false;
 let _marking = new Set();
+let _kept = ''; // the open chat somebody just marked as new: it stays so until they come back
 
 try {
     _filter = localStorage.getItem(FILTER_KEY) === '1';
@@ -57,6 +60,11 @@ const cap = (n) => (n > 99 ? '99+' : String(n));
 /** True when the sidebar shows only chats with new content. */
 export function unseenFilterActive() {
     return _enabled && _filter;
+}
+
+/** How much is new in a chat. */
+export function unseenCount(id) {
+    return _groups[String(id)]?.total || 0;
 }
 
 /** True when the chat has anything new. */
@@ -127,6 +135,7 @@ async function _fetch() {
             _groups = groups;
             _autoMark();
             _changed();
+            window.dispatchEvent(new CustomEvent('tgdl:unseen'));
         })
         .catch(() => {
             /* keep the last counts */
@@ -178,6 +187,36 @@ export async function markChatSeen(id, scope = 'all', { quiet = true } = {}) {
     }
 }
 
+/**
+ * The conversation was read up to a message: it and what was written before
+ * it is seen, as far as it was there when the page was loaded (cursor).
+ */
+export async function markReadTo(id, message, cursor) {
+    if (!_enabled || _kept === String(id)) return;
+    await api.post(`/api/chats/${encodeURIComponent(id)}/seen`, { message, upTo: cursor || {} });
+}
+
+/** True while the open chat keeps its badge although it is on screen. */
+export function keptUnseen(id) {
+    return _kept === String(id);
+}
+
+/** Make a chat new again, from a message on or (0) with its last one. */
+export async function markUnseen(id, message = 0) {
+    if (!_enabled) return false;
+    const gid = String(id);
+    if (_openChat()?.id === gid) _kept = gid;
+    try {
+        await api.post(`/api/chats/${encodeURIComponent(gid)}/unseen`, { message });
+        showToast(i18nT('unseen.marked_new', 'Marked as new'), 'success');
+        _scheduleFetch(0);
+        return true;
+    } catch (e) {
+        showToast(e?.status === 404 ? i18nT('unseen.nothing', 'There is nothing in this chat yet.') : e?.data?.error || e?.message || 'Failed', 'error');
+        return false;
+    }
+}
+
 async function _markAllSeen() {
     if (!Object.keys(_groups).length) return;
     const ok = await confirmSheet({
@@ -221,8 +260,22 @@ function _autoMark() {
     if (!open) return;
     const c = _groups[open.id];
     if (!c) return;
-    const n = open.scope === 'messages' ? c.messages : MEDIA_KEYS.reduce((s, k) => s + (c[k] || 0), 0);
-    if (n > 0) void markChatSeen(open.id, open.scope);
+    if (_kept === open.id) return;
+    const how = getMarkSeen();
+    // The conversation page does it itself, once it knows where new begins.
+    if (how === 'manual' || open.scope === 'messages') return;
+    const n = MEDIA_KEYS.reduce((s, k) => s + (c[k] || 0), 0);
+    if (n > 0 && (how === 'open' || _tilesSeen(n))) void markChatSeen(open.id, open.scope);
+}
+
+// The media page shows the newest files first: all new ones were on screen
+// when tile number n was. With another order or a filter nobody can tell.
+function _tilesSeen(n) {
+    if ((state.currentFilter || 'all') !== 'all' || state.searchQuery || state.galleryRange || gallerySort()) return false;
+    const tiles = document.querySelectorAll('#media-grid .media-item[data-path]');
+    const area = document.getElementById('content-area');
+    if (!tiles.length || !area || (tiles.length < n && state.hasMore)) return false;
+    return tiles[Math.min(n, tiles.length) - 1].getBoundingClientRect().top < area.getBoundingClientRect().bottom;
 }
 
 // ---- Sidebar toolbar: "New only" + "Mark all as seen" --------------------
@@ -300,18 +353,19 @@ function _paintToolbar() {
 
 function _openRowMenu(id) {
     const name = getGroupName(id, { fallback: id });
+    const seen = hasUnseen(id);
     const sheet = openSheet({
         title: name,
         size: 'sm',
         content: `<button type="button" class="unseen-sheet-btn text-tg-text" data-unseen-mark>
-                <i class="ri-check-double-line text-lg text-tg-blue" aria-hidden="true"></i>
-                <span>${escapeHtml(i18nT('unseen.mark_one', 'Mark as seen'))}</span>
+                <i class="${seen ? 'ri-check-double-line' : 'ri-notification-badge-line'} text-lg text-tg-blue" aria-hidden="true"></i>
+                <span>${escapeHtml(seen ? i18nT('unseen.mark_one', 'Mark as seen') : i18nT('unseen.mark_new', 'Mark as new'))}</span>
             </button>`,
     });
     const btn = sheet.body.querySelector('[data-unseen-mark]');
     btn?.focus();
     btn?.addEventListener('click', () => {
-        void markChatSeen(id, 'all', { quiet: false });
+        void (seen ? markChatSeen(id, 'all', { quiet: false }) : markUnseen(id));
         sheet.close();
     });
 }
@@ -322,7 +376,7 @@ function _wireRowMenu() {
     list.dataset.unseenMenu = '1';
     list.addEventListener('contextmenu', (e) => {
         const row = e.target.closest?.('.chat-row[data-id]');
-        if (!row || row.dataset.peerId || !hasUnseen(row.dataset.id)) return;
+        if (!row || row.dataset.peerId) return;
         e.preventDefault();
         _openRowMenu(row.dataset.id);
     });
@@ -330,7 +384,7 @@ function _wireRowMenu() {
     list.addEventListener('keydown', (e) => {
         if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
         const row = e.target.closest?.('.chat-row[data-id]');
-        if (!row || e.target !== row || row.dataset.peerId || !hasUnseen(row.dataset.id)) return;
+        if (!row || e.target !== row || row.dataset.peerId) return;
         e.preventDefault();
         _openRowMenu(row.dataset.id);
     });
@@ -400,7 +454,19 @@ export function initSidebarUnseen({ rerender } = {}) {
         ws.on(type, () => _scheduleFetch());
     }
     // A route change opens (or leaves) a chat; let the router settle first.
-    window.addEventListener('hashchange', () => setTimeout(_autoMark, 300));
+    window.addEventListener('hashchange', () => {
+        _kept = '';
+        setTimeout(_autoMark, 300);
+    });
+    let looking = 0;
+    document.getElementById('content-area')?.addEventListener(
+        'scroll',
+        () => {
+            clearTimeout(looking);
+            looking = setTimeout(_autoMark, 250);
+        },
+        { passive: true },
+    );
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') _scheduleFetch(200);
     });

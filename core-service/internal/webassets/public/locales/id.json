@@ -3948,5 +3948,22 @@
     "seekbar.card_help": "Bila kartu grafis tidak berfungsi, prosesor yang mengerjakannya.",
     "seekbar.probe": "Lihat kartu grafis yang berfungsi",
     "seekbar.probe_some": "Yang berfungsi di sini: {list}",
-    "seekbar.probe_none": "Tidak ada yang berfungsi di sini. Prosesor yang membuat pratinjau."
+    "seekbar.probe_none": "Tidak ada yang berfungsi di sini. Prosesor yang membuat pratinjau.",
+    "settings.dashboard.open_at": "Percakapan dibuka di",
+    "settings.dashboard.open_at_unseen": "Pesan baru pertama",
+    "settings.dashboard.open_at_newest": "Pesan terbaru",
+    "settings.dashboard.open_at_last": "Tempat terakhir saya",
+    "settings.dashboard.open_at_help": "Tanpa pesan baru, dibuka di pesan terbaru. Tempat terakhir Anda diingat di browser ini.",
+    "settings.dashboard.mark_seen": "Yang baru dianggap dilihat",
+    "settings.dashboard.mark_seen_scroll": "Saat saya menggulirnya",
+    "settings.dashboard.mark_seen_open": "Saat saya membuka obrolan",
+    "settings.dashboard.mark_seen_manual": "Hanya bila saya tandai",
+    "settings.dashboard.mark_seen_help": "Menggulir ke sebuah pesan menandai semua sebelumnya sebagai dilihat, seperti di Telegram. Halaman media dianggap dilihat setelah file baru terakhir tampil.",
+    "unseen.mark_new": "Tandai sebagai baru",
+    "unseen.marked_new": "Ditandai sebagai baru",
+    "unseen.nothing": "Belum ada apa pun di obrolan ini.",
+    "unseen.line": "Pesan baru",
+    "unseen.first": "Pesan baru pertama",
+    "unseen.seen_to": "Dilihat sampai di sini",
+    "unseen.new_from": "Baru mulai dari sini"
 }

@@ -10618,6 +10618,44 @@ button.cv-file:hover {
 .cv-newest:hover {
     color: var(--tg-blue);
 }
+/* Where new messages begin, and the way there. */
+.cv-new {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-block: 14px;
+    color: var(--tg-blue);
+    font-size: 13px;
+    font-weight: 600;
+}
+.cv-new::before,
+.cv-new::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: currentcolor;
+    opacity: 0.45;
+}
+.cv-to-new {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    margin-inline: auto;
+    padding: 0 16px;
+    transform: translateY(-43px);
+    border-radius: 999px;
+    background: var(--cv-bubble);
+    color: var(--tg-blue);
+    font-size: 14px;
+    font-weight: 500;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+    visibility: hidden;
+}
+.cv-to-new.is-shown {
+    visibility: visible;
+    pointer-events: auto;
+}
 @media (prefers-reduced-motion: reduce) {
     .cv-newest,
     .cv-thumb img {

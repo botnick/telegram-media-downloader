@@ -1496,7 +1496,21 @@
                             <option value="both" data-i18n="settings.dashboard.unseen_both">Per type and total</option>
                             <option value="none" data-i18n="settings.dashboard.unseen_none">Off</option>
                         </select>
-                        <p class="text-xs text-tg-textSecondary" data-i18n="settings.dashboard.unseen_help">Sidebar counts of messages, photos, videos, audio and files that arrived since you last opened the chat here. Telegram's own read status is never changed.</p>
+                        <p class="text-xs text-tg-textSecondary" data-i18n="settings.dashboard.unseen_help">Sidebar counts of messages, photos, videos, audio and files that you have not seen here yet. Telegram's own read status is never changed.</p>
+                        <label for="dash-open-at" class="text-tg-text text-sm block mb-2 mt-4" data-i18n="settings.dashboard.open_at">A conversation opens at</label>
+                        <select id="dash-open-at" class="tg-input w-full text-sm mb-1">
+                            <option value="unseen" data-i18n="settings.dashboard.open_at_unseen">The first new message</option>
+                            <option value="newest" data-i18n="settings.dashboard.open_at_newest">The newest message</option>
+                            <option value="last" data-i18n="settings.dashboard.open_at_last">Where I left it</option>
+                        </select>
+                        <p class="text-xs text-tg-textSecondary" data-i18n="settings.dashboard.open_at_help">Without new messages, it opens at the newest one. Where you left it is remembered in this browser.</p>
+                        <label for="dash-mark-seen" class="text-tg-text text-sm block mb-2 mt-4" data-i18n="settings.dashboard.mark_seen">New becomes seen</label>
+                        <select id="dash-mark-seen" class="tg-input w-full text-sm mb-1">
+                            <option value="scroll" data-i18n="settings.dashboard.mark_seen_scroll">As I scroll past it</option>
+                            <option value="open" data-i18n="settings.dashboard.mark_seen_open">When I open the chat</option>
+                            <option value="manual" data-i18n="settings.dashboard.mark_seen_manual">Only when I say so</option>
+                        </select>
+                        <p class="text-xs text-tg-textSecondary" data-i18n="settings.dashboard.mark_seen_help">Scrolling to a message makes everything before it seen, as in Telegram. The media page of a chat counts as seen once the last new file came into view.</p>
                     </div>
 
                     <div id="settings-card-chat-folders" data-settings-section="card-chat-folders" class="bg-tg-panel rounded-xl p-4 mb-4 scroll-mt-24" data-admin-only>

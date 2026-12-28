@@ -201,3 +201,94 @@ func jsonInt(v int64) string {
 	raw, _ := json.Marshal(v)
 	return string(raw)
 }
+
+// Reading a conversation takes away what was scrolled past, file or not, and
+// only that; marking as unread brings it back.
+func TestUnseenReading(t *testing.T) {
+	a, token := archiveTestApp(t, true)
+	base := time.Now().UnixMilli()
+	arrive := func(msg int, at int64, kind string) {
+		t.Helper()
+		if _, err := a.db.Writer.Exec(`INSERT INTO tgdl_chat_messages(group_id,message_id,date,text,archived_at) VALUES(?,?,?,?,?)`, unseenGroupA, msg, readingPlace(int64(msg))+5_000_000_000, "hi", base+at); err != nil {
+			t.Fatal(err)
+		}
+		if kind != "" {
+			unseenInsertDownload(t, a, unseenGroupA, msg, kind)
+		}
+	}
+	check := func(what string, messages, photos int64, first int) {
+		t.Helper()
+		if got := unseenFetch(t, a, token)[unseenGroupA]; got.Messages != messages || got.Photos != photos || got.Total != messages+photos {
+			t.Errorf("%s: %+v, want %d messages and %d photos", what, got, messages, photos)
+		}
+		code, body := archiveGet(t, a, token, "/api/chats/"+unseenGroupA+"/messages?unseen=1&limit=4")
+		var page struct {
+			FirstUnseen int
+			Cursor      unseenCursor
+			Messages    []struct{ ID int }
+			Jump        *struct{ Anchor int }
+		}
+		if err := json.Unmarshal([]byte(body), &page); err != nil || code != 200 {
+			t.Fatalf("%s: %d %s", what, code, body)
+		}
+		if page.FirstUnseen != first || (first > 0) != (page.Jump != nil) || first > 0 && page.Jump.Anchor != first || page.Cursor.Messages < base {
+			t.Errorf("%s: opens at %d, want %d: %s", what, page.FirstUnseen, first, body)
+		}
+	}
+	post := func(path, body string, want int) {
+		t.Helper()
+		if code := unseenPost(t, a, token, "/api/chats/"+unseenGroupA+path, body); code != want {
+			t.Fatalf("%s %s = %d", path, body, code)
+		}
+	}
+	post("/unseen", ``, 404) // nothing here
+	for i := 1; i <= 10; i++ {
+		kind := ""
+		if i%5 == 0 {
+			kind = "photo"
+		}
+		arrive(100+i, 1000, kind)
+	}
+	time.Sleep(5 * time.Millisecond)
+	base -= 2000 // the clock is past them
+	if _, err := a.db.Writer.Exec(`UPDATE tgdl_chat_messages SET archived_at=archived_at-2000; UPDATE tgdl_chat_seen SET messages_seen_at=?`, base-10000); err != nil {
+		t.Fatal(err)
+	}
+	check("all new", 8, 2, 101)
+	post("/seen", `{"message":106}`, 200)
+	check("read six", 3, 1, 107)
+	post("/seen", `{"message":103}`, 200)
+	check("scrolled back", 3, 1, 107)
+	arrive(111, 1500, "")
+	arrive(50, 1500, "photo") // a backfill
+	check("later ones", 4, 2, 50)
+	post("/seen", `{"message":50}`, 200) // 107 is not read yet: nothing can say so
+	check("the older one too early", 4, 2, 50)
+	post("/seen", `{"message":111}`, 200)
+	check("the end", 0, 0, 0)
+	now := time.Now().UnixMilli() + 2 - base
+	arrive(51, now, "")
+	arrive(2_000_000_005, now, "")
+	time.Sleep(5 * time.Millisecond)
+	check("older than all", 2, 0, 2_000_000_005)
+	post("/seen", `{"message":2000000005}`, 200)
+	check("the oldest", 1, 0, 51)
+	post("/seen", `{"message":51}`, 200)
+	check("nothing left", 0, 0, 0)
+
+	post("/unseen", ``, 200)
+	check("the last one", 1, 0, 111)
+	post("/unseen", `{"message":105}`, 200)
+	check("from here on", 5, 2, 105)
+	post("/seen", `{"message":109}`, 200)
+	check("read again", 1, 1, 110)
+	post("/seen", `{"scope":"messages"}`, 200)
+	check("messages only", 0, 1, 110)
+	post("/seen", `{}`, 200)
+	check("all", 0, 0, 0)
+	unseenInsertDownload(t, a, unseenGroupA, 3, "stories")
+	post("/seen", `{"message":111}`, 200)
+	if got := unseenFetch(t, a, token)[unseenGroupA]; got.Files != 1 {
+		t.Errorf("a story was not in the conversation: %+v", got)
+	}
+}

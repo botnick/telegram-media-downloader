@@ -3948,5 +3948,22 @@
     "seekbar.card_help": "ถ้าการ์ดจอใช้ไม่ได้ ซีพียูจะทำแทน",
     "seekbar.probe": "ดูว่าการ์ดจอแบบไหนใช้ได้",
     "seekbar.probe_some": "ที่ใช้ได้บนเครื่องนี้: {list}",
-    "seekbar.probe_none": "เครื่องนี้ใช้ไม่ได้สักแบบ ซีพียูจะเป็นคนทำ"
+    "seekbar.probe_none": "เครื่องนี้ใช้ไม่ได้สักแบบ ซีพียูจะเป็นคนทำ",
+    "settings.dashboard.open_at": "เปิดบทสนทนาแล้วอยู่ที่",
+    "settings.dashboard.open_at_unseen": "ข้อความใหม่อันแรก",
+    "settings.dashboard.open_at_newest": "ข้อความล่าสุด",
+    "settings.dashboard.open_at_last": "จุดที่ค้างไว้",
+    "settings.dashboard.open_at_help": "ถ้าไม่มีข้อความใหม่ จะเปิดที่ข้อความล่าสุด จุดที่ค้างไว้จำแยกในแต่ละเบราว์เซอร์",
+    "settings.dashboard.mark_seen": "นับว่าดูแล้วเมื่อ",
+    "settings.dashboard.mark_seen_scroll": "เลื่อนผ่าน",
+    "settings.dashboard.mark_seen_open": "เปิดแชต",
+    "settings.dashboard.mark_seen_manual": "ฉันกดเองเท่านั้น",
+    "settings.dashboard.mark_seen_help": "เลื่อนถึงข้อความไหน ข้อความก่อนหน้านั้นนับว่าดูแล้วทั้งหมด เหมือนใน Telegram ส่วนหน้าสื่อของแชตนับว่าดูแล้วเมื่อเห็นไฟล์ใหม่อันสุดท้าย",
+    "unseen.mark_new": "ทำเป็นยังไม่ได้ดู",
+    "unseen.marked_new": "ทำเป็นยังไม่ได้ดูแล้ว",
+    "unseen.nothing": "แชตนี้ยังไม่มีอะไร",
+    "unseen.line": "ข้อความใหม่",
+    "unseen.first": "ข้อความใหม่อันแรก",
+    "unseen.seen_to": "ดูแล้วถึงตรงนี้",
+    "unseen.new_from": "ยังไม่ได้ดูตั้งแต่ตรงนี้"
 }

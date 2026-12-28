@@ -166,6 +166,9 @@ you switch it on. Tools such as Faces or Backup are under **Settings → Tools**
   can read offline, search and export to HTML or JSON. One search looks
   through the saved messages of every chat and the spoken words of their
   videos and voice messages.
+- **[New-content badges](CONFIGURATION.md#new-content-badges)**: how much is new
+  in each chat. A conversation opens at the first new message, and the number
+  goes down as you scroll. Telegram's own read status is not touched.
 - **Comments** of a channel: *Comments…* on the channel's page adds its
   discussion group, where Telegram keeps every comment, as a chat (joining
   it when needed). Live monitoring and backfills then download the files

@@ -402,9 +402,21 @@ func (a *App) handleArchivedMessages(w http.ResponseWriter, r *http.Request) {
 	var (
 		list               []archivedView
 		hasOlder, hasNewer bool
-		err                error
 		jump               map[string]any
+		firstUnseen        int
 	)
+	// Before the page, so that nothing in it counts as shown that came later.
+	cursor, err := a.currentUnseenCursor(r.Context(), a.db.Reader)
+	if err == nil && before == 0 && after == 0 {
+		firstUnseen, err = a.firstUnseen(r.Context(), groupID)
+	}
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "message archive query failed")
+		return
+	}
+	if r.URL.Query().Get("unseen") == "1" {
+		at = archiveAnchor{message: firstUnseen}
+	}
 	if at.message > 0 || at.oldest || at.date != 0 {
 		var anchor int
 		var found bool
@@ -438,7 +450,7 @@ func (a *App) handleArchivedMessages(w http.ResponseWriter, r *http.Request) {
 		"messages": list, "hasOlder": hasOlder, "hasNewer": hasNewer,
 		"total": total, "deleted": deleted, "firstDate": first.Int64, "lastDate": last.Int64,
 		"enabled": archiveMessagesOn(cfg, groupID), "topics": a.archiveTopics(r.Context(), groupID),
-		"jump": jump,
+		"jump": jump, "firstUnseen": firstUnseen, "cursor": cursor,
 	})
 }
 

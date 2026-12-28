@@ -20,7 +20,7 @@ port to listen on and how to sit behind a proxy.
 | **Settings → Download** | Concurrent downloads (`download.concurrent`, 1–50, default 10, the starting point of the [adaptive concurrency](#advanced-settings)), attempts per file (`download.retries`, 1–20, default 5, counting the first), bandwidth limit (`download.maxSpeed` in bytes per second, 0 = unlimited), skip duplicates (`download.skipDuplicates`, off by default), [download order](#advanced-settings), [folders for forum topics](#folders-for-forum-topics) (`download.folderLayout`), [keep the computer awake](#keep-the-computer-awake) (`download.preventSleep`) |
 | **Settings → Size Limits** | Library size cap (`maxTotalSize`) and **Auto-rotate when full**, see [disk rotation](#advanced-settings) |
 | **Settings** (other sections) | Proxy (SOCKS5, SOCKS4, MTProxy), chats with one person in the chat list (**Allow DM downloads**, `allowDmDownloads`, off by default), dashboard and guest passwords, [people](#people) who see chosen chats, CSP and HTTPS policy, rescue mode, appearance |
-| **Settings → Dashboard** | Start page (`dashboard.startPage`: `viewer`, `groups`, `queue` or `last`), open chats as media or conversation (`dashboard.chatView`; a chat can override it with `defaultView`), your own sidebar folders (`dashboard.folders`: `[{id, name, chats: [chat ids]}]`, in display order), and defaults for chats added from now on (`newChatDefaults: {filters: {photos, videos, …}, archiveMessages}`; existing chats are not changed), and the sidebar's [new-content badges](#new-content-badges) (`dashboard.unseenBadges`: `unified` (default), `separate`, `both` or `none`) |
+| **Settings → Dashboard** | Start page (`dashboard.startPage`: `viewer`, `groups`, `queue` or `last`), open chats as media or conversation (`dashboard.chatView`; a chat can override it with `defaultView`), your own sidebar folders (`dashboard.folders`: `[{id, name, chats: [chat ids]}]`, in display order), and defaults for chats added from now on (`newChatDefaults: {filters: {photos, videos, …}, archiveMessages}`; existing chats are not changed), and the sidebar's [new-content badges](#new-content-badges) (`dashboard.unseenBadges`: `unified` (default), `separate`, `both` or `none`; `dashboard.openAt`: `unseen` (default), `newest` or `last`; `dashboard.markSeen`: `scroll` (default), `open` or `manual`) |
 | **Settings → Advanced → Forward protection** | Protect forwarded copies by default (`forwarding.protect`); a chat can override it |
 | **Chats → a chat** | Monitor on/off, media types, [rules](#download-rules) (`rules`), senders, forum topics and their folder layout (`folderLayout`), [Save all messages](#message-archive) (`archiveMessages`), **Comments…** on a channel (adds its discussion group as a chat with `commentsOf: "<channel id>"`, so the channel's posts copied into the group are skipped), [import an existing folder](#import-an-existing-collection), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
 | **Settings → Tools → Library health** | Duplicates and look-alikes, thumbnails, seekbar previews, video faststart |
@@ -366,10 +366,27 @@ and rescans do not repair these entries themselves.
 The sidebar can show what arrived in each chat since you last looked: messages
 (from [Save all messages](#message-archive)), photos, videos, audio and other
 files. **Settings → Dashboard → New content badges** shows one total, a count
-per type, both, or nothing. Opening a chat's media view marks its files as
-seen, and its conversation view marks its messages as seen. Right-click a chat
-(long-press on Android, the ⋮ menu inside a chat on iPhone) for **Mark as
-seen**. The sidebar header has **New only** and **Mark all as seen**. This is
+per type, both, or nothing.
+
+**A conversation opens at** (`dashboard.openAt`) the first new message, with the
+line *New messages* above it, at the newest message, or where you left it in this
+browser. When it opens somewhere else, **First new message** brings you there.
+
+![A conversation opened at the first new message](screenshots/new-messages.webp)
+
+**New becomes seen** (`dashboard.markSeen`):
+
+- **As I scroll past it**: of 100 new messages the badge says 70 after you have
+  read 30. A message on screen makes everything written before it seen, files
+  included, so going straight to the newest one makes all of them seen, as in
+  Telegram. A search or a single topic changes nothing. The media page counts as
+  seen once its last new file came into view (newest first, without a filter).
+- **When I open the chat**: at once. The media page does it for files only.
+- **Only when I say so**.
+
+The ⋮ menu of a message has **Seen up to here** and **New from here**. Right-click
+a chat (long-press on Android) for **Mark as seen** or **Mark as new**; inside a
+chat, **Mark as seen** is in the header (⋮ on phones). The sidebar header has **New only** and **Mark all as seen**. This is
 kept by the server, so it survives restarts and is the same in every browser.
 It never changes what is read in Telegram. After an upgrade, everything already
 in the library counts as seen.

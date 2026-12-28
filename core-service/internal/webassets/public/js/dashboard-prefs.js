@@ -7,6 +7,8 @@
 //       folders:   [{ id, name, chats: [groupId, …] }],       // custom sidebar folders
 //       hideFolderedChats: bool,                              // drop them from type sections
 //       unseenBadges: 'separate' | 'unified' | 'both' | 'none', // sidebar new-content badges (#148)
+//       openAt:    'unseen' | 'newest' | 'last',              // where a conversation opens (#159)
+//       markSeen:  'scroll' | 'open' | 'manual',              // what takes the badges away (#159)
 //   }
 //   config.newChatDefaults = { filters: {photos: bool, …}, archiveMessages: bool }
 //
@@ -117,6 +119,16 @@ export function hideFolderedChats() {
 export const UNSEEN_BADGE_MODES = ['separate', 'unified', 'both', 'none'];
 export function getUnseenBadges() {
     return UNSEEN_BADGE_MODES.includes(_dashboard.unseenBadges) ? _dashboard.unseenBadges : 'unified';
+}
+
+export const OPEN_AT = ['unseen', 'newest', 'last'];
+export function getOpenAt() {
+    return OPEN_AT.includes(_dashboard.openAt) ? _dashboard.openAt : 'unseen';
+}
+
+export const MARK_SEEN = ['scroll', 'open', 'manual'];
+export function getMarkSeen() {
+    return MARK_SEEN.includes(_dashboard.markSeen) ? _dashboard.markSeen : 'scroll';
 }
 
 /** Custom folders, sanitised: [{id, name, chats: [string]}]. */
@@ -342,6 +354,10 @@ function _paintDashboardSettings() {
     if (hide) hide.checked = hideFolderedChats();
     const ub = document.getElementById('dash-unseen-badges');
     if (ub) ub.value = getUnseenBadges();
+    const oa = document.getElementById('dash-open-at');
+    if (oa) oa.value = getOpenAt();
+    const ms = document.getElementById('dash-mark-seen');
+    if (ms) ms.value = getMarkSeen();
     const nd = getNewChatDefaults();
     for (const el of document.querySelectorAll('[data-new-chat-filter]')) {
         el.checked = nd.filters[el.dataset.newChatFilter] === true;
@@ -441,6 +457,12 @@ function _wireDashboardSettings() {
                 const v = UNSEEN_BADGE_MODES.includes(t.value) ? t.value : 'unified';
                 await updateDashboard((d) => {
                     d.unseenBadges = v;
+                });
+                _saved();
+            } else if (t.id === 'dash-open-at' || t.id === 'dash-mark-seen') {
+                const v = t.value;
+                await updateDashboard((d) => {
+                    d[t.id === 'dash-open-at' ? 'openAt' : 'markSeen'] = v;
                 });
                 _saved();
             } else if (t.id === 'dash-hide-foldered') {

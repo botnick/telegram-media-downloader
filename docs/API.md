@@ -341,7 +341,7 @@ Saved text of chats with `archiveMessages` on (see
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/chats/{id}/messages` | Admin | Saved messages, oldest first in the page. Query: `limit` (1–200, default 60), `before` / `after` (message ID), `topic` (forum topic ID), `q` (search text). Jump instead of paging with `around=<message id>` (page centred on it), `date=<unix seconds>` (first message at or after it) or `oldest=1`; these add `jump: {anchor, found}`, where `found` is false when that message was never saved. Returns `messages`, `hasOlder`, `hasNewer`, `total`, `deleted`, `firstDate`, `lastDate`, `enabled` and the chat's `topics`. Each message carries its `media` (downloaded files with `id`, `fullPath`, `type`, `storage`) a short `reply` preview and `edits`, the number of earlier texts. |
+| `GET` | `/api/chats/{id}/messages` | Admin | Saved messages, oldest first in the page. Query: `limit` (1–200, default 60), `before` / `after` (message ID), `topic` (forum topic ID), `q` (search text). Jump instead of paging with `around=<message id>` (page centred on it), `date=<unix seconds>` (first message at or after it), `oldest=1` or `unseen=1` (around the first new message; the newest page without one); these add `jump: {anchor, found}`, where `found` is false when that message was never saved. Returns `messages`, `hasOlder`, `hasNewer`, `total`, `deleted`, `firstDate`, `lastDate`, `enabled` and the chat's `topics`. Each message carries its `media` (downloaded files with `id`, `fullPath`, `type`, `storage`) a short `reply` preview and `edits`, the number of earlier texts. Without `before` / `after`, `firstUnseen` is the first new message (0: none). `cursor` goes into `upTo` of `/seen`. |
 | `GET` | `/api/messages/search` | Admin | Search the saved messages of every chat and the spoken words and visible text of their files, newest first. Query: `q` (at least 2 characters; words in any order, `"exact phrases"`), `show` (`edited` or `deleted`: only those, newest change first; `q` may then be empty), `chat` (chat ID), `from` / `to` (unix seconds, `to` not included), `limit` (1–100, default 40), `before` (the `next` of the previous page). Returns `messages` (`groupId`, `id`, `date`, sender, `snippet`, media, `deleted`; with `show` also `changedAt` and `earlier`, the text before the last edit; for spoken words `speech: true`, `at` in milliseconds, `fileId`, `path` and `archive`, whether the message itself is saved; for text in a picture or video the same with `picture: true`), `next` (empty on the last page) and `terms`; the first page adds `total` and `chats` (`groupId`, `count`), which ignore `chat`. |
 | `GET` | `/api/chats/{id}/messages/{message}/edits` | Admin | Every text a saved message had, oldest first: `texts` with `date`, `replacedAt` (`0` for the current one), `text` and `entities`. |
 | `GET` | `/api/chats/{id}/messages/export?format=json\|html` | Admin | Download the whole archive of one chat, oldest first. |
@@ -408,8 +408,17 @@ message count; `all` clears both. `upTo` is clamped to the current end of the
 library; omitted or 0 means "everything so far". A chat marked for the first
 time starts from the baseline for the other scope.
 
+With `message` (a message id) instead of `scope`, that message and everything
+written before it is seen, files included, as far as it was here at `upTo`. An id
+before the one already read changes nothing.
+
 `400` for an unknown scope or an empty/oversized id. Response:
 `{"success": true, "groupId": "...", "scope": "all"}`.
+
+#### POST /api/chats/{id}/unseen
+
+`{"message": 1234}` makes that message and everything after it new again; without
+it, the last one of the chat. `404` when the chat has nothing.
 
 #### POST /api/chats/seen-all
 
@@ -430,6 +439,8 @@ re-reads the counts on either event (debounced ~1.5 s).
 #### Dashboard preference
 
 `config.dashboard.unseenBadges`: `"unified"` (default) | `"separate"` | `"both"` | `"none"` — how the sidebar shows the counts (Settings → Dashboard → New content badges). The "New only" sidebar filter is a per-browser setting (`localStorage tgdl.sidebar.unseenOnly`).
+
+`config.dashboard.openAt`: `"unseen"` (default) | `"newest"` | `"last"`, and `config.dashboard.markSeen`: `"scroll"` (default) | `"open"` | `"manual"`; see [New-content badges](CONFIGURATION.md#new-content-badges).
 
 ## Downloads and library
 

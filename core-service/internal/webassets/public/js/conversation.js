@@ -13,6 +13,8 @@ import { showEdits } from './message-edits.js';
 import { telegramTarget, telegramMenuItems, queueTelegramDownload } from './media-actions.js';
 import { openActionMenu, closeTileMenu, actionMenuOwner } from './gallery-tile-menu.js';
 import { assistantReady } from './assistant.js';
+import { getOpenAt, getMarkSeen, loadDashboardPrefs } from './dashboard-prefs.js';
+import { unseenCount, markReadTo, markUnseen, markChatSeen, keptUnseen } from './sidebar-unseen.js';
 import { chatTranslated, setChatTranslated, targetLang, setTargetLang, languageChoices, translationOf, translateOne, screenTranslator } from './translate.js';
 
 let cur = null; // { groupId, name, messages, hasOlder, hasNewer, total, deleted, enabled, topics, q, topic, firstDate, lastDate }
@@ -528,6 +530,10 @@ function mergeAlbums(list) {
 // Messages by one sender less than this apart form one run.
 const RUN_GAP_SEC = 10 * 60;
 
+// The first new message when the chat was opened has a line above it, which
+// stays while the page is read.
+const opensNew = (m) => !!cur.newFrom && (m.id === cur.newFrom || !!m.parts?.includes(cur.newFrom));
+
 function listHtml(messages) {
     const showTopic = !cur.topic && (cur.topics || []).length > 1;
     const list = mergeAlbums(messages);
@@ -547,7 +553,8 @@ function listHtml(messages) {
             a.senderId === b.senderId &&
             senderLabel(a) === senderLabel(b) &&
             Math.abs(b.date - a.date) <= RUN_GAP_SEC &&
-            (!showTopic || a.topicId === b.topicId)
+            (!showTopic || a.topicId === b.topicId) &&
+            !opensNew(list[Math.max(i, j)])
         );
     };
     let html = '';
@@ -557,6 +564,7 @@ function listHtml(messages) {
         if (i === 0 || days[i] !== days[i - 1]) {
             html += `${i ? '</section>' : ''}<section class="cv-daygroup"><div class="cv-day"><span>${escapeHtml(days[i])}</span></div>`;
         }
+        if (opensNew(m)) html += `<div class="cv-new" data-cv-new role="separator"><span>${escapeHtml(i18nT('unseen.line', 'New messages'))}</span></div>`;
         html += m.service
             ? `<div class="cv-svc${m.deleted ? ' is-deleted' : ''}" id="cv-m${m.id}" data-id="${m.id}"><span>${escapeHtml(serviceLabel(m))}</span></div>`
             : bubbleHtml(m, showTopic, { first: !sameRun(i - 1, i), last: !sameRun(i, i + 1), avatars });
@@ -627,7 +635,7 @@ function render() {
             }
             ${cur.hasNewer && cur.messages.length ? `<div class="cv-more"><button type="button" class="cv-btn" data-cv-newer>${escapeHtml(i18nT('messages.newer', 'Load newer messages'))}</button></div>` : ''}
         </div>
-        <div class="cv-bottom"><button type="button" class="cv-newest" data-cv-newest title="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}" aria-label="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}"><i class="ri-arrow-down-s-line" aria-hidden="true"></i></button></div>`;
+        <div class="cv-bottom"><button type="button" class="cv-to-new" data-cv-to-new><i class="ri-arrow-up-line" aria-hidden="true"></i><span></span></button><button type="button" class="cv-newest" data-cv-newest title="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}" aria-label="${escapeHtml(i18nT('messages.jump.newest', 'Newest'))}"><i class="ri-arrow-down-s-line" aria-hidden="true"></i></button></div>`;
     watchNewer();
     watchView();
     syncNewestButton();
@@ -642,6 +650,135 @@ function syncNewestButton() {
     const show = cur.messages.length > 0 && (away || cur.hasNewer);
     btn.classList.toggle('is-shown', show);
     btn.tabIndex = show ? 0 : -1;
+    // The way to the first new message, until its line was on screen.
+    const line = root().querySelector('[data-cv-new]');
+    if (line && line.getBoundingClientRect().bottom > area.getBoundingClientRect().top && line.getBoundingClientRect().top < area.getBoundingClientRect().bottom) cur.newShown = true;
+    const toNew = root().querySelector('[data-cv-to-new]');
+    const want = !!cur.newFrom && !cur.newShown;
+    if (want) toNew.querySelector('span').textContent = i18nT('unseen.first', 'First new message');
+    toNew.classList.toggle('is-shown', want);
+    toNew.tabIndex = want ? 0 : -1;
+}
+
+// ---- What was read (#159) ---------------------------------------------
+
+// Messages an export brought from before a group became a supergroup are
+// numbered from here on, and were written before all others.
+const OLD_IDS = 2e9;
+const place = (id) => (id >= OLD_IDS ? id - 2 * OLD_IDS : id);
+
+let readTimer = 0;
+function noteReading() {
+    if (!cur || readTimer || root().classList.contains('hidden')) return;
+    readTimer = setTimeout(() => {
+        readTimer = 0;
+        void reading();
+    }, 500);
+}
+
+// The last message whose end is on screen; of one taller than the screen,
+// whose half is.
+function lastOnScreen() {
+    const area = document.getElementById('content-area');
+    if (!area) return 0;
+    const { top, bottom, height } = area.getBoundingClientRect();
+    let id = 0;
+    for (const el of root().querySelectorAll('.cv-list [data-id]')) {
+        const r = el.getBoundingClientRect();
+        if (r.top >= bottom) break;
+        if (r.bottom <= bottom + 2 || (r.height > height && r.top < top + height / 2)) {
+            id = Number(el.dataset.id);
+            for (const part of (el.dataset.parts || '').split(' ')) if (place(Number(part)) > place(id)) id = Number(part);
+        }
+    }
+    return id;
+}
+
+function firstOnScreen() {
+    const area = document.getElementById('content-area');
+    if (!area) return null;
+    const { top } = area.getBoundingClientRect();
+    for (const el of root().querySelectorAll('.cv-list [data-id]')) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom > top + 70) return { id: Number(el.dataset.id), at: Math.round(r.top - top) };
+    }
+    return null;
+}
+
+async function reading() {
+    if (!cur?.loaded || root().classList.contains('hidden') || document.visibilityState === 'hidden') return;
+    const area = document.getElementById('content-area');
+    const atEnd = !cur.hasNewer && area.scrollHeight - area.scrollTop - area.clientHeight < 40;
+    if (!cur.q && !cur.topic) rememberPlace(cur.groupId, atEnd ? null : firstOnScreen());
+    // In a search or one topic, what is before a message was not on screen.
+    if (cur.q || cur.topic || getMarkSeen() !== 'scroll' || !unseenCount(cur.groupId) || keptUnseen(cur.groupId)) return;
+    const id = lastOnScreen();
+    if (!id || (cur.readTo && place(id) <= place(cur.readTo))) return;
+    const now = cur;
+    const before = now.readTo;
+    now.readTo = id;
+    try {
+        await markReadTo(now.groupId, id, now.cursor);
+    } catch {
+        now.readTo = before; // the next scroll tries again
+    }
+}
+
+// Where each conversation was left, in this browser; none: at its end.
+const PLACES_KEY = 'tgdl.cv.places';
+function places() {
+    try {
+        return JSON.parse(localStorage.getItem(PLACES_KEY)) || {};
+    } catch {
+        return {};
+    }
+}
+function rememberPlace(gid, at) {
+    const all = places();
+    if (!at && !all[gid]) return;
+    delete all[gid]; // the latest last
+    if (at) all[gid] = [at.id, at.at];
+    const keys = Object.keys(all);
+    for (const k of keys.slice(0, Math.max(0, keys.length - 200))) delete all[k];
+    try {
+        localStorage.setItem(PLACES_KEY, JSON.stringify(all));
+    } catch {
+        /* private mode */
+    }
+}
+
+function scrollToNew(smooth = false) {
+    const line = root().querySelector('[data-cv-new]');
+    const area = document.getElementById('content-area');
+    if (!line || !area) return false;
+    area.scrollTo({ top: area.scrollTop + line.getBoundingClientRect().top - area.getBoundingClientRect().top - 110, behavior: smooth ? 'smooth' : 'auto' });
+    return true;
+}
+
+// Messages that arrive while the end of the conversation is open are added.
+async function addArrived() {
+    const last = cur?.messages[cur.messages.length - 1];
+    if (!last || !cur.loaded || cur.hasNewer || cur.q || cur.topic || busy || !unseenCount(cur.groupId)) return;
+    if (root().classList.contains('hidden') || root().contains(document.activeElement?.closest('input, select')) || actionMenuOwner()) return;
+    const now = cur;
+    busy = true;
+    try {
+        const r = await load({ after: last.id });
+        if (cur !== now || !(r.messages || []).length) return;
+        cur.messages = [...cur.messages, ...r.messages];
+        cur.hasNewer = !!r.hasNewer;
+        cur.cursor = r.cursor;
+        if (!cur.newFrom && !keptUnseen(cur.groupId)) {
+            cur.newFrom = r.messages.find((m) => !m.service)?.id || 0;
+            cur.newShown = true; // right below: no button needed
+        }
+        render0();
+    } catch {
+        /* the next arrival tries again */
+    } finally {
+        busy = false;
+        noteReading();
+    }
 }
 
 function download(format) {
@@ -712,28 +849,30 @@ function watchNewer() {
 
 // One page of the archive. At most one of before / after / around / date /
 // oldest is set; with none the newest page comes back.
-async function load({ before = 0, after = 0, around = 0, date = 0, oldest = false } = {}) {
+async function load({ before = 0, after = 0, around = 0, date = 0, oldest = false, unseen = false } = {}) {
     const params = new URLSearchParams({ limit: '80' });
     if (before) params.set('before', String(before));
     else if (after) params.set('after', String(after));
     else if (around) params.set('around', String(around));
     else if (date) params.set('date', String(date));
     else if (oldest) params.set('oldest', '1');
+    else if (unseen) params.set('unseen', '1');
     if (cur.q) params.set('q', cur.q);
     if (cur.topic) params.set('topic', String(cur.topic));
     const r = await api.get(`/api/chats/${encodeURIComponent(cur.groupId)}/messages?${params}`);
     return r;
 }
 
-async function refresh({ keepBottom = true } = {}) {
+async function refresh({ keepBottom = true, unseen = false } = {}) {
     try {
-        const r = await load();
+        const r = await load({ unseen });
         applyPage(r);
     } catch (e) {
         showToast(e?.data?.error || e?.message || i18nT('messages.load_failed', 'Could not load messages'), 'error');
         cur.messages = [];
     }
     render();
+    if (unseen && scrollToNew()) return;
     if (keepBottom) {
         const area = document.getElementById('content-area');
         if (area) area.scrollTop = area.scrollHeight;
@@ -751,7 +890,11 @@ function applyPage(r) {
         topics: r.topics || [],
         firstDate: r.firstDate || 0,
         lastDate: r.lastDate || 0,
+        cursor: r.cursor,
+        loaded: true,
     });
+    // Once per visit: reading on does not move the line.
+    if (cur.newFrom == null) cur.newFrom = r.firstUnseen || 0;
 }
 
 function loadFailed(e) {
@@ -814,6 +957,7 @@ async function loadNewer() {
         const have = new Set(cur.messages.map((m) => m.id));
         cur.messages = [...cur.messages, ...(r.messages || []).filter((m) => !have.has(m.id))];
         cur.hasNewer = !!r.hasNewer;
+        cur.cursor = r.cursor;
     } catch (e) {
         loadFailed(e);
         return;
@@ -1003,6 +1147,22 @@ function render0() {
     if (area) area.scrollTop = top;
 }
 
+async function seenTo(id) {
+    try {
+        await api.post(`/api/chats/${encodeURIComponent(cur.groupId)}/seen`, { message: id, upTo: cur.cursor || {} });
+        cur.readTo = id;
+        showToast(i18nT('unseen.marked_one', 'Marked as seen'), 'success');
+    } catch (e) {
+        showToast(e?.data?.error || e?.message || 'Failed', 'error');
+    }
+}
+
+async function newFrom(id) {
+    if (!(await markUnseen(cur.groupId, id)) || !cur) return;
+    Object.assign(cur, { newFrom: id, newShown: true, readTo: 0 });
+    render0();
+}
+
 // The ⋮ menu of a bubble: open / copy the message link, then per file
 // verify / redownload and per missing part download.
 function messageMenuItems(bubbleId) {
@@ -1015,6 +1175,11 @@ function messageMenuItems(bubbleId) {
         const shown = translationFor(bubble);
         if (!shown) items.push({ icon: 'ri-translate-2', label: i18nT('tr.message', 'Translate'), run: () => translateMessage(bubble.id) });
         else if (!shown.busy) items.push({ icon: 'ri-translate-2', label: flipped.has(id) ? i18nT('tr.show', 'Show translation') : i18nT('tr.show_original', 'Show original'), run: () => flipText(id) });
+    }
+    if (state.role === 'admin') {
+        const last = [bubble.id, ...(bubble.parts || [])].reduce((a, b) => (place(b) > place(a) ? b : a));
+        if (unseenCount(cur.groupId)) items.push({ icon: 'ri-check-double-line', label: i18nT('unseen.seen_to', 'Seen up to here'), run: () => seenTo(last) });
+        items.push({ icon: 'ri-notification-badge-line', label: i18nT('unseen.new_from', 'New from here'), run: () => newFrom(bubble.id) });
     }
     const files = bubble.media || [];
     const many = files.length + (bubble.pending || []).length > 1;
@@ -1054,10 +1219,17 @@ function wire() {
     document.getElementById('content-area')?.addEventListener(
         'scroll',
         () => {
-            if (cur && !el.classList.contains('hidden')) syncNewestButton();
+            if (!cur || el.classList.contains('hidden')) return;
+            syncNewestButton();
+            noteReading();
         },
         { passive: true },
     );
+    document.addEventListener('visibilitychange', noteReading);
+    window.addEventListener('tgdl:unseen', () => {
+        noteReading();
+        void addArrived();
+    });
     el.addEventListener('click', (e) => {
         if (!cur) return;
         const t = e.target;
@@ -1082,6 +1254,11 @@ function wire() {
             e.stopPropagation();
             if (actionMenuOwner() === menu) return void closeTileMenu();
             return void openActionMenu(pageMenuItems(), { anchor: menu, label: i18nT('messages.menu', 'Jump and export') });
+        }
+        if (t.closest('[data-cv-to-new]')) {
+            if (scrollToNew(true)) return;
+            Object.assign(cur, { q: '', topic: 0, dateValue: '' });
+            return void jumpLoad({ around: cur.newFrom }).then(() => scrollToNew());
         }
         if (t.closest('[data-cv-newest]')) {
             cur.dateValue = '';
@@ -1150,6 +1327,7 @@ export async function showConversation({ groupId, name }) {
         single.clear();
         stopTranslator();
     }
+    Object.assign(cur, { newFrom: null, newShown: false, readTo: 0, loaded: false });
     // Deep link: #/messages/<groupId>?msg=<messageId> opens centred on it.
     const msg = Number(getActiveRoute()?.query?.msg || 0);
     render();
@@ -1158,8 +1336,28 @@ export async function showConversation({ groupId, name }) {
         cur.topic = 0;
         cur.dateValue = '';
         const jump = await jumpLoad({ around: msg });
-        if (jump?.found === true && !jump.filtered) return;
+        if (jump?.found === true && !jump.filtered) return void opened();
         if (jump) notArchived();
     }
-    await refresh();
+    const now = cur;
+    await loadDashboardPrefs();
+    if (cur !== now) return;
+    const at = getOpenAt();
+    const left = at === 'last' && !cur.q && !cur.topic ? places()[cur.groupId] : null;
+    if (at === 'unseen' && !cur.q && !cur.topic) {
+        await refresh({ unseen: true });
+    } else if (left && (await jumpLoad({ around: left[0] }))?.found) {
+        const area = document.getElementById('content-area');
+        const el = msgEl(left[0]);
+        el?.classList.remove('is-flash');
+        if (el) area.scrollTop += el.getBoundingClientRect().top - area.getBoundingClientRect().top - left[1];
+    } else await refresh();
+    if (cur === now) opened();
+}
+
+// The page is there. New content becomes seen as the settings say.
+function opened() {
+    if (getMarkSeen() === 'open' && unseenCount(cur.groupId) && !keptUnseen(cur.groupId)) void markChatSeen(cur.groupId, 'all');
+    syncNewestButton();
+    noteReading();
 }
