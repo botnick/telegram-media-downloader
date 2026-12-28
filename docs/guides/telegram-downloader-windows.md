@@ -10,7 +10,7 @@ nav_order: 5
 Telegram Media Downloader runs natively on **Windows 10 and 11** (x64 and
 ARM64). It is one program, `tgdl-server.exe`; you use it from your browser at
 `http://localhost:3000`, and other devices on your network (phone, tablet) can
-use it too.
+use it too, if the Windows firewall lets them in.
 
 ## Install with Scoop (recommended)
 
@@ -44,5 +44,6 @@ downloads stay in `~\scoop\persist\tgdl-server\data`.
 ## Then
 
 [Sign in with a QR code and pick the channels to download](download-telegram-channel.md#2-sign-in-with-your-telegram-account).
-To keep it running after reboots, start it from Task Scheduler or use Docker
-Desktop with the [Compose file](../DEPLOY.md#docker-compose).
+To have it start by itself when you sign in to Windows, run `tgdl-server --tray` (with Scoop:
+**tgdl-server (tray)** in the Start menu) and tick **Start with Windows** in the
+menu of its [icon beside the clock](../CONFIGURATION.md#windows-notification-area-icon).

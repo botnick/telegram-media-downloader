@@ -1,6 +1,6 @@
 ---
 title: "Guides"
-description: "Step-by-step guides: download every video from a Telegram channel, back up channels and groups, and choose the right Telegram downloader."
+description: "Step-by-step guides: download the videos of a Telegram channel, back up channels and groups, and choose the right Telegram downloader."
 nav_order: 1.5
 has_children: true
 ---
