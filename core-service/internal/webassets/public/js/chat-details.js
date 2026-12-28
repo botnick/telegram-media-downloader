@@ -1275,6 +1275,11 @@ ${dashboardSectionHtml(g)}
             </div>
         </section>
 
+        <section class="cd-section" aria-labelledby="cd-h-archive">
+            <h3 id="cd-h-archive" class="cd-heading">${escapeHtml(i18nT('ar.heading', 'Archive'))}</h3>
+            <div id="cd-archive" class="cd-card"></div>
+        </section>
+
         <section id="cd-danger" class="cd-section ${g || Number(cur.stats?.totalFiles) > 0 ? '' : 'hidden'}" aria-labelledby="cd-h-danger">
             <h3 id="cd-h-danger" class="cd-heading cd-heading--danger">${escapeHtml(i18nT('chat.section.danger', 'Danger zone'))}</h3>
             <div class="cd-card cd-danger">
@@ -1298,6 +1303,7 @@ ${dashboardSectionHtml(g)}
                 </div>
             </div>
         </section>`;
+    void import('./archive-rules.js').then((m) => m.mountChatArchive(document.getElementById('cd-archive'), cur?.id));
     initAllSearchSelects(el);
     const topicsList = document.getElementById('topics-list');
     if (topicsList) {

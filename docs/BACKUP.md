@@ -155,6 +155,32 @@ original is deleted. A file that an enabled mirror has not copied yet is skipped
 also while that destination is paused or locked; move it again after the backup
 caught up. An existing different file at the destination is not overwritten.
 
+A whole chat goes with *Archive the files of this chat*: right-click it in the
+sidebar (long-press on Android), or use ⋮ in its conversation or, on phones, in
+its header.
+
+**Archive by itself** (3.75). On the *Archive locations* card choose where files
+go, how many days after the download (at once to a year), and which types. This
+holds for every chat; a chat can have its own rule under **Chats → a chat →
+Archive**, or stay out of it. *Choose chats* sets one rule for several.
+
+- The server looks every ten minutes. While a location is not connected its files
+  wait here (*Waiting* says how many), and go on within a minute after it is back.
+- *Only at certain hours* keeps the moving to a part of the day, by the server's
+  clock.
+- It is the same move as by hand: the original goes only after the copy was
+  compared. Files a mirror has not copied yet wait for it.
+- A move you start goes first. A file that cannot be moved is listed with the
+  reason and tried again after 6 hours, or with *Try again*. Nothing is moved when
+  less than 256 MB would stay free at the location.
+- What you restore stays in the downloads folder until you archive it yourself.
+- *What was moved* lists the last jobs. Up to 100 are kept.
+- Face recognition, speech to text and the like read a file at the archive, too,
+  but only while it is connected. With a drive that is often away, leave them a
+  few days.
+
+![Archiving by itself, with a rule for all chats and one for a single chat](screenshots/archive-by-itself.webp)
+
 **Connected or not.** A location counts as connected while its folder and the
 `.tgdl-archive` marker are present. Archived files open from the drive while
 it is connected; tiles show an *Archived* badge. When the drive is unplugged
@@ -178,7 +204,7 @@ into the downloads folder, checked, and removed from the archive. The drive
 must be connected.
 
 **Remove a location.** *Remove* forgets the location only when no files are
-archived there; restore them first. Removing it deletes nothing on the drive.
+archived there and no rule sends files to it; restore them first. Removing it deletes nothing on the drive.
 
 Archived files are not part of the backup mirror or snapshots, since they no
 longer live in the downloads folder. Back up the archive drive separately if

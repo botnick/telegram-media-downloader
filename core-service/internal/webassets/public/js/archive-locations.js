@@ -13,6 +13,7 @@ import { api } from './api.js';
 import { showToast, escapeHtml, formatBytes } from './utils.js';
 import { openSheet, confirmSheet } from './sheet.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
+import { loadRules, rulesHtml, waitingAt, wireRules } from './archive-rules.js';
 
 let card = null;
 let locations = [];
@@ -27,6 +28,7 @@ function jobLine(j) {
     if (!j || !j.kind) return '';
     const kind = {
         move: i18nT('archive.job.move', 'Moving to archive'),
+        auto: i18nT('archive.job.move', 'Moving to archive'),
         restore: i18nT('archive.job.restore', 'Restoring from archive'),
         scan: i18nT('archive.job.scan', 'Scanning for moved files'),
     }[j.kind] || j.kind;
@@ -49,6 +51,7 @@ function jobLine(j) {
             ${j.error ? `<div>${escapeHtml(j.error)}</div>` : ''}
             ${errors ? `<ul class="list-disc ml-4 mt-1">${errors}</ul>` : ''}
         </div>
+        ${j.running && j.kind !== 'auto' ? `<button type="button" class="cr-link text-xs ml-auto" data-ar-stop>${escapeHtml(i18nT('ar.stop', 'Stop'))}</button>` : ''}
     </div>`;
 }
 
@@ -63,7 +66,8 @@ function render() {
                     <span class="text-[11px] px-1.5 py-0.5 rounded ${l.online ? 'bg-tg-green/15 text-tg-green' : 'bg-tg-orange/15 text-tg-orange'}">${escapeHtml(l.online ? i18nT('archive.online', 'Connected') : i18nT('archive.offline', 'Not connected'))}</span>
                 </div>
                 <div class="text-xs text-tg-textSecondary truncate font-mono">${escapeHtml(l.path)}</div>
-                <div class="text-xs text-tg-textSecondary">${escapeHtml(i18nTf('archive.files', { n: l.files || 0, size: formatBytes(l.bytes || 0) }, `${l.files || 0} files · ${formatBytes(l.bytes || 0)}`))}</div>
+                <div class="text-xs text-tg-textSecondary">${escapeHtml(i18nTf('archive.files', { n: l.files || 0, size: formatBytes(l.bytes || 0) }, `${l.files || 0} files · ${formatBytes(l.bytes || 0)}`))}${l.free != null ? ` · ${escapeHtml(i18nTf('ar.free', { size: formatBytes(l.free) }, `Free: ${formatBytes(l.free)}`))}` : ''}</div>
+                ${waitingAt(l.id) ? `<div class="text-xs text-tg-textSecondary">${escapeHtml(waitingAt(l.id))}</div>` : ''}
             </div>
             <div class="flex items-center gap-2 shrink-0">
                 <button type="button" class="tg-btn-secondary text-xs px-2.5 py-1" data-ar-scan="${escapeHtml(l.id)}" ${l.online ? '' : 'disabled'} title="${escapeHtml(i18nT('archive.scan_help', 'Find files you moved here yourself and keep their library entries'))}">${escapeHtml(i18nT('archive.scan', 'Scan'))}</button>
@@ -83,7 +87,8 @@ function render() {
             </button>
         </div>
         <div class="mt-3">${rows || `<p class="text-xs text-tg-textSecondary">${escapeHtml(i18nT('archive.empty', 'No archive locations yet.'))}</p>`}</div>
-        ${jobLine(job)}`;
+        ${jobLine(job)}
+        ${rulesHtml(locations)}`;
 }
 
 export async function loadLocations() {
@@ -91,6 +96,7 @@ export async function loadLocations() {
         const r = await api.get('/api/archive-locations');
         locations = r?.locations || [];
         job = r?.job || null;
+        if (card?.isConnected) await loadRules();
     } catch {
         locations = [];
     }
@@ -98,7 +104,7 @@ export async function loadLocations() {
     return locations;
 }
 
-function openAdd() {
+export function openAdd(added = loadLocations) {
     const box = document.createElement('form');
     box.className = 'aw-form';
     box.noValidate = true;
@@ -125,7 +131,7 @@ function openAdd() {
             });
             handle.close();
             showToast(i18nT('archive.added', 'Archive location added'), 'success');
-            loadLocations();
+            added();
         } catch (ex) {
             err.textContent = errText(ex);
             err.classList.remove('hidden');
@@ -165,10 +171,12 @@ function wireWS() {
     wsWired = true;
     ws.on('archive_job', (m) => {
         job = m?.job || m?.payload?.job || job;
-        render();
+        // Not while somebody chooses something in the card.
+        if (!card?.contains(document.activeElement?.closest('select, input'))) render();
         if (job && !job.running) {
             loadLocations();
             window.dispatchEvent(new CustomEvent('tgdl:archive-changed'));
+            if (job.kind === 'auto') return; // nobody waits for it
             const msg = i18nTf(
                 'archive.job.done_toast',
                 { done: job.done || 0, failed: job.failed || 0 },
@@ -256,10 +264,12 @@ export async function init() {
         card.addEventListener('click', (e) => {
             const scanBtn = e.target.closest('[data-ar-scan]');
             const removeBtn = e.target.closest('[data-ar-remove]');
-            if (e.target.closest('[data-ar-add]')) openAdd();
+            if (e.target.closest('[data-ar-stop]')) void api.post('/api/archive-job/stop', {}).catch(() => {});
+            else if (e.target.closest('[data-ar-add]')) openAdd();
             else if (scanBtn) scan(scanBtn.dataset.arScan);
             else if (removeBtn) remove(removeBtn.dataset.arRemove);
         });
+        wireRules(card, () => locations, render);
     }
     await loadLocations();
 }

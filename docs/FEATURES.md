@@ -306,7 +306,8 @@ below. All of it can be wrong: look before you delete or rely on it.
 - [Archive locations](BACKUP.md#archive-locations): move files to an external
   drive or NAS folder with a verified copy. They stay in the library with an
   *Archived* badge, are never downloaded again, and keep their entries while
-  the drive is unplugged.
+  the drive is unplugged. Files can go there by themselves some days after the
+  download, with one rule for all chats or a chat's own.
 - [Cluster mode](CLUSTER.md): pair instances, browse and stream each other's
   files, peer thumbnails, and a cross-peer duplicate sweep with conflict
   resolution (Tools → Backup & sync → Cluster).

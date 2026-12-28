@@ -35,6 +35,7 @@ type ArchiveLocation struct {
 var (
 	errArchiveLocationUnknown  = errors.New("archive location not found")
 	errArchiveLocationOffline  = errors.New("archive location is not available (drive not connected?)")
+	errArchiveLocationFull     = errors.New("the archive location is full")
 	errArchiveDestinationTaken = errors.New("a different file already exists at the archive destination")
 	errArchiveCopyMismatch     = errors.New("archive copy does not match the original")
 )
@@ -157,6 +158,13 @@ func (a *App) removeArchiveLocation(ctx context.Context, id string) error {
 	}
 	if n > 0 {
 		return fmt.Errorf("%d files are archived here; restore them first", n)
+	}
+	a.archiveRulesMu.Lock()
+	defer a.archiveRulesMu.Unlock()
+	if rules, err := a.archiveRules.load(ctx); err != nil {
+		return err
+	} else if rules.uses(id) {
+		return errors.New("files are archived here by themselves; choose another location for them first")
 	}
 	res, err := a.db.Writer.ExecContext(ctx, `DELETE FROM archive_locations WHERE id=?`, id)
 	if err != nil {
@@ -324,6 +332,9 @@ func (a *App) archiveOne(ctx context.Context, l ArchiveLocation, root *os.Root, 
 	if _, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO tgdl_file_cleanup(path) VALUES(?)`, stored); err != nil {
 		return err
 	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM tgdl_archive_keep WHERE download_id=?`, id); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -354,12 +365,24 @@ func (a *App) restoreOne(ctx context.Context, downloads *os.Root, id int64) erro
 	if _, err := copyVerified(ctx, src, downloads, rel); err != nil {
 		return err
 	}
-	res, err := a.db.Writer.ExecContext(ctx, `UPDATE downloads SET file_path=?, archive_location=NULL, archive_path=NULL, archived_at=NULL WHERE id=? AND archive_location=? AND archive_path=?`, rel, id, locID, rel)
+	tx, err := a.db.Writer.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE downloads SET file_path=?, archive_location=NULL, archive_path=NULL, archived_at=NULL WHERE id=? AND archive_location=? AND archive_path=?`, rel, id, locID, rel)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		return errArchiveSkip("the entry changed while it was being restored")
+	}
+	// It was wanted here: no rule takes it away again.
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO tgdl_archive_keep(download_id) VALUES(?)`, id); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
 	}
 	// Another entry may be of the same file.
 	var others int

@@ -19,10 +19,22 @@ import (
 type archiveJobState struct {
 	mu     sync.Mutex
 	status archiveJobStatus
+	stop   context.CancelFunc
+	ended  chan struct{} // closed when the running job is over
+}
+
+// wait until the running job is over.
+func (s *archiveJobState) wait() {
+	s.mu.Lock()
+	ended := s.ended
+	s.mu.Unlock()
+	if ended != nil {
+		<-ended
+	}
 }
 
 type archiveJobStatus struct {
-	Kind       string   `json:"kind,omitempty"` // move | restore | scan
+	Kind       string   `json:"kind,omitempty"` // move | restore | scan | auto
 	Running    bool     `json:"running"`
 	LocationID string   `json:"locationId,omitempty"`
 	Total      int      `json:"total"`
@@ -51,6 +63,10 @@ func registerArchiveLocationRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("POST /api/archive-locations/{id}/move", admin(a.handleArchiveMove))
 	mux.Handle("POST /api/archive-locations/{id}/scan", admin(a.handleArchiveScan))
 	mux.Handle("POST /api/archived/restore", admin(a.handleArchiveRestore))
+	mux.Handle("POST /api/archive-job/stop", admin(a.handleArchiveStop))
+	mux.Handle("GET /api/archive-rules", admin(a.archiveRules.handleGet))
+	mux.Handle("PUT /api/archive-rules", admin(a.archiveRules.handleSave))
+	mux.Handle("POST /api/archive-rules/retry", admin(a.archiveRules.handleRetry))
 }
 
 func (a *App) handleArchiveLocations(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +79,13 @@ func (a *App) handleArchiveLocations(w http.ResponseWriter, r *http.Request) {
 	for _, l := range locations {
 		var files, bytes int64
 		_ = a.db.Reader.QueryRowContext(r.Context(), `SELECT COUNT(*),COALESCE(SUM(file_size),0) FROM downloads WHERE archive_location=?`, l.ID).Scan(&files, &bytes)
-		out = append(out, map[string]any{"id": l.ID, "name": l.Name, "path": l.Path, "createdAt": l.CreatedAt, "online": archiveLocationOnline(l), "files": files, "bytes": bytes})
+		view := map[string]any{"id": l.ID, "name": l.Name, "path": l.Path, "createdAt": l.CreatedAt, "online": archiveLocationOnline(l), "files": files, "bytes": bytes}
+		if view["online"] == true {
+			if free, err := freeSpaceFor(l.Path); err == nil {
+				view["free"] = free
+			}
+		}
+		out = append(out, view)
 	}
 	writeJSON(w, 200, map[string]any{"locations": out, "job": a.archiveJobs.snapshot()})
 }
@@ -134,18 +156,29 @@ func (a *App) selectionIDs(ctx context.Context, sel archiveSelection, archived b
 	return ids, rows.Err()
 }
 
-// startArchiveJob runs fn in the background unless a job is running.
+// startArchiveJob runs fn in the background unless a job is running. One
+// that runs by itself makes way for somebody's own; it goes on later.
 func (a *App) startArchiveJob(kind, locationID string, total int, fn func(ctx context.Context, step func(err error))) bool {
 	a.archiveJobs.mu.Lock()
+	for kind != "auto" && a.archiveJobs.status.Running && a.archiveJobs.status.Kind == "auto" {
+		a.archiveJobs.stop()
+		a.archiveJobs.mu.Unlock()
+		a.archiveJobs.wait()
+		a.archiveJobs.mu.Lock()
+	}
 	if a.archiveJobs.status.Running {
 		a.archiveJobs.mu.Unlock()
 		return false
 	}
+	ctx, stop := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	a.archiveJobs.stop, a.archiveJobs.ended = stop, ended
 	a.archiveJobs.status = archiveJobStatus{Kind: kind, Running: true, LocationID: locationID, Total: total, StartedAt: time.Now().Unix()}
 	a.archiveJobs.mu.Unlock()
 	a.broadcastArchiveJob()
 	go func() {
-		ctx := context.Background()
+		defer close(ended)
+		defer stop()
 		last := time.Now()
 		step := func(err error) {
 			a.archiveJobs.mu.Lock()
@@ -168,6 +201,7 @@ func (a *App) startArchiveJob(kind, locationID string, total int, fn func(ctx co
 			}
 		}
 		fn(ctx, step)
+		ctx := context.WithoutCancel(ctx)
 		// Originals queued for deletion are removed now that their entries
 		// point at the archive.
 		if err := a.drainFileCleanup(ctx); err != nil && a.output != nil {
@@ -176,7 +210,15 @@ func (a *App) startArchiveJob(kind, locationID string, total int, fn func(ctx co
 		a.archiveJobs.mu.Lock()
 		a.archiveJobs.status.Running = false
 		a.archiveJobs.status.FinishedAt = time.Now().Unix()
+		finished := a.archiveJobs.status
 		a.archiveJobs.mu.Unlock()
+		var bytes int64
+		if locationID != "" && finished.Done > 0 {
+			_ = a.db.Reader.QueryRowContext(ctx, `SELECT COALESCE(SUM(file_size),0) FROM downloads WHERE archive_location=? AND archived_at>=?`, locationID, finished.StartedAt).Scan(&bytes)
+		}
+		if err := a.noteArchiveRun(ctx, finished, bytes); err != nil {
+			a.logf("archive: %v", err)
+		}
 		a.broadcastArchiveJob()
 		a.broadcastStatsUpdate(ctx)
 	}()
@@ -214,12 +256,22 @@ func (a *App) handleArchiveMove(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer root.Close()
-		for _, id := range ids {
+		for i, id := range ids {
 			if !archiveLocationOnline(l) {
 				a.failArchiveJob(errArchiveLocationOffline)
 				return
 			}
-			step(a.archiveOne(ctx, l, root, id))
+			err := a.archiveOne(ctx, l, root, id)
+			if ctx.Err() != nil {
+				a.failArchiveJob(errArchiveStopped)
+				return
+			}
+			step(err)
+			if (i+1)%archiveBatch == 0 { // room for what is downloaded meanwhile
+				if err := a.drainFileCleanup(ctx); err != nil {
+					a.logf("archive: file cleanup: %v", err)
+				}
+			}
 		}
 	})
 	if !ok {
@@ -252,7 +304,12 @@ func (a *App) handleArchiveRestore(w http.ResponseWriter, r *http.Request) {
 		}
 		defer root.Close()
 		for _, id := range ids {
-			step(a.restoreOne(ctx, root, id))
+			err := a.restoreOne(ctx, root, id)
+			if ctx.Err() != nil {
+				a.failArchiveJob(errArchiveStopped)
+				return
+			}
+			step(err)
 		}
 	})
 	if !ok {
@@ -354,6 +411,19 @@ func (a *App) adoptArchivedFile(ctx context.Context, l ArchiveLocation, rel stri
 		}
 	}
 	return adopted, nil
+}
+
+var errArchiveStopped = errors.New("stopped")
+
+// handleArchiveStop ends the running job; what was copied of the file in work
+// is thrown away, the original stays.
+func (a *App) handleArchiveStop(w http.ResponseWriter, _ *http.Request) {
+	a.archiveJobs.mu.Lock()
+	if a.archiveJobs.status.Running {
+		a.archiveJobs.stop()
+	}
+	a.archiveJobs.mu.Unlock()
+	writeJSON(w, 200, map[string]any{"job": a.archiveJobs.snapshot()})
 }
 
 func (a *App) failArchiveJob(err error) {

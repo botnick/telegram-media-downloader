@@ -50,12 +50,13 @@ func (a *App) startAmbient() {
 	go func() { defer a.ambientWG.Done(); a.speech.run(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.pictureText.run(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.runPostReader(a.ctx) }()
-	a.ambientWG.Add(6)
+	a.ambientWG.Add(7)
 	go func() { defer a.ambientWG.Done(); a.alerts.runDigests(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.assistant.run(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.pictureSearch.run(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.unsent.run(a.ctx) }()
 	go func() { defer a.ambientWG.Done(); a.runInfoFiles(a.ctx) }()
+	go func() { defer a.ambientWG.Done(); a.archiveRules.run(a.ctx) }()
 	go func() {
 		defer a.ambientWG.Done()
 		if !a.manualForwards {

@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.75.0] — 2026-12-28
+### Added
+- **Archive by itself.** Files move to an archive location some days after the download, with one rule for all chats and, where you want it, a rule of a chat's own: where to, after how long, which types, and at which hours. While the drive is not connected they wait, and go on when it is back. Set it under **Settings → Tools → Backup & sync → Backup → Archive locations** or on the page of a chat. It is off until you choose a location. (#159)
+- The card shows what is waiting, what was moved and when, what could not be moved and why, and the free space of each location. *Choose chats* sets a rule for several at once.
+- **Archive the files of this chat** in the menu of a chat and of its conversation, and *Archive now* on its page.
+### Changed
+- A location that a rule sends files to cannot be removed.
+- Files you restore stay in the downloads folder until you archive them yourself.
+- `GET /api/archive-locations` has `free`; new: `/api/archive-rules`, `/api/archive-job/stop`.
+- Service worker cache version `v375000`.
+### Fixed
+- Archiving a large chat frees the space as it goes, not only at the end.
+
 ## [3.74.0] — 2026-12-28
 ### Added
 - **A conversation opens at the first new message**, with the line *New messages* above it, and the badge goes down as you scroll: of 100 new messages it says 70 after 30. Under **Settings → Dashboard** you choose where a conversation opens (first new message, newest, where you left it) and when new becomes seen (as you scroll, when you open the chat, only when you say so). Until now every chat opened at the newest message and was seen at once; *The newest message* and *When I open the chat* bring that back. (#159)

@@ -360,7 +360,15 @@ function _openRowMenu(id) {
         content: `<button type="button" class="unseen-sheet-btn text-tg-text" data-unseen-mark>
                 <i class="${seen ? 'ri-check-double-line' : 'ri-notification-badge-line'} text-lg text-tg-blue" aria-hidden="true"></i>
                 <span>${escapeHtml(seen ? i18nT('unseen.mark_one', 'Mark as seen') : i18nT('unseen.mark_new', 'Mark as new'))}</span>
+            </button>
+            <button type="button" class="unseen-sheet-btn text-tg-text" data-archive-chat>
+                <i class="ri-archive-line text-lg text-tg-blue" aria-hidden="true"></i>
+                <span>${escapeHtml(i18nT('ar.chat', 'Archive the files of this chat'))}</span>
             </button>`,
+    });
+    sheet.body.querySelector('[data-archive-chat]')?.addEventListener('click', () => {
+        sheet.close();
+        void import('./archive-locations.js').then((m) => m.openMoveToArchive({ groupId: String(id) }));
     });
     const btn = sheet.body.querySelector('[data-unseen-mark]');
     btn?.focus();
@@ -419,6 +427,20 @@ function _injectHeaderActions() {
                 <span class="vm-label">${escapeHtml(label)}</span>
             </button>`,
         );
+        anchor.insertAdjacentHTML(
+            'afterend',
+            `<button type="button" data-overflow="chat-archive" data-admin-only data-chat-only role="menuitem">
+                <i class="ri-archive-line"></i>
+                <span class="vm-label">${escapeHtml(i18nT('ar.chat', 'Archive the files of this chat'))}</span>
+            </button>`,
+        );
+        menu.querySelector('[data-overflow="chat-archive"]').addEventListener('click', (e) => {
+            e.stopPropagation();
+            menu.classList.remove('open');
+            document.getElementById('header-overflow-btn')?.setAttribute('aria-expanded', 'false');
+            const open = _openChat();
+            if (open) void import('./archive-locations.js').then((m) => m.openMoveToArchive({ groupId: open.id }));
+        });
         menu.querySelector('[data-overflow="chat-mark-seen"]')?.addEventListener('click', (e) => {
             e.stopPropagation();
             menu.classList.remove('open');

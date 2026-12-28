@@ -669,7 +669,7 @@ defaults and conversation navigation (3.19.0), and consistent chat headers,
 media navigation from conversations and message links (3.20.0), and the
 Queue toolbar flicker report (3.20.1), and download recovery, backfill
 options, Telegram actions on files and new-content badges (3.21.0), and
-conversations that open where you stopped reading (3.74.0). Thanks to
+conversations that open where you stopped reading (3.74.0), and archiving by itself (3.75.0). Thanks to
 [@Eternal998](https://github.com/Eternal998) for downloading from channel comments (3.17.0), and to [@M2MTek](https://github.com/M2MTek)
 for automatic backfill retries (3.18.0), and to [@jwzong](https://github.com/jwzong) for
 tracing the failed downloads on NAS storage (3.20.2), and to

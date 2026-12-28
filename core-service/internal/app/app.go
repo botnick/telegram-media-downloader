@@ -64,6 +64,8 @@ type App struct {
 	albums               albumCaptions
 	relink               relinkState
 	archiveJobs          archiveJobState
+	archiveRules         *archiveKeeper
+	archiveRulesMu       sync.Mutex // one change of the rules at a time
 	topicNames           topicNameCache
 	topicListerOverride  topicLister
 	topicCreatorOverride topicCreator
@@ -302,6 +304,7 @@ func New(ctx context.Context, cfg Config) (*App, error) {
 	a.unsent = newUnsentService(a)
 	a.automations = newAutomationService(a)
 	a.assistant = newAssistantService(a)
+	a.archiveRules = newArchiveKeeper(a)
 	a.speech = newSpeechService(a)
 	a.pictureText = newPictureTextService(a)
 	a.pictureSearch = newPictureSearchService(a)

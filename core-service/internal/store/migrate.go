@@ -703,6 +703,18 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("unseen badge schema: %w", err)
 		}
 	}
+	// Archiving by itself (app/archive_rules.go): what was moved when, and the
+	// files somebody brought back, which stay.
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS tgdl_archive_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, location TEXT NOT NULL,
+			started_at INTEGER NOT NULL, finished_at INTEGER NOT NULL, files INTEGER NOT NULL, bytes INTEGER NOT NULL,
+			skipped INTEGER NOT NULL, failed INTEGER NOT NULL, error TEXT NOT NULL DEFAULT '')`,
+		`CREATE TABLE IF NOT EXISTS tgdl_archive_keep (download_id INTEGER PRIMARY KEY REFERENCES downloads(id) ON DELETE CASCADE)`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			return 0, fmt.Errorf("archive rules schema: %w", err)
+		}
+	}
 	// Files written beside the videos for Jellyfin and Kodi (app/info_files.go).
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS tgdl_info_files (
 		location TEXT NOT NULL, path TEXT NOT NULL, signature TEXT NOT NULL, PRIMARY KEY(location, path)) WITHOUT ROWID`); err != nil {

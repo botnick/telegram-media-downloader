@@ -970,12 +970,16 @@ Destinations and modes are covered in [Backup](BACKUP.md).
 | `GET` | `/api/backup/full/restore/status` | Admin | `{pending, last, canRestart, bootId}`. |
 | `POST` | `/api/backup/full/restore/cancel` | Admin | Drop the waiting restore and uploads. |
 | `POST` | `/api/backup/full/restore/restart` | Admin | Restart the server to apply the waiting restore. |
-| `GET` | `/api/archive-locations` | Admin | Archive locations `{locations:[{id,name,path,online,files,bytes,createdAt}], job}`; `job` is the current or last archive job. |
+| `GET` | `/api/archive-locations` | Admin | Archive locations `{locations:[{id,name,path,online,files,bytes,free,createdAt}], job}`; `job` is the current or last archive job. |
 | `POST` | `/api/archive-locations` | Admin | Add a location `{name, path}`. The folder must exist, be writable and not overlap the downloads or data folders. Returns `{location}`. |
-| `DELETE` | `/api/archive-locations/{id}` | Admin | Remove a location. `409` while files are archived there. Files on disk are not touched. |
+| `DELETE` | `/api/archive-locations/{id}` | Admin | Remove a location. `409` while files are archived there or a rule names it. Files on disk are not touched. |
 | `POST` | `/api/archive-locations/{id}/move` | Admin | Move files to the location, `{ids:[…]}` or `{groupId}`. Runs as a background job (`202 {job}`); progress arrives as the WebSocket event `archive_job`. `409` when the location is not connected or another job runs. |
 | `POST` | `/api/archive-locations/{id}/scan` | Admin | Adopt files that were moved to the location by hand (same relative path and size). Background job like `move`. |
 | `POST` | `/api/archived/restore` | Admin | Copy archived files back into the downloads folder, `{ids:[…]}` or `{groupId}`. Background job like `move`. |
+| `POST` | `/api/archive-job/stop` | Admin | Ends the running job. The file in work stays where it was. |
+| `GET` | `/api/archive-rules` | Admin | What is archived by itself: `default` and each chat's `rule` (`{location, days, kinds}`; no `location`: nothing; no `kinds`: all of `photos`, `videos`, `audio`, `files`), `hours`, `waiting` per location, `chats`, `problems`, `stopped` and the last `runs`. With `?chat=` only that chat: `rule` (null: the default), `here`, `archived`, `waiting`. |
+| `PUT` | `/api/archive-rules` | Admin | Any of `default`, `hours` (`"01:00-06:00"`, empty: any time) and `chats` with `rule` (null: they follow the default). |
+| `POST` | `/api/archive-rules/retry` | Admin | Tries the files that could not be moved again. |
 
 Library items (`GET /api/downloads/{groupId}`, `GET /api/downloads/all`) without a file in the downloads folder have `storage: "missing"`. Those of an archived file have `storage: "archived"` (drive connected) or `"offline"`, `path` set to the relative path, and `archiveLocation: {id, name}` plus `archivedAt`.
 

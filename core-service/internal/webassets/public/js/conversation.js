@@ -819,6 +819,7 @@ function pageMenuItems() {
                   },
               ]
             : []),
+        ...(state.role === 'admin' ? [{ icon: 'ri-archive-line', label: i18nT('ar.chat', 'Archive the files of this chat'), run: () => import('./archive-locations.js').then((m) => m.openMoveToArchive({ groupId: String(cur.groupId) })) }] : []),
         { icon: 'ri-file-code-line', label: i18nT('messages.export.html', 'Export as a web page (HTML)'), run: () => download('html') },
         { icon: 'ri-braces-line', label: i18nT('messages.export.json', 'Export as JSON'), run: () => download('json') },
     ];

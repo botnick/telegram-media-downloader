@@ -15053,3 +15053,76 @@ label.tx-chat {
     min-height: 46px;
     padding: 0 20px;
 }
+
+/* Archiving by itself (js/archive-rules.js). */
+.ar-rules {
+    margin-top: 20px;
+}
+.ar-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--tg-text);
+}
+.ar-line,
+.ar-chat {
+    display: block;
+    overflow-wrap: anywhere;
+}
+.ar-chat {
+    padding-block: 3px;
+}
+.ar-chat:hover b {
+    color: var(--tg-blue);
+}
+.ar-line b,
+.ar-chat b {
+    font-weight: 500;
+    color: var(--tg-text);
+}
+.ar-hours {
+    display: flex;
+    gap: 8px;
+}
+.ar-runs {
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--tg-textSecondary);
+}
+.ar-runs summary {
+    min-height: 32px;
+    cursor: pointer;
+    color: var(--tg-blue);
+}
+.ar-runs .ar-line {
+    padding-block: 4px;
+}
+.ar-pick {
+    max-height: 32vh;
+    margin-block: 10px;
+    overflow-y: auto;
+}
+.ar-pick small {
+    display: block;
+    color: var(--tg-textSecondary);
+}
+#cd-archive .st-list {
+    margin-top: 0;
+}
+#cd-archive .st-row:first-child {
+    border-top: 0;
+}
+.ar-pick ~ .st-list .st-row--field,
+.st-row--field:has(.ar-hours) {
+    flex-wrap: wrap;
+}
+.ar-pick ~ .st-list .st-row--field .st-text,
+.st-row--field:has(.ar-hours) .st-text {
+    flex: 1 0 104px;
+}
+.ar-pick ~ .st-list .st-row--field .st-field {
+    flex: 1 1 210px;
+}
+.ar-hours input {
+    flex: 1 1 120px;
+    min-width: 0;
+}
