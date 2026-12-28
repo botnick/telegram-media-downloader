@@ -59,7 +59,21 @@ func newPictureTextService(a *App) *pictureTextService {
 	s.key, s.table, s.event, s.title = "picture_text", "tgdl_picture_texts", "picture_text", "Text in pictures"
 	s.packs = []string{ocr.ThaiEnglish, ocr.Every}
 	s.files, s.work, s.status, s.answer = ocr.Files, s.read, s.view, s.writeText
+	s.again = func(pack string) string {
+		if pack != ocr.Every {
+			return "0"
+		}
+		return `t.status='done' AND t.model LIKE '` + pictureModel + `%' AND t.model<>'` + textReaders + `'`
+	}
 	s.fail = func(ctx context.Context, id int64, model, problem string) error {
+		// Read again and failed: the text from before is better than none.
+		res, err := a.db.Writer.ExecContext(ctx, `UPDATE tgdl_picture_texts SET model=? WHERE download_id=? AND status=? AND text<>''`, model, id, speechDone)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			return nil
+		}
 		return s.store(ctx, id, speechFailed, model, nil, problem)
 	}
 	return s

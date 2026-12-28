@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.73.0] — 2026-12-28
+### Added
+- **Text in pictures reads Russian and other languages in Cyrillic, Korean, Arabic, Hindi, Marathi, Tamil, Telugu and Greek**, with the choice *Thai, English and more*. Before, these came out as wrong letters. The download grows from 33 to 94 MB, the memory while reading from about 450 to 650 MB, and the server fetches the new part by itself after the update.
+- Files read by an earlier version can be read again: **Settings → Text in pictures → Files already here** says how many there are. If a file cannot be read again, its text from before stays.
+### Changed
+- The page **Seekbar previews** shows what is there and makes or deletes previews. Its form for an external service is gone, because nothing used it, and with it `/api/maintenance/seekbar/health`, `/sidecar-test` and `/sidecar/restart`.
+- Service worker cache version `v373000`.
+### Fixed
+- **Chinese and Japanese lines in pictures were often kept as Thai letters** with the larger choice of languages.
+
 ## [3.72.0] — 2026-12-28
 ### Added
 - **Shared links** and **Sign out everywhere** under **Settings → Dashboard security**: see every link that still works and end it, and have every browser and phone sign in again. Both existed without a button.

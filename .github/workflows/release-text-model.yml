@@ -27,7 +27,7 @@ jobs:
       - name: Compare with what the app expects
         run: |
           cd model
-          for file in text-th-en.safetensors text-many.safetensors; do
+          for file in text-th-en.safetensors text-many.safetensors text-scripts.safetensors; do
             sum=$(sha256sum "$file" | cut -d' ' -f1)
             grep -q "\"$sum\"" ../core-service/internal/ocr/files.go || { echo "$file: $sum is not in files.go"; exit 1; }
           done
@@ -38,6 +38,7 @@ jobs:
           files: |
             model/text-th-en.safetensors
             model/text-many.safetensors
+            model/text-scripts.safetensors
           body_path: tools/text-model/NOTICE.md
           # "Latest" belongs to the app (vX.Y.Z tags).
           make_latest: false

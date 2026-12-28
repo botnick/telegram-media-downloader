@@ -23,7 +23,7 @@ import (
 // The packs somebody can choose.
 const (
 	ThaiEnglish = "th-en"
-	Every       = "all" // and Chinese, Japanese and the languages in Latin letters
+	Every       = "all" // and every script below
 )
 
 // Line is one line of text and where it is, in places of the picture.
@@ -46,7 +46,9 @@ type Engine struct {
 	finder *graph.Net
 	photo  *reader // signs, memes, handwriting
 	print  *reader // Thai print, also in letters without loops
-	many   *reader // the other languages
+	many   *reader // Chinese, Japanese and the languages in Latin letters
+
+	scripts []*reader // the others, see findScripts
 }
 
 func New(dir string) *Engine { return &Engine{dir: dir} }
@@ -62,7 +64,7 @@ func (e *Engine) Rest() {
 	if e.finder == nil {
 		return
 	}
-	e.finder, e.photo, e.print, e.many = nil, nil, nil, nil
+	e.finder, e.photo, e.print, e.many, e.scripts = nil, nil, nil, nil, nil
 	debug.FreeOSMemory()
 }
 
@@ -95,9 +97,23 @@ func (e *Engine) load(pack string) (*graph.Net, []*reader, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		if e.many, err = newReader(t, "many"); err != nil {
+		many, err := newReader(t, "many")
+		if err != nil {
 			return nil, nil, err
 		}
+		if t, err = neural.ReadTensors(filepath.Join(e.dir, scriptsFile.Name)); err != nil {
+			return nil, nil, err
+		}
+		var scripts []*reader
+		for _, s := range otherScripts {
+			r, err := newReader(t, s.name)
+			if err != nil {
+				return nil, nil, err
+			}
+			r.script = s.letters
+			scripts = append(scripts, r)
+		}
+		e.many, e.scripts = many, scripts
 	}
 	return e.finder, []*reader{e.photo, e.print, e.many}, nil
 }
@@ -121,6 +137,7 @@ func (e *Engine) Read(ctx context.Context, pack string, img image.Image) (lines 
 	p := photo(img)
 	boxes := findAll(finder, workers, p)
 	lines = make([]Line, len(boxes))
+	pieces := make([]*graph.Picture, len(boxes))
 	workers.Each(len(boxes), func(i int) {
 		if ctx.Err() != nil {
 			return
@@ -130,24 +147,121 @@ func (e *Engine) Read(ctx context.Context, pack string, img image.Image) (lines 
 			piece = turned(piece)
 		}
 		piece = resize(1, piece, lineHeight, min(widest, max(16, (lineHeight*piece.W+piece.H-1)/piece.H)))
-		lines[i] = readLine(readers, piece)
-		lines[i].Box = boxes[i]
+		lines[i], pieces[i] = readLine(readers, piece), piece
 	})
+	if pack == Every && ctx.Err() == nil {
+		if found := findScripts(workers, e.scripts, lines, pieces); len(found) > 0 {
+			readers = append(slices.Clone(readers), found...)
+			workers.Each(len(boxes), func(i int) {
+				if ctx.Err() == nil {
+					lines[i] = readLine(readers, pieces[i])
+				}
+			})
+		}
+	}
+	for i := range lines {
+		lines[i].Box = boxes[i]
+	}
 	if ctx.Err() != nil {
 		return nil, 0, 0, ctx.Err()
 	}
 	return inOrder(slices.DeleteFunc(lines, func(l Line) bool { return l.Text == "" })), p.W, p.H, nil
 }
 
+// otherScripts have a reader each, which knows Latin letters as well.
+var otherScripts = []struct {
+	name    string
+	letters *unicode.RangeTable
+}{
+	{"cyrillic", unicode.Cyrillic}, {"korean", unicode.Hangul}, {"arabic", unicode.Arabic}, {"devanagari", unicode.Devanagari},
+	{"ta", unicode.Tamil}, {"te", unicode.Telugu}, {"el", unicode.Greek},
+}
+
+const (
+	doubtful  = 0.95 // lines a reader is less sure of may be of another script
+	doubtsMet = 6    // so many are shown to every reader
+)
+
+// findScripts are the readers of the scripts in a picture that the others do
+// not know: those surer of a line than anybody, in letters of their own.
+func findScripts(workers neural.Workers, scripts []*reader, lines []Line, pieces []*graph.Picture) []*reader {
+	var ask []int
+	for i, l := range lines {
+		if l.Sure < doubtful && pieces[i].W > lineHeight {
+			ask = append(ask, i)
+		}
+	}
+	// The longest say the most.
+	slices.SortStableFunc(ask, func(a, b int) int { return cmp.Compare(pieces[b].W, pieces[a].W) })
+	ask = ask[:min(len(ask), doubtsMet)]
+	sure := make([]float64, len(ask)*len(scripts))
+	workers.Each(len(sure), func(i int) {
+		r := scripts[i%len(scripts)]
+		if text, s := r.read(pieces[ask[i/len(scripts)]]); own(text, r.script) {
+			sure[i] = s
+		}
+	})
+	found := map[int]bool{}
+	for i, line := range ask {
+		row := sure[i*len(scripts):][:len(scripts)]
+		best := 0
+		for j, s := range row {
+			if s > row[best] {
+				best = j
+			}
+		}
+		if row[best] > max(lines[line].Sure, readable) {
+			found[best] = true
+		}
+	}
+	var out []*reader
+	for i, r := range scripts {
+		if found[i] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// own tells whether at least half of the letters are of a script, and more
+// than two.
+func own(text string, script *unicode.RangeTable) bool {
+	letters, theirs := 0, 0
+	for _, c := range text {
+		if unicode.IsLetter(c) {
+			letters++
+			if unicode.Is(script, c) {
+				theirs++
+			}
+		}
+	}
+	return theirs > 2 && theirs*2 >= letters
+}
+
+const surelyThai = 0.9
+
 // readLine takes the reading of the surest reader and keeps the next one.
 func readLine(readers []*reader, piece *graph.Picture) (line Line) {
 	second := readable
 	line.Sure = readable
 	for i, r := range readers {
-		if i == 2 && hasThai(line.Text) {
-			break // it knows no Thai
+		// Other letters look like Thai to the first two, but not surely so. The
+		// others know no Thai and make something of it, too.
+		thai := i >= 2 && own(line.Text, unicode.Thai)
+		if thai && line.Sure > surelyThai {
+			break
 		}
 		text, sure := r.read(piece)
+		if thai && sure < line.Sure+0.1 {
+			continue
+		}
+		// A script found in this picture goes before Latin letters that look like
+		// it, however sure somebody is of those.
+		if r.script != nil && sure > 0.8 && own(text, r.script) && !own(line.Text, r.script) {
+			line.Also, second = line.Text, line.Sure
+			line.Text, line.Sure = text, sure
+			continue
+		}
 		switch {
 		case text == "" || sure < readable:
 		case sure > line.Sure:
@@ -178,10 +292,6 @@ func worth(line Line) bool {
 	return count > 3 || count > 1 && line.Sure > 0.9
 }
 
-func hasThai(s string) bool {
-	return strings.ContainsFunc(s, func(c rune) bool { return c >= 'ก' && c <= '๛' })
-}
-
 // inOrder sorts lines from top to bottom, and from left to right where they
 // stand side by side.
 func inOrder(lines []Line) []Line {
@@ -205,6 +315,7 @@ func inOrder(lines []Line) []Line {
 type reader struct {
 	*graph.Net
 	letters []string // 0 is none
+	script  *unicode.RangeTable
 }
 
 func newReader(t *neural.Tensors, name string) (*reader, error) {
@@ -255,7 +366,40 @@ func (r *reader) read(p *graph.Picture) (string, float64) {
 	if count == 0 {
 		return "", 0
 	}
-	return clean(text.String()), sum / float64(count)
+	line := text.String()
+	if r.script == unicode.Arabic {
+		line = fromTheRight(line)
+	}
+	return clean(line), sum / float64(count)
+}
+
+// fromTheRight puts a line of Arabic, which is read from left to right like any
+// other, into the order one writes it. Numbers and Latin words in it have that
+// already.
+func fromTheRight(s string) string {
+	if !strings.ContainsFunc(s, func(c rune) bool { return unicode.Is(unicode.Arabic, c) && unicode.IsLetter(c) }) {
+		return s
+	}
+	runes := []rune(s)
+	slices.Reverse(runes)
+	left := func(c rune) bool { return unicode.IsDigit(c) || unicode.Is(unicode.Latin, c) }
+	for at := 0; at < len(runes); at++ {
+		if !left(runes[at]) {
+			if other := strings.IndexRune("()[]{}<>«»", runes[at]); other >= 0 {
+				runes[at] = []rune("()[]{}<>«»")[other^1]
+			}
+			continue
+		}
+		end := at + 1
+		for i := at + 1; i < len(runes) && (left(runes[i]) || strings.ContainsRune(" .,:/-_@%'", runes[i])); i++ {
+			if left(runes[i]) {
+				end = i + 1
+			}
+		}
+		slices.Reverse(runes[at:end])
+		at = end - 1
+	}
+	return string(runes)
 }
 
 // spelling writes letters that look the same one way.

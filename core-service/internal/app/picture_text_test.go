@@ -260,6 +260,62 @@ func TestPictureText(t *testing.T) {
 	}
 }
 
+// What an earlier version read is read again when somebody asks for the older
+// files, and is kept when that fails. Deleted texts stay deleted.
+func TestPictureTextAgain(t *testing.T) {
+	fake := &readerFake{texts: map[int][]ocr.Line{50: {{Text: "Привет, мир"}}}}
+	real := newPictureReader
+	newPictureReader = func(string) pictureReader { return fake }
+	defer func() { newPictureReader = real }()
+	a, token := archiveTestApp(t, true)
+	old, broken, removed := pictureFile(t, a, 1, 50, "photo"), pictureFile(t, a, 2, 13, "photo"), pictureFile(t, a, 3, 50, "photo")
+	put := func(id int64, status, text string) {
+		t.Helper()
+		if _, err := a.db.Writer.Exec(`INSERT INTO tgdl_picture_texts(download_id,status,date,text,folded,lines,model,error,updated_at) VALUES(?,?,1,?,?,?,'built-in/all','',1)`,
+			id, status, text, text, `[{"t":"`+text+`"}]`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(old, speechDone, "Npnbet")
+	put(broken, speechDone, "Mnp")
+	put(removed, speechRemoved, "")
+	left := func(pack string) string {
+		t.Helper()
+		code, out := speechCall(t, a, token, "PUT", "/api/picture-text", `{"pack":"`+pack+`"}`)
+		if code != 200 {
+			t.Fatalf("switch on: %d %v", code, out)
+		}
+		return fmt.Sprint(out["again"], out["leftPhotos"])
+	}
+	if got := left("th-en"); got != "0 0" {
+		t.Errorf("Thai and English: %s", got)
+	}
+	if got := left("all"); got != "2 0" {
+		t.Errorf("every script: %s", got)
+	}
+	if code, _ := speechCall(t, a, token, "POST", "/api/picture-text/existing", `{"run":true}`); code != 200 {
+		t.Fatalf("older files: %d", code)
+	}
+	var out map[string]any
+	waitSpeech(t, "reading again", func() bool {
+		_, out = speechCall(t, a, token, "GET", "/api/picture-text", "")
+		return out["existing"] == false
+	})
+	if out["again"] != 0.0 || out["failed"] != 0.0 || fake.count() != 2 {
+		t.Errorf("after it: %v, %d pictures", out, fake.count())
+	}
+	for id, want := range map[int64]string{old: "done Привет, мир", broken: "done Mnp", removed: "none "} {
+		status, lines := pictureStatus(t, a, token, id)
+		text := ""
+		if len(lines) > 0 {
+			text = lines[0].(map[string]any)["t"].(string)
+		}
+		if got := status + " " + text; got != want {
+			t.Errorf("file %d: %q, want %q", id, got, want)
+		}
+	}
+}
+
 func TestUpright(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 3, 2))
 	img.Set(0, 0, color.White) // where the first place ends up

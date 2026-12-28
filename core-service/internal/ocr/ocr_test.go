@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 	"testing"
+	"unicode"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/graph"
 )
@@ -72,6 +73,19 @@ func TestText(t *testing.T) {
 	}
 	if a, b := Fold("ลำบาก ที่ Shop"), Fold("ลาบากที shop"); a != b || a != "ลาบากทshop" {
 		t.Errorf("fold: %q, %q", a, b)
+	}
+	if a, b := Fold("كتاب ٢٠٢٤ مدرسة أحمد"), Fold("کتاب 2024 مدرسه احمد"); a != b {
+		t.Errorf("fold: %q, %q", a, b)
+	}
+	// As the picture shows it from left to right, and as one writes it.
+	if got := fromTheRight(".(2024) (TlH3) يبرع صن"); got != "نص عربي (TlH3) (2024)." {
+		t.Errorf("from the right: %q", got)
+	}
+	if got := fromTheRight("Hello 12"); got != "Hello 12" {
+		t.Errorf("not Arabic: %q", got)
+	}
+	if !own("Привет", unicode.Cyrillic) || own("Hi Привет everybody", unicode.Cyrillic) || own("да", unicode.Cyrillic) {
+		t.Error("own letters")
 	}
 	for text, want := range map[string]bool{"ก": false, "--": false, "中文": false, "abcd": true, "ab": false} {
 		if got := worth(Line{Text: text, Sure: 0.6}); got != want {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/modelfile"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/ocr"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/seekbar"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
@@ -36,7 +37,16 @@ type pictureState struct {
 	LastError string `json:"lastError"`
 }
 
-func (s pictureState) model() string { return pictureModel + s.Pack }
+// textReaders is what the reader of every script is noted as. It gets a new
+// name when it learns more, so that files read before can be read again.
+const textReaders = pictureModel + ocr.Every + "-2"
+
+func (s pictureState) model() string {
+	if s.Pack == ocr.Every {
+		return textReaders
+	}
+	return pictureModel + s.Pack
+}
 
 type pictureJob struct {
 	speechFile
@@ -61,6 +71,7 @@ type pictureWorker struct {
 	local     pictureEngine
 	packs     []string
 	files     func(pack string) []modelfile.File // nil: no such pack
+	again     func(pack string) string           // SQL for results worth doing again with the older files; may be nil
 	work      func(context.Context, pictureState, *pictureJob) error
 	fail      func(ctx context.Context, id int64, model, problem string) error
 	status    func(context.Context) (map[string]any, error)
@@ -281,6 +292,14 @@ func (s *pictureWorker) download(ctx context.Context, state pictureState, files 
 	return true
 }
 
+// outdated are the results an earlier version found with less, as SQL.
+func (s *pictureWorker) outdated(pack string) string {
+	if s.again == nil {
+		return "0"
+	}
+	return "(" + s.again(pack) + ")"
+}
+
 // kinds are the files the worker takes by itself, as SQL.
 func (s *pictureWorker) kinds(state pictureState) string {
 	var kinds []string
@@ -307,7 +326,10 @@ func (s *pictureWorker) next(ctx context.Context, state pictureState) (*pictureJ
 	if kinds == "" || (!state.Auto && !state.Existing) {
 		return nil, nil
 	}
-	newer, args := "", []any{}
+	newer, args, again := "", []any{}, ""
+	if state.Existing {
+		again = ` OR ` + s.outdated(state.Pack)
+	}
 	switch {
 	case !state.Existing:
 		newer, args = ` AND d.id>?`, append(args, state.Since)
@@ -315,7 +337,7 @@ func (s *pictureWorker) next(ctx context.Context, state pictureState) (*pictureJ
 		newer, args = ` AND d.id<=?`, append(args, state.Since)
 	}
 	return s.firstThere(ctx, false, `SELECT `+pictureColumns+` FROM downloads d LEFT JOIN `+s.table+` t ON t.download_id=d.id
-		WHERE t.download_id IS NULL AND d.file_type IN (`+kinds+`)
+		WHERE (t.download_id IS NULL`+again+`) AND d.file_type IN (`+kinds+`)
 		AND (COALESCE(d.file_path,'')<>'' OR d.archive_location IS NOT NULL) AND COALESCE(d.file_path,'') NOT LIKE '\_clusterref/%' ESCAPE '\'`+newer+` ORDER BY d.id DESC`, args...)
 }
 
@@ -586,18 +608,18 @@ func (s *pictureWorker) progressView(ctx context.Context) (map[string]any, error
 		sizes[pack] = s.size(pack)
 	}
 	view["sizes"] = sizes
-	var done, failed, queued, photos, videos int64
+	var done, failed, queued, photos, videos, again int64
 	err := s.app.db.Reader.QueryRowContext(ctx, `SELECT COALESCE(SUM(status='done'),0),COALESCE(SUM(status='failed'),0),COALESCE(SUM(status='queued'),0) FROM `+s.table).Scan(&done, &failed, &queued)
 	if err != nil {
 		return nil, err
 	}
 	// Everything not read yet: what the button for older files would send.
-	err = s.app.db.Reader.QueryRowContext(ctx, `SELECT COALESCE(SUM(d.file_type='photo'),0),COALESCE(SUM(d.file_type='video'),0) FROM downloads d LEFT JOIN `+s.table+` t ON t.download_id=d.id
-		WHERE (t.download_id IS NULL OR t.status='failed') AND ((d.file_type='photo' AND ?) OR (d.file_type='video' AND ?))
-		AND (COALESCE(d.file_path,'')<>'' OR d.archive_location IS NOT NULL) AND COALESCE(d.file_path,'') NOT LIKE '\_clusterref/%' ESCAPE '\'`, state.Photo, state.Video && s.ffmpeg() != "").Scan(&photos, &videos)
+	err = s.app.db.Reader.QueryRowContext(ctx, `SELECT COALESCE(SUM(d.file_type='photo' AND t.status IS NOT 'done'),0),COALESCE(SUM(d.file_type='video' AND t.status IS NOT 'done'),0),COALESCE(SUM(t.status='done'),0) FROM downloads d LEFT JOIN `+s.table+` t ON t.download_id=d.id
+		WHERE (t.download_id IS NULL OR t.status='failed' OR `+s.outdated(state.Pack)+`) AND ((d.file_type='photo' AND ?) OR (d.file_type='video' AND ?))
+		AND (COALESCE(d.file_path,'')<>'' OR d.archive_location IS NOT NULL) AND COALESCE(d.file_path,'') NOT LIKE '\_clusterref/%' ESCAPE '\'`, state.Photo, state.Video && s.ffmpeg() != "").Scan(&photos, &videos, &again)
 	if err != nil {
 		return nil, err
 	}
-	view["done"], view["failed"], view["queued"], view["leftPhotos"], view["leftVideos"] = done, failed, queued, photos, videos
+	view["done"], view["failed"], view["queued"], view["leftPhotos"], view["leftVideos"], view["again"] = done, failed, queued, photos, videos, again
 	return view, nil
 }

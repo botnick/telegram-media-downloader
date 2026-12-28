@@ -274,7 +274,7 @@ below. All of it can be wrong: look before you delete or rely on it.
   graphics card, no picture leaves the server.
 - **[Text in pictures](CONFIGURATION.md#text-in-pictures)**: find photos and
   videos by the words in them, Thai included: signs, screenshots, memes and
-  captions. Built in, a download of 12 or 33 MB, no graphics card, no picture
+  captions. Built in, a download of 12 or 94 MB, no graphics card, no picture
   leaves the server. Handwriting and small print are often misread.
 - **Seekbar previews** built in the server, automatically after each video
   download (on by default) and from Tools → Library health → Seekbar previews.

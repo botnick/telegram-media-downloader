@@ -911,7 +911,7 @@ Long tasks start with a `POST` and report progress through their `…/status` ro
 | `DELETE` | `/api/picture-search` | Admin | Switches it off and deletes the model. |
 | `POST` | `/api/picture-search/existing` | Admin | `{run}`. Starts or stops the pass over files already in the library. |
 | `GET` | `/api/downloads/all?like={id}` | Session | Files that show the same kind of thing as this one, the closest first. `409` with `NOT_LOOKED_AT` when the server has not seen it. In results of a search and of `like`, `shown` marks files found by what they show, `shownAt` the moment in a video (ms). |
-| `GET` | `/api/picture-text` | Admin | Text in pictures: `pack` (empty while off), settings, counts (`done`, `withText`, `failed`, `queued`, `leftPhotos`, `leftVideos`), the file in work, `download`, last `error`. |
+| `GET` | `/api/picture-text` | Admin | Text in pictures: `pack` (empty while off), settings, counts (`done`, `withText`, `failed`, `queued`, `leftPhotos`, `leftVideos`, and `again`: read by an earlier version that knew fewer languages), the file in work, `download`, last `error`. |
 | `PUT` | `/api/picture-text` | Admin | Any of `pack` (`all` or `th-en`; switches it on and downloads the models in the background), `auto`, `photo`, `video`. |
 | `DELETE` | `/api/picture-text` | Admin | Switches it off and deletes the models. Texts stay. |
 | `POST` | `/api/picture-text/existing` | Admin | `{run}`. Starts or stops the pass over files already in the library. |
@@ -1083,9 +1083,7 @@ Built in the server with ffmpeg. See [AI](AI.md#seekbar-previews).
 | `POST` | `/api/maintenance/seekbar/rebuild` | Admin | Rebuild every sprite; `GET …/rebuild/status`. |
 | `POST` | `/api/maintenance/seekbar/regen/{id}` | Admin | Rebuild one video's sprite. |
 | `GET` | `/api/maintenance/seekbar/stats`, `/queue/stats`, `/list` | Admin | Coverage, queue and sprite list. |
-| `GET` | `/api/maintenance/seekbar/health` | Admin | ffmpeg found, mode `builtin`. |
-| `GET` | `/api/maintenance/seekbar/hwaccel-probe` | Admin | Compiled ffmpeg accelerators. |
-| `POST` | `/api/maintenance/seekbar/sidecar-test`, `/sidecar/restart` | Admin | Kept for 2.x dashboards; the built-in encoder has no sidecar, so these only report its status. |
+| `GET` | `/api/maintenance/seekbar/hwaccel-probe` | Admin | Graphics cards ffmpeg can use: `compiled` into it, and `available` on this machine. |
 
 ## Share links
 
@@ -1142,7 +1140,7 @@ Connect to `ws://<host>:3000/ws` (or `wss://` behind TLS). An upgrade on `/` is 
 | Seekbar | `seekbar_progress`/`_done`, `seekbar_rebuild_progress`/`_done`, `seekbar_sprite_ready` |
 | Faces | `ai_faces_status`, `ai_people_progress`/`_done`, `quality_backfill_progress`/`_done` |
 | Speech, pictures and AI (admin) | `speech_status`, `transcript`, `picture_text`, `picture_text_status`, `picture_search`, `picture_search_status`, `assistant_status` |
-| Settings & AI | `config_updated`, `ai_config_changed`, `ai_faces_reindexed`, `seekbar_config_changed`, `seekbar_sidecar_status` |
+| Settings & AI | `config_updated`, `ai_config_changed`, `ai_faces_reindexed`, `seekbar_config_changed` |
 | Session & update | `sessions_revoked`, `update_started`, `update_done` |
 
 ## Internal routes

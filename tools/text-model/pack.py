@@ -5,7 +5,8 @@
     python tools/text-model/pack.py OUT_DIR
 
 PP-OCR by PaddlePaddle, Apache-2.0: one model finds the lines, one reads Thai
-and English on photos, one reads fifty more languages. OpenThai OCR by iApp,
+and English on photos, one reads fifty more languages, seven read
+Cyrillic, Korean, Arabic, Devanagari, Tamil, Telugu and Greek letters. OpenThai OCR by iApp,
 Apache-2.0: reads Thai print, also in letters without loops. The input is their
 public ONNX files. The numbers stay the same float32s; what changes is the form: the graph
 becomes a short list of steps core-service/internal/ocr/net.go knows, with
@@ -31,8 +32,16 @@ SOURCES = {
     "print": ("iapp/OpenThai2.2-OCR-Text-20261127", "81237a7e44cee9588ca31bea0f0abdf0653adcb1", {"rec2.onnx": "6ec0f96f5ade665fc7eb33a9800ed055bc220870cbf963cf97c4750e64cd27ce", "rec_dict.txt": "259ef2636cec0eeae225ae9fd9a63fa9305285650c22d7ec34fe8a82b24c2f1a"}),
     "photo": ("PaddlePaddle/th_PP-OCRv5_mobile_rec_onnx", "1d4adbbafb1034a2fd6618498575b81ea7b69f69", {"inference.onnx": "27618be66018f8598ac0a526a593f9f1cebf794e7eded93428e8fb016e537f5f", "inference.yml": "f6ba7fefc38ca1ff398ddafa75d67d16e0b3757c4e6c833adffee98a981766c9"}),
     "many": ("PaddlePaddle/PP-OCRv6_small_rec_onnx", "b8f84f0b80c529de40b4fbb3544b84fa7233a513", {"inference.onnx": "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634", "inference.yml": "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1"}),
+    "cyrillic": ("PaddlePaddle/cyrillic_PP-OCRv5_mobile_rec_onnx", "2cef88145434beb8afa9dd82d77d799eb1ad7b29", {"inference.onnx": "5371ee1ddaa7983cc62d0818d99e982b6804638c85e4f960d59a574094e172e5", "inference.yml": "5c76cc91fa98410178a09f498db10050d0ec1634a660053d3005ab7be581f501"}),
+    "korean": ("PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx", "5c6f574b8e2230adf4287b33e736d71b9fabd28e", {"inference.onnx": "92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08", "inference.yml": "f757fa1c40e99edcf27e9cce879b93eb2a51fa46f5ef39095689b8c37dd75998"}),
+    "arabic": ("PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx", "14aaedcd75825982689ecf5cd64ab33ee083215a", {"inference.onnx": "799113ebf267fbe742deb99eb36e8d42c9ddc5291ceacf92add41b4d52a59110", "inference.yml": "21368419e6c016c31db55d316d59e11c128e1913e6e6fe10287084710043d3a6"}),
+    "devanagari": ("PaddlePaddle/devanagari_PP-OCRv5_mobile_rec_onnx", "251aec19e36739540d35e2cc943f6aa7503b98e5", {"inference.onnx": "cb789212ce96c69d3e74728ae4309d179281d68cb3945d0616b67cafab41c986", "inference.yml": "9bd172dd26440c8ce94d1cde5d5baea6aefdc7cf3c5c8492e0beedef656d4e54"}),
+    "ta": ("PaddlePaddle/ta_PP-OCRv5_mobile_rec_onnx", "0db89798af0d5218fad9ea7ace0557526e9077f1", {"inference.onnx": "c6d2b682d2a0ea4cb1fccdba295976f93fd439964d16cdc666cadef531accbee", "inference.yml": "88a28f5a1bb30cabe38a0985cb5e6619fa4f0c7c78e57a08274674228c5219a6"}),
+    "te": ("PaddlePaddle/te_PP-OCRv5_mobile_rec_onnx", "f1197c83430241c58c64b0952b3a80366d04eeba", {"inference.onnx": "8238bfc46d4cffe720ed6706e3842802467343497428693ff2bfb4e6b3caa36b", "inference.yml": "acebbe53f1831bf28ddfed75aedf58225d7aa5d09100c1d5a9140a2a53b137ce"}),
+    "el": ("PaddlePaddle/el_PP-OCRv5_mobile_rec_onnx", "8152b89d2ee0e1d4c92decab75fe75e5e3d836b6", {"inference.onnx": "2acf17fcaea2bc81b878e311e6263b8885f48bb03796f75f9f30ed3242bbaa6d", "inference.yml": "17d85b2fe2d2f24cd4ab07bcbc33e0c126859b956ced36e281dc65e2d0c1f0bf"}),
 }
-PACKS = {"text-th-en.safetensors": ("find", "photo", "print"), "text-many.safetensors": ("many",)}
+SCRIPTS = ("cyrillic", "korean", "arabic", "devanagari", "ta", "te", "el")
+PACKS = {"text-th-en.safetensors": ("find", "photo", "print"), "text-many.safetensors": ("many",), "text-scripts.safetensors": SCRIPTS}
 ABOUT = {
     "title": "PP-OCR and OpenThai OCR, text detection and recognition",
     "author": "PaddlePaddle Authors, https://huggingface.co/PaddlePaddle; iApp Technology, https://huggingface.co/iapp",

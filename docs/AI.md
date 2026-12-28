@@ -34,9 +34,9 @@ Sprites are built with ffmpeg in the server process, so no sidecar is needed.
   `advanced.seekbar.autoOnDownload` are on (both are by default). Live
   downloads go ahead of history backfill in the sprite queue. It holds 200
   videos of each; what does not fit is left for the next scan.
-- **Settings → Tools → Library health → Seekbar previews**: **Scan now** makes the
-  missing ones, **Rebuild group** makes those of a chat again, **Wipe cache**
-  deletes all. The page also shows how many there are and whether ffmpeg works.
+- **Settings → Tools → Library health → Seekbar previews**: **Make the
+  missing ones** goes through the library, **Delete all** deletes them. The page
+  shows how many videos have them, and says so when ffmpeg is missing.
 - Sprites keep the 2.x layout (`data/seekbar/<id>.webp` or `.jpg`, plus
   `<id>.json`), so previews made by 2.x keep working and are not rebuilt
   unless you ask.
@@ -45,7 +45,7 @@ Sprites are built with ffmpeg in the server process, so no sidecar is needed.
   (75), `concurrency` (4), `maxRetries` (3) and `hwaccel`.
 - `advanced.seekbar.sidecarUrl`, `SEEKBAR_SIDECAR_URL` and
   `advanced.seekbar.overwrite` are ignored: the `seekbar-service` sidecar is not
-  used any more, also where the page still has fields for it.
+  used any more.
 
 To stop sprite generation, turn off `advanced.seekbar.enabled` (or only
 `autoOnDownload` to keep the manual tools).
@@ -292,8 +292,8 @@ container they also need their seekbar sprite: make them under Settings → Tool
 Library health → Seekbar previews first.
 
 **New videos have no hover preview.** Check that `advanced.seekbar.enabled`
-and `autoOnDownload` are on and that **System health** on the page of seekbar
-previews finds ffmpeg.
+and `autoOnDownload` are on. The page of seekbar previews says so when ffmpeg is
+missing.
 
 **Some faces have no picture.** Faces from videos and from formats such as HEIC
 need ffmpeg on the server.

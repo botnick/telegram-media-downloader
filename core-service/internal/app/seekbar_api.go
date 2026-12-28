@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -44,14 +43,7 @@ func registerSeekbarRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("GET /api/maintenance/seekbar/stats", admin(a.handleSeekbarStats))
 	mux.Handle("GET /api/maintenance/seekbar/queue/stats", admin(a.handleSeekbarQueueStats))
 	mux.Handle("GET /api/maintenance/seekbar/list", admin(a.handleSeekbarList))
-	mux.Handle("GET /api/maintenance/seekbar/health", admin(a.handleSeekbarHealth))
 	mux.Handle("GET /api/maintenance/seekbar/hwaccel-probe", admin(a.handleSeekbarHWAccel))
-	mux.Handle("POST /api/maintenance/seekbar/sidecar-test", admin(a.handleSeekbarSidecarTest))
-	mux.Handle("POST /api/maintenance/seekbar/sidecar/restart", admin(func(w http.ResponseWriter, r *http.Request) {
-		status := a.seekbarEncoderStatus()
-		a.broadcastSeekbar("seekbar_sidecar_status", status)
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "sidecar": status})
-	}))
 }
 
 type seekbarSettings struct {
@@ -697,7 +689,7 @@ func (a *App) handleSeekbarStats(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "sidecar": a.seekbarEncoderStatus(), "ffmpegAvailable": seekbar.FFmpegPath() != "", "totalVideos": videos, "count": count, "bytes": size})
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "ffmpegAvailable": seekbar.FFmpegPath() != "", "totalVideos": videos, "count": count, "bytes": size})
 }
 
 func (a *App) handleSeekbarQueueStats(w http.ResponseWriter, r *http.Request) {
@@ -728,41 +720,6 @@ func (a *App) handleSeekbarList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, payload)
 }
 
-// seekbarEncoderStatus fills the released sidecar status shape for the
-// built-in encoder: "ok" whenever ffmpeg is available.
-func (a *App) seekbarEncoderStatus() map[string]any {
-	ffmpeg := seekbar.FFmpegPath()
-	status := map[string]any{
-		"ok": ffmpeg != "", "mode": "builtin", "url": "", "pid": nil, "error": nil,
-		"binPath": ffmpeg, "checkedAt": time.Now().UnixMilli(),
-		"sources": map[string]any{"url": nil, "token": nil, "pathMap": nil},
-	}
-	if ffmpeg == "" {
-		status["error"] = "ffmpeg is not installed"
-	}
-	return status
-}
-
-func (a *App) seekbarHWAccel(ctx context.Context) map[string]any {
-	compiled := seekbar.HWAccels(ctx)
-	// Device initialisation is host-specific; only the configured backend
-	// is tried, and a failing one falls back to software per encode.
-	return map[string]any{"available": []string{}, "compiled": compiled, "ffmpeg_path": seekbar.FFmpegPath()}
-}
-
-func (a *App) handleSeekbarHealth(w http.ResponseWriter, r *http.Request) {
-	status := a.seekbarEncoderStatus()
-	var hw any
-	if status["ok"] == true {
-		hw = a.seekbarHWAccel(r.Context())
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true, "sidecar": status, "richHealth": nil, "hwaccel": hw,
-		"ffmpegAvailable": status["ok"], "version": "builtin",
-		"platform": runtime.GOOS + "/" + runtime.GOARCH, "node": runtime.Version(),
-	})
-}
-
 func (a *App) handleSeekbarHWAccel(w http.ResponseWriter, r *http.Request) {
 	if seekbar.FFmpegPath() == "" {
 		writeJSON(w, http.StatusOK, map[string]any{"available": []string{}, "compiled": []string{}, "ffmpeg_path": "", "error": "ffmpeg is not installed"})
@@ -770,28 +727,4 @@ func (a *App) handleSeekbarHWAccel(w http.ResponseWriter, r *http.Request) {
 	}
 	available, compiled := seekbar.ProbeHWAccel(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{"available": available, "compiled": compiled, "ffmpeg_path": seekbar.FFmpegPath()})
-}
-
-// handleSeekbarSidecarTest keeps the released validation answers; a valid URL
-// is reported as unused because sprites are built in-process.
-func (a *App) handleSeekbarSidecarTest(w http.ResponseWriter, r *http.Request) {
-	body, ok := readAuthBody(w, r)
-	if !ok {
-		return
-	}
-	raw := strings.TrimSpace(toString(body["url"]))
-	if raw == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "url_required"})
-		return
-	}
-	lower := strings.ToLower(raw)
-	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid_scheme"})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": false, "reachable": false, "error": "external seekbar sidecars are not used: sprites are built in-process with ffmpeg",
-		"version": nil, "features": []string{}, "auth": "unknown", "authRequired": nil,
-		"platform": nil, "hwaccel": nil, "ffmpeg": nil, "tokenSent": strings.TrimSpace(toString(body["token"])) != "",
-	})
 }

@@ -249,12 +249,9 @@ func TestSeekbarBuildCancelAndAlreadyRunning(t *testing.T) {
 	if q["success"] != true || q["running"] != false || q["processing"] != float64(0) {
 		t.Fatalf("queue stats = %s", w.Body)
 	}
-	for _, path := range []string{"/api/maintenance/seekbar/health", "/api/maintenance/seekbar/hwaccel-probe", "/api/maintenance/seekbar/list"} {
+	for _, path := range []string{"/api/maintenance/seekbar/hwaccel-probe", "/api/maintenance/seekbar/list"} {
 		if w := accountRequest(t, a, "GET", path, ""); w.Code != http.StatusOK {
 			t.Fatalf("%s = %d %s", path, w.Code, w.Body)
 		}
-	}
-	if w := accountRequest(t, a, "POST", "/api/maintenance/seekbar/sidecar-test", `{}`); w.Code != http.StatusBadRequest {
-		t.Fatalf("sidecar-test without url = %d", w.Code)
 	}
 }

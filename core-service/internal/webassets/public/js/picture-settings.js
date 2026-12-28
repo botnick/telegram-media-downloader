@@ -68,6 +68,7 @@ function pictureCard(kind) {
     let timer = 0;
 
     const left = () => status.leftPhotos + status.leftVideos;
+    const todo = () => left() + (status.again || 0);
 
     function progressHtml() {
         const lines = [];
@@ -83,11 +84,12 @@ function pictureCard(kind) {
         if (status.queued > (status.current ? 1 : 0)) lines.push(i18nTf('speech.queued', { n: number(status.queued) }, `Asked for by hand: ${status.queued}`));
         lines.push(kind.done(status));
         if (left()) lines.push(kind.left(status));
+        if (status.again) lines.push(i18nTf('ptext.again', { n: number(status.again) }, `Read before with fewer languages: ${status.again}`));
         if (status.failed) lines.push(i18nTf('speech.failed', { n: number(status.failed) }, `Failed: ${status.failed}`));
         return lines.map((l) => `<span>${escapeHtml(l)}</span>`).join('');
     }
 
-    const olderButton = () => (status.existing ? button('data-pt-older="stop"', i18nT('speech.older_stop', 'Stop')) : left() ? button('data-pt-older="start"', kind.start()) : '');
+    const olderButton = () => (status.existing ? button('data-pt-older="stop"', i18nT('speech.older_stop', 'Stop')) : todo() ? button('data-pt-older="start"', kind.start()) : '');
 
     const languages = (chosen) =>
         kind.packs.length > 1 &&
@@ -96,10 +98,11 @@ function pictureCard(kind) {
             i18nT('ptext.packs', 'Languages'),
             `<select id="${kind.id}-pack" class="tg-input st-field">${kind.packs
                 .map((pack) => {
-                    const name = pack === 'th-en' ? i18nT('speech.pack_th', 'Thai and English') : i18nT('ptext.pack_all', 'Thai, English, Chinese, Japanese, and others in Latin letters');
+                    const name = pack === 'th-en' ? i18nT('speech.pack_th', 'Thai and English') : i18nT('ptext.pack_all', 'Thai, English and more');
                     return `<option value="${pack}" ${pack === chosen ? 'selected' : ''}>${escapeHtml(name)} · ${escapeHtml(megabytes(status.sizes[pack]))}</option>`;
                 })
                 .join('')}</select>`,
+            { help: i18nT('ptext.packs_help', 'More: languages in Latin letters, Chinese, Japanese, Korean, Russian and others in Cyrillic, Arabic, Hindi, Marathi, Tamil, Telugu, Greek.') },
         );
 
     function render() {
@@ -180,7 +183,7 @@ function pictureCard(kind) {
         if (run) {
             const ok = await confirmSheet({
                 title: i18nT('speech.older_title', 'Files already here'),
-                message: `${i18nTf('speech.confirm_local', { n: number(left()) }, `${left()} files, one after the other on this server.`)} ${i18nT('speech.confirm_local_end', 'You can stop at any time.')}`,
+                message: `${i18nTf('speech.confirm_local', { n: number(todo()) }, `${todo()} files, one after the other on this server.`)} ${i18nT('speech.confirm_local_end', 'You can stop at any time.')}`,
                 confirmLabel: i18nT('speech.older_go', 'Start'),
             });
             if (!ok) return;

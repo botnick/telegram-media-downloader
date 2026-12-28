@@ -1214,21 +1214,33 @@ leaves the machine. The first time it downloads its models into
 
 | Languages | Download | Models |
 |---|---|---|
-| Thai, English, Chinese, Japanese and more | 33 MB | the ones below, and [PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR) small, which also knows about fifty languages in Latin letters |
+| Thai, English and more | 94 MB | the ones below, [PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR) small for Chinese, Japanese and about fifty languages in Latin letters, and PP-OCRv5 for Korean, Arabic, Tamil, Telugu, Greek, and the languages in Cyrillic and Devanagari letters |
 | Thai and English | 12 MB | PP-OCRv6 tiny and PP-OCRv5 for Thai by PaddlePaddle, and the reader for letters without loops of [OpenThai OCR](https://huggingface.co/iapp/OpenThai2.2-OCR-Text-20261127) by iApp (all Apache-2.0) |
 
 Both Thai models read each line and the surer one is shown. In public test
 pictures this version got this many of 100 Thai and English letters wrong:
 printed documents 2 to 3, signs and lettering on photos 3, handwriting 15.
 Small print on curved packages is often wrong. The search forgives missing or
-wrong Thai vowel signs and tone marks. Korean, Arabic, Russian and the scripts
-of India are not read.
+wrong Thai vowel signs and tone marks.
+
+Of the other languages, this many of 100 letters were wrong in ten pictures
+each with clean printed text, made for the test: Russian, Greek and Telugu 1,
+Ukrainian and Hindi 2, Bulgarian, Korean, Marathi and Tamil 3, Arabic 4,
+Vietnamese and Japanese 9, Chinese 12, Persian 13. Expect more on photos. Numbers
+and Latin words inside an Arabic line are often left out of the text, though the
+search may still find them. Hebrew, Bengali, Khmer, Lao, Burmese and other
+scripts that are not named here are not read.
+
+Files read before 3.73.0 were read without Korean, Arabic, Cyrillic, Greek and
+the scripts of India. **Read them** next to **Files already here** reads them
+again; it says how many there are.
 
 A photo takes about a third of a second on one core of a current desktop
-processor and a full page of text two; several cores are faster. The reader
+processor and a full page of text two, a few times longer where a picture has text
+in another script to look for; several cores are faster. The reader
 uses at most half of the cores (never more than 8), one while the built-in
-speech engine works, and up to about 450 MB of memory, only while there is
-work.
+speech engine works, and up to about 450 MB of memory (650 MB with **Thai, English
+and more**), only while there is work.
 
 - **Read new files as they arrive** starts with files that come after you
   switch it on. **Read them** does the files already here; **Stop** ends that

@@ -1038,35 +1038,6 @@ export function loadAdvanced(config) {
     // server falls back to true when the key is absent so first-run
     // installs see the helpful warning until they explicitly silence it.
 
-    // Seekbar — sprite-sheet generator for the video hover preview.
-    // Numeric inputs + format <select> live on the Maintenance → Seekbar
-    // page; populating them here from the live config means an operator
-    // opening that page sees their persisted values, not the placeholder
-    // defaults. The two `.tg-toggle` widgets (enabled / autoOnDownload)
-    // are wired by `maintenance-seekbar.js _syncToggleState` so the
-    // optimistic-flip-then-POST behaviour matches the AI page.
-    const sk = adv.seekbar || {};
-    const _setIfNum = (id, val, def) => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.value = Number.isFinite(Number(val)) ? String(val) : String(def);
-    };
-    _setIfNum('setting-adv-seekbar-intervalSec', sk.intervalSec, 4);
-    _setIfNum('setting-adv-seekbar-tileWidth', sk.tileWidth, 160);
-    _setIfNum('setting-adv-seekbar-columns', sk.columns, 10);
-    _setIfNum('setting-adv-seekbar-maxTiles', sk.maxTiles, 240);
-    _setIfNum('setting-adv-seekbar-quality', sk.quality, 75);
-    _setIfNum('setting-adv-seekbar-concurrency', sk.concurrency, 4);
-    const skFmt = document.getElementById('setting-adv-seekbar-format');
-    if (skFmt) skFmt.value = String(sk.format || 'webp').toLowerCase();
-    const skHw = document.getElementById('setting-adv-seekbar-hwaccel');
-    if (skHw) skHw.value = String(sk.hwaccel || '').toLowerCase();
-    // Master + auto toggles — same idempotent wiring pattern as the
-    // NSFW toggles; their optimistic POST is owned by maintenance-seekbar.js
-    // but we still mirror the visual `.active` state here so a fresh
-    // Settings open shows the persisted values immediately.
-    wireToggle('setting-adv-seekbar-enabled', sk.enabled !== false);
-    wireToggle('setting-adv-seekbar-autoOnDownload', sk.autoOnDownload !== false);
 
     // Probe button — fetch /thumbs/hwaccel-probe and render available
     // backends as small chips. Idempotent wire-up via `dataset.wired`.
@@ -1416,48 +1387,6 @@ function _gatherScopedPayload(page) {
             },
         };
     }
-    if (page === 'maintenance-seekbar') {
-        // Master + auto toggles live in the same card as the numeric knobs
-        // (interval / tile / quality / hwaccel). The two toggles ALSO have
-        // their own optimistic `_toggleFlag()` POST in maintenance-seekbar.js
-        // — we still mirror them here so a blur/change on any other input
-        // (and the body-level autosave flush) sends a consistent merged
-        // body. Server-side deep-merge means there's no risk of stomping
-        // one over the other.
-        const num = (id, def) => {
-            const v = parseInt(get(id), 10);
-            return Number.isFinite(v) ? v : def;
-        };
-        return {
-            advanced: {
-                seekbar: {
-                    enabled:
-                        document
-                            .getElementById('setting-adv-seekbar-enabled')
-                            ?.classList.contains('active') !== false,
-                    autoOnDownload:
-                        document
-                            .getElementById('setting-adv-seekbar-autoOnDownload')
-                            ?.classList.contains('active') !== false,
-                    intervalSec: num('setting-adv-seekbar-intervalSec', 4),
-                    tileWidth: num('setting-adv-seekbar-tileWidth', 160),
-                    columns: num('setting-adv-seekbar-columns', 10),
-                    maxTiles: num('setting-adv-seekbar-maxTiles', 240),
-                    quality: num('setting-adv-seekbar-quality', 75),
-                    concurrency: num('setting-adv-seekbar-concurrency', 4),
-                    format: String(get('setting-adv-seekbar-format') || 'webp')
-                        .toLowerCase()
-                        .trim(),
-                    // Empty string `''` from the auto option means "inherit
-                    // from advanced.thumbs.hwaccel"; the server allow-list
-                    // accepts it as-is.
-                    hwaccel: String(get('setting-adv-seekbar-hwaccel') || '')
-                        .toLowerCase()
-                        .trim(),
-                },
-            },
-        };
-    }
     return null;
 }
 
@@ -1699,18 +1628,12 @@ function wireLowResourceProfile() {
                 ['setting-adv-min-concurrency', 1],
                 ['setting-adv-max-concurrency', 2],
                 ['setting-adv-backpressure', 100],
-                ['setting-adv-seekbar-concurrency', 1],
             ]) {
                 const input = document.getElementById(id);
                 if (input) input.value = String(value);
             }
             const concurrentValue = document.getElementById('concurrent-value');
             if (concurrentValue) concurrentValue.textContent = '2';
-            const seekbarAuto = document.getElementById('setting-adv-seekbar-autoOnDownload');
-            if (seekbarAuto) {
-                seekbarAuto.classList.remove('active');
-                seekbarAuto.setAttribute('aria-checked', 'false');
-            }
             showToast(
                 i18nT(
                     'settings.resource_profile.applied',

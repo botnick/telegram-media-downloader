@@ -226,9 +226,6 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, changed := advancedPatch["seekbar"]; changed {
 			a.hub.Broadcast(ws.Event{Type: "seekbar_config_changed", Flat: true})
-			// Sprites are encoded in-process; a configured sidecarUrl is
-			// ignored, so the status always describes the built-in encoder.
-			a.broadcastSeekbar("seekbar_sidecar_status", a.seekbarEncoderStatus())
 		}
 	}
 	a.hub.Broadcast(ws.Event{Type: "config_updated"})
