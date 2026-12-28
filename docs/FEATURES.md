@@ -401,8 +401,7 @@ do them. Saved settings are kept, so nothing is lost if they return.
 
 - **Auto-tags** (removed in 2.16). [Automations](CONFIGURATION.md#automations)
   can put pictures into albums by what they show.
-- **Cluster**: LAN discovery, relay through a third peer, backup peer and
-  failover, settings replication and the *direct* stream mode. See
+- **Cluster**: LAN discovery, relay through a third peer, settings replication and the *direct* stream mode. See
   [Cluster mode](CLUSTER.md#limitations).
 - **Backups**: in-dashboard restore of destination snapshots (those restore
   offline with `tgdl-server backup-restore`; whole-app backup files restore

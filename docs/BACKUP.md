@@ -190,8 +190,8 @@ the library while a drive is away: file checks (**Verify files** under Settings 
 Tools → Library health → Duplicates, and the hourly sweep) skip pruning while an
 archive location is offline.
 
-Archived files are left out of ZIP downloads of a selection, of links that share
-a single file, and of what [cluster](CLUSTER.md) peers see; restore them first.
+[Cluster](CLUSTER.md) peers see archived files, too (since 3.76), and open them
+while the drive is connected here.
 
 **Files you moved yourself.** If you copy files to the archive drive by hand,
 keep the same relative path and press *Scan* on the location. Entries whose

@@ -4007,5 +4007,16 @@
     "ar.now": "Archive now",
     "ar.stop": "Stop",
     "ar.chat": "Archive the files of this chat",
-    "ar.day": "One day after the download"
+    "ar.day": "One day after the download",
+    "chat.rules.why.peer": "Another of your servers has it",
+    "cluster.sweep.archived": "archived",
+    "cluster.share.title": "Working together",
+    "cluster.share.help": "For this server only. Set it on the others, too, where you want it.",
+    "cluster.share.skip": "Do not download what another server has",
+    "cluster.share.skip_help": "By chat and message, archived files included. They are played from there.",
+    "cluster.share.stand_in": "Stand in for an owner that is away",
+    "cluster.share.stand_in_help": "This server then downloads the chats whose owner is another one, until that is back.",
+    "cluster.share.never": "Never",
+    "cluster.share.hour": "After one hour",
+    "cluster.share.hours": "After {n} hours"
 }

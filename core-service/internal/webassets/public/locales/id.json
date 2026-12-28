@@ -4007,5 +4007,16 @@
     "ar.now": "Arsipkan sekarang",
     "ar.stop": "Berhenti",
     "ar.chat": "Arsipkan file obrolan ini",
-    "ar.day": "1 hari setelah diunduh"
+    "ar.day": "1 hari setelah diunduh",
+    "chat.rules.why.peer": "Server Anda yang lain sudah punya",
+    "cluster.sweep.archived": "diarsipkan",
+    "cluster.share.title": "Bekerja sama",
+    "cluster.share.help": "Hanya untuk server ini. Atur juga di server lain bila perlu.",
+    "cluster.share.skip": "Jangan unduh yang sudah ada di server lain",
+    "cluster.share.skip_help": "Berdasarkan obrolan dan pesan, termasuk file yang diarsipkan. Diputar dari sana.",
+    "cluster.share.stand_in": "Gantikan pemilik yang tidak aktif",
+    "cluster.share.stand_in_help": "Server ini lalu mengunduh obrolan milik server lain sampai server itu kembali.",
+    "cluster.share.never": "Tidak pernah",
+    "cluster.share.hour": "Setelah satu jam",
+    "cluster.share.hours": "Setelah {n} jam"
 }

@@ -4007,5 +4007,16 @@
     "ar.now": "立即归档",
     "ar.stop": "停止",
     "ar.chat": "归档此聊天的文件",
-    "ar.day": "下载 1 天后"
+    "ar.day": "下载 1 天后",
+    "chat.rules.why.peer": "你的另一台服务器已有",
+    "cluster.sweep.archived": "已归档",
+    "cluster.share.title": "协同工作",
+    "cluster.share.help": "仅适用于此服务器。如有需要，请在其他服务器上也进行设置。",
+    "cluster.share.skip": "不下载其他服务器已有的文件",
+    "cluster.share.skip_help": "按聊天和消息判断，包括已归档的文件。可从那里播放。",
+    "cluster.share.stand_in": "替代离线的负责服务器",
+    "cluster.share.stand_in_help": "此服务器随后下载由其他服务器负责的聊天，直到对方恢复。",
+    "cluster.share.never": "从不",
+    "cluster.share.hour": "1 小时后",
+    "cluster.share.hours": "{n} 小时后"
 }

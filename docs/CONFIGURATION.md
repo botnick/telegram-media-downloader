@@ -25,7 +25,7 @@ port to listen on and how to sit behind a proxy.
 | **Chats → a chat** | Monitor on/off, media types, [rules](#download-rules) (`rules`), senders, forum topics and their folder layout (`folderLayout`), [Save all messages](#message-archive) (`archiveMessages`), **Comments…** on a channel (adds its discussion group as a chat with `commentsOf: "<channel id>"`, so the channel's posts copied into the group are skipped), [import an existing folder](#import-an-existing-collection), [archive by itself](BACKUP.md#archive-locations), which account reads it, **Forward to** (routes and destinations, captions, protection, direct forward, scan route, forward account, delete after forward; see [Auto-forward](#auto-forward)) |
 | **Settings → Tools → Library health** | Duplicates and look-alikes, thumbnails, seekbar previews, video faststart |
 | **Settings → Tools → Safety & AI** | NSFW review and face recognition, see [AI](AI.md) |
-| **Settings → Tools → Backup & sync** | Backup destinations and schedules, see [Backup](BACKUP.md); cluster pairing and sweep, see [Cluster mode](CLUSTER.md) |
+| **Settings → Tools → Backup & sync** | Backup destinations and schedules, see [Backup](BACKUP.md); cluster pairing and sweep, see [Cluster mode](CLUSTER.md). [Working together](CLUSTER.md#working-together): `cluster.skipOwned`, `cluster.standInHours` |
 | **Settings → Tools → System** | Logs, updates, recovery |
 
 Settings that 3.x does not act on (`rateLimits` and `pollingInterval`) are

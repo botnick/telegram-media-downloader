@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.76.0] — 2026-12-28
+### Added
+- **Your servers know what the others have archived.** Files at an archive location stay in the lists of paired servers, and play from there while the drive is connected. Before, they disappeared when they were archived. (#159)
+- **Do not download what another server has**, under **Settings → Tools → Backup & sync → Cluster → Working together**: monitoring and backfills leave out a file that a paired server has from the same message. After a start, the lists of the others are read first, so a computer that was off does not fetch everything again.
+- **Stand in for an owner that is away**: after the hours you choose, this server downloads the chats another one is the owner of, until that is back.
+- The search for duplicates between servers counts archived copies and marks them.
+### Changed
+- Both choices are off at first and belong to one server. Paired servers read each other's lists once from the start after the update.
+- Service worker cache version `v376000`.
+
 ## [3.75.0] — 2026-12-28
 ### Added
 - **Archive by itself.** Files move to an archive location some days after the download, with one rule for all chats and, where you want it, a rule of a chat's own: where to, after how long, which types, and at which hours. While the drive is not connected they wait, and go on when it is back. Set it under **Settings → Tools → Backup & sync → Backup → Archive locations** or on the page of a chat. It is off until you choose a location. (#159)

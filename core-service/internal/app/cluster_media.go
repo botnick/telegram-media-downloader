@@ -63,6 +63,14 @@ func (a *App) handlePeerFile(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := openMedia(a.downloadsDir, rel)
 	if err != nil {
+		f, err = a.openArchived(r.Context(), rel)
+	}
+	if err != nil {
+		var archived bool
+		if a.db.Reader.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM downloads WHERE archive_path=? AND archive_location IS NOT NULL)`, rel).Scan(&archived) == nil && archived {
+			fileText(w, r, 503, "The archive location is not connected")
+			return
+		}
 		fileText(w, r, 404, "File not found")
 		return
 	}
@@ -113,6 +121,8 @@ func (a *App) proxyClusterFile(w http.ResponseWriter, r *http.Request, peerID, r
 	if res.StatusCode != 200 && res.StatusCode != 206 && res.StatusCode != 304 && res.StatusCode != 416 {
 		if res.StatusCode == 404 {
 			fileText(w, r, 404, "File not found")
+		} else if res.StatusCode == 503 {
+			writeJSON(w, 502, map[string]any{"error": "storage_offline", "message": "The archive drive of that server is not connected"})
 		} else {
 			writeJSON(w, 502, map[string]any{"error": "storage_offline", "message": "Peer refused file request"})
 		}

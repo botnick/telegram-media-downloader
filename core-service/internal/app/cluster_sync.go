@@ -27,7 +27,7 @@ func (a *App) syncCluster(ctx context.Context) (int, int, error) {
 	queue := make(chan cluster.Peer)
 	var wg sync.WaitGroup
 	var total atomic.Int64
-	var changed atomic.Bool
+	var changed, more atomic.Bool
 	var errs []error
 	var mu sync.Mutex
 	for range min(4, len(peers)) {
@@ -44,6 +44,7 @@ func (a *App) syncCluster(ctx context.Context) (int, int, error) {
 					changed.Store(true)
 				}
 				if n.More && err == nil {
+					more.Store(true)
 					a.wakeClusterSync()
 				}
 				if err != nil && !errors.Is(err, cluster.ErrPeerChanged) {
@@ -65,6 +66,13 @@ func (a *App) syncCluster(ctx context.Context) (int, int, error) {
 	}
 	close(queue)
 	wg.Wait()
+	if !more.Load() && ctx.Err() == nil && a.clusterCaughtUp != nil {
+		select { // under clusterSyncMu
+		case <-a.clusterCaughtUp:
+		default:
+			close(a.clusterCaughtUp)
+		}
+	}
 	if changed.Load() {
 		a.hub.Broadcast(ws.Event{Type: "peer_catalog_update", Payload: map[string]any{"count": total.Load()}})
 	}

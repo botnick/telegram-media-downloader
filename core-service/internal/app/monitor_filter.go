@@ -80,7 +80,10 @@ func (a *App) monitorVerdict(ctx context.Context, cfg map[string]any, accountID 
 			}
 		}
 		if self != peer {
-			return engine.Target{}, rejectOff, nil
+			away, err := a.peerAway(ctx, cfg, peer)
+			if err != nil || !away {
+				return engine.Target{}, rejectOff, err
+			}
 		}
 	}
 	// An explicit message link selects its media regardless of subscription
@@ -90,6 +93,9 @@ func (a *App) monitorVerdict(ctx context.Context, cfg map[string]any, accountID 
 	}
 	if channel := commentsChannelID(toString(group["commentsOf"])); channel != 0 && isAutomaticForward(message, channel) {
 		return engine.Target{}, rejectComments, nil
+	}
+	if has, err := a.peerHas(ctx, cfg, media); err != nil || has {
+		return engine.Target{}, rejectPeer, err
 	}
 	filters, _ := group["filters"].(map[string]any)
 	key := media.FilterKey()

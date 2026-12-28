@@ -37,10 +37,11 @@ brought back peer thumbnails and the cross-peer duplicate sweep.
 |---|---|
 | Pairing with a one-time code (or the remote peer's cluster token) | LAN auto-discovery (the UDP beacon is gone) |
 | Per-pair secrets, signed requests, replay protection, revocation | Relay through a third peer |
-| Automatic catalog sync of added, edited and deleted files | Backup peer / automatic failover |
+| Automatic catalog sync of added, edited, archived and deleted files | |
 | *All peers* gallery view and search over the synced catalog | Replicating settings between peers |
 | Streaming peer files through your peer, with seeking (HTTP ranges) | *Direct* stream mode (browser fetches from the owner) |
-| *Owner peer* per chat (only that peer downloads it) | |
+| *Owner peer* per chat (only that peer downloads it), and standing in for one that is away (since 3.76) | |
+| Leaving out what another peer has (since 3.76) | |
 | Peer status, manual *Ping*, manual sync, audit log | |
 | Peer thumbnails in the gallery (since 3.4) | |
 | Cross-peer duplicate sweep, conflicts and remote delete (since 3.4); a peer that is offline gets the delete when it is back within 7 days | |
@@ -217,11 +218,37 @@ Chat settings are not shared between peers, so set this on **every peer except
 the owner**. On the owner itself leave it empty (its own name is not in its
 own list). An empty owner means "this peer downloads it as usual"; two peers
 that both monitor a chat with no owner set will both download it. Copies
-across peers are not removed automatically; use the
+across peers are not removed automatically; let the peers leave out what another
+one has ([Working together](#working-together)), and use the
 [cross-peer duplicate sweep](#cross-peer-duplicate-sweep) to find and resolve
 them.
 
-There is no automatic failover to another peer.
+### Working together
+
+**Settings → Tools → Backup & sync → Cluster → Working together** holds two
+choices for this server (since 3.76). Both are off at first and are not shared:
+set them on the other servers, too, where you want them.
+
+- **Do not download what another server has** (`cluster.skipOwned`). Live
+  monitoring and backfills leave out a file when a paired server has downloaded
+  the same message of the same chat, files at its archive location included. It
+  is in *All peers* and plays from there. After a start the lists of the others
+  are read first, for up to 90 seconds, so a computer that was off does not fetch
+  again what came meanwhile. A link you paste and Stories are always downloaded.
+  When the other server deletes its file, a backfill downloads it here. Two
+  servers that watch a chat at the same moment can still both download a new
+  file: give the chat an owner. A file that only one server has is only as safe
+  as that server.
+- **Stand in for an owner that is away** (`cluster.standInHours`). When this
+  server has not heard from the owner of a chat for that long, it downloads the
+  chat itself until the owner is back. The hours count from the start of this
+  server at the earliest. What was posted before it stepped in is not fetched:
+  run a backfill here if the owner does not come back. Switch on the first choice
+  on the owner, or it downloads again what was fetched for it.
+
+Example: a server that is always on is the owner of all chats and archives to a
+NAS. A laptop has that owner set on its chats and stands in after 6 hours. Both
+do not download what the other has.
 
 ### Cross-peer duplicate sweep
 
@@ -241,6 +268,10 @@ were on (on a peer from version 3.72):
 - copies on a peer through a signed delete request to that peer (recorded as
   `cross_delete` in its audit log).
 
+A copy at an archive location counts, too (since 3.76), and says *archived*. When it
+is not the one you keep, it goes to the trash of its server like any other
+[archived file](CONFIGURATION.md#trash).
+
 If a peer is offline, the delete is sent when it is back within 7 days. After
 that, or if it is still on 2.x, delete that copy on the peer itself. A keeper that is not
 one of the group's copies is refused.
@@ -251,7 +282,7 @@ one of the group's copies is refused.
 |---|---|---|
 | Catalog of downloaded files (name, path, size, type, SHA-256, chat id/name, message id, date, status, NSFW score) | Yes, one way per pair (each side pulls the other) | Durable change feed, see below |
 | Added, edited and deleted file records | Yes | Deletions are sent as tombstones and remove the cached row |
-| Media files | No | Streamed on demand when opened, not copied. Files in an [archive location](BACKUP.md#archive-locations) disappear from the peers' lists until they are restored |
+| Media files | No | Streamed on demand when opened, not copied. Files in an [archive location](BACKUP.md#archive-locations) stay in the peers' lists (since 3.76) and open while the drive is connected there |
 | Thumbnails | On demand | Fetched through your peer when the gallery shows a peer file |
 | Chat settings, accounts, Telegram sessions, dashboard settings | No | Each peer is configured separately |
 | Dashboard passwords, share links | No | Each peer has its own |
@@ -386,8 +417,7 @@ For general server problems see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## Limitations
 
-- No LAN discovery, relay through a third peer, automatic failover, settings
-  replication or direct (browser-to-owner) streaming.
+- No LAN discovery, relay through a third peer, settings replication or direct (browser-to-owner) streaming.
 - No NAT traversal. Peers that cannot reach each other directly need a VPN
   such as Tailscale or WireGuard.
 - Removing a peer does not stop a file stream that is already playing.

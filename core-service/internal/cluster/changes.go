@@ -25,12 +25,33 @@ type ChangePage struct {
 	Changes []Change `json:"changes"`
 }
 
-const catalogJSON = `json_object('id',ROW.id,'group_id',CAST(ROW.group_id AS TEXT),'group_name',ROW.group_name,'message_id',ROW.message_id,'file_name',ROW.file_name,'file_size',ROW.file_size,'file_type',ROW.file_type,'file_path',ROW.file_path,'file_hash',ROW.file_hash,'status',ROW.status,'created_at',CAST(ROW.created_at AS TEXT),'nsfw_score',ROW.nsfw_score)`
+// catalogPath is where a file is, or was before it went to an archive location;
+// a peer asks for it by this path either way.
+const catalogPath = `CASE WHEN ROW.file_path IS NOT NULL AND ROW.file_path<>'' THEN ROW.file_path WHEN ROW.archive_location IS NOT NULL THEN ROW.archive_path END`
+
+const catalogJSON = `json_object('id',ROW.id,'group_id',CAST(ROW.group_id AS TEXT),'group_name',ROW.group_name,'message_id',ROW.message_id,'file_name',ROW.file_name,'file_size',ROW.file_size,'file_type',ROW.file_type,'file_path',` + catalogPath + `,'file_hash',ROW.file_hash,'status',ROW.status,'created_at',CAST(ROW.created_at AS TEXT),'nsfw_score',ROW.nsfw_score,'archived',ROW.archive_location IS NOT NULL)`
+
+// catalogForm changes when the feed says more; it is then made again, and
+// the peers read it from the start.
+const catalogForm = "2"
 
 // The feed retains one latest version (or tombstone) per ID. Repeated edits do
 // not append unbounded history. Triggers share the catalog mutation transaction.
 func initializeCatalog(ctx context.Context, tx *sql.Tx) error {
-	var epoch string
+	var epoch, form string
+	if err := kvRead(ctx, tx, "cluster_catalog_form", &form); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if form != catalogForm {
+		if _, err := tx.ExecContext(ctx, `DROP TRIGGER IF EXISTS tgdl_cluster_download_added; DROP TRIGGER IF EXISTS tgdl_cluster_download_updated;
+ DROP TRIGGER IF EXISTS tgdl_cluster_download_deleted; DROP TRIGGER IF EXISTS tgdl_cluster_download_rekeyed;
+ DELETE FROM tgdl_cluster_catalog; DELETE FROM kv WHERE key='cluster_catalog_epoch'`); err != nil {
+			return err
+		}
+		if err := kvWrite(ctx, tx, "cluster_catalog_form", catalogForm); err != nil {
+			return err
+		}
+	}
 	err := kvRead(ctx, tx, "cluster_catalog_epoch", &epoch)
 	if errors.Is(err, sql.ErrNoRows) {
 		if epoch, err = NewSecret(); err != nil {
@@ -40,7 +61,7 @@ func initializeCatalog(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, `INSERT INTO tgdl_cluster_catalog(remote_id,revision,event_type,payload)
- SELECT d.id,row_number() OVER (ORDER BY d.id),'download_added',`+strings.ReplaceAll(catalogJSON, "ROW.", "d.")+` FROM downloads d WHERE d.file_path IS NOT NULL AND d.file_path<>'';
+ SELECT d.id,row_number() OVER (ORDER BY d.id),'download_added',`+strings.ReplaceAll(catalogJSON, "ROW.", "d.")+` FROM downloads d WHERE d.file_path<>'' OR d.archive_location IS NOT NULL;
  UPDATE tgdl_cluster_revision SET revision=COALESCE((SELECT MAX(revision) FROM tgdl_cluster_catalog),0) WHERE id=1;`); err != nil {
 			return err
 		}
@@ -54,11 +75,11 @@ func initializeCatalog(ctx context.Context, tx *sql.Tx) error {
 	upsert := `INSERT INTO tgdl_cluster_catalog(remote_id,revision,event_type,payload) VALUES(NEW.id,(SELECT revision FROM tgdl_cluster_revision WHERE id=1),EVENT,PAYLOAD)
  ON CONFLICT(remote_id) DO UPDATE SET revision=excluded.revision,event_type=excluded.event_type,payload=excluded.payload;`
 	insert := strings.NewReplacer("EVENT", "'download_added'", "PAYLOAD", payload).Replace(upsert)
-	update := strings.NewReplacer("EVENT", `CASE WHEN NEW.file_path IS NULL OR NEW.file_path='' THEN 'download_deleted' ELSE 'download_updated' END`, "PAYLOAD", `CASE WHEN NEW.file_path IS NULL OR NEW.file_path='' THEN json_object('remote_id',NEW.id) ELSE `+payload+` END`).Replace(upsert)
-	_, err = tx.ExecContext(ctx, `CREATE TRIGGER IF NOT EXISTS tgdl_cluster_download_added AFTER INSERT ON downloads WHEN NEW.file_path IS NOT NULL AND NEW.file_path<>'' BEGIN
+	update := strings.NewReplacer("EVENT", `CASE WHEN COALESCE(NEW.file_path,'')='' AND NEW.archive_location IS NULL THEN 'download_deleted' ELSE 'download_updated' END`, "PAYLOAD", `CASE WHEN COALESCE(NEW.file_path,'')='' AND NEW.archive_location IS NULL THEN json_object('remote_id',NEW.id) ELSE `+payload+` END`).Replace(upsert)
+	_, err = tx.ExecContext(ctx, `CREATE TRIGGER IF NOT EXISTS tgdl_cluster_download_added AFTER INSERT ON downloads WHEN NEW.file_path<>'' OR NEW.archive_location IS NOT NULL BEGIN
  UPDATE tgdl_cluster_revision SET revision=revision+1 WHERE id=1; `+insert+` END;
- CREATE TRIGGER IF NOT EXISTS tgdl_cluster_download_updated AFTER UPDATE OF id,group_id,group_name,message_id,file_name,file_size,file_type,file_path,file_hash,status,created_at,nsfw_score ON downloads
- WHEN OLD.id IS NOT NEW.id OR OLD.group_id IS NOT NEW.group_id OR OLD.group_name IS NOT NEW.group_name OR OLD.message_id IS NOT NEW.message_id OR OLD.file_name IS NOT NEW.file_name OR OLD.file_size IS NOT NEW.file_size OR OLD.file_type IS NOT NEW.file_type OR OLD.file_path IS NOT NEW.file_path OR OLD.file_hash IS NOT NEW.file_hash OR OLD.status IS NOT NEW.status OR OLD.created_at IS NOT NEW.created_at OR OLD.nsfw_score IS NOT NEW.nsfw_score BEGIN
+ CREATE TRIGGER IF NOT EXISTS tgdl_cluster_download_updated AFTER UPDATE OF id,group_id,group_name,message_id,file_name,file_size,file_type,file_path,file_hash,status,created_at,nsfw_score,archive_location,archive_path ON downloads
+ WHEN OLD.id IS NOT NEW.id OR OLD.group_id IS NOT NEW.group_id OR OLD.group_name IS NOT NEW.group_name OR OLD.message_id IS NOT NEW.message_id OR OLD.file_name IS NOT NEW.file_name OR OLD.file_size IS NOT NEW.file_size OR OLD.file_type IS NOT NEW.file_type OR OLD.file_path IS NOT NEW.file_path OR OLD.file_hash IS NOT NEW.file_hash OR OLD.status IS NOT NEW.status OR OLD.created_at IS NOT NEW.created_at OR OLD.nsfw_score IS NOT NEW.nsfw_score OR OLD.archive_location IS NOT NEW.archive_location OR OLD.archive_path IS NOT NEW.archive_path BEGIN
  UPDATE tgdl_cluster_revision SET revision=revision+1 WHERE id=1; `+update+` END;
  CREATE TRIGGER IF NOT EXISTS tgdl_cluster_download_deleted AFTER DELETE ON downloads BEGIN
  UPDATE tgdl_cluster_revision SET revision=revision+1 WHERE id=1;

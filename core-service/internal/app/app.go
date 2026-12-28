@@ -123,6 +123,8 @@ type App struct {
 	clusterClosed        bool
 	clusterSyncMu        sync.Mutex
 	clusterWake          chan struct{}
+	clusterCaughtUp      chan struct{} // closed once the peers' lists were read after the start
+	clusterSince         time.Time     // when that began
 	clusterSockets       *clusterSockets
 	clusterSweep         clusterSweepState
 	loginRL              *rateLimiter

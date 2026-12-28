@@ -15,6 +15,7 @@
 // WS listeners for peer_added / peer_removed / peer_status are wired
 // so they take effect automatically if the server side adds them later.
 
+import { cardHead, switchRow, fieldRow } from './setting-rows.js';
 import { ws } from './ws.js';
 import { api } from './api.js';
 import { showToast, escapeHtml, formatRelativeTime } from './utils.js';
@@ -902,7 +903,7 @@ function _renderConflictRow(c) {
     const owners = (c.owners || [])
         .map(
             (o) =>
-                `<button class="tg-btn-ghost text-[11px] px-2 py-0.5 mr-1 mb-1" data-keep="${escapeHtml(o.peerId)}|${o.remoteId}">${escapeHtml(o.peerId === 'self' ? 'this peer' : o.peerId.slice(0, 8))} #${o.remoteId}</button>`,
+                `<button class="tg-btn-ghost text-[11px] px-2 py-0.5 mr-1 mb-1" data-keep="${escapeHtml(o.peerId)}|${o.remoteId}">${escapeHtml(o.peerId === 'self' ? 'this peer' : o.peerId.slice(0, 8))} #${o.remoteId}${o.archived ? ` · ${escapeHtml(i18nT('cluster.sweep.archived', 'archived'))}` : ''}</button>`,
         )
         .join('');
     return `
@@ -933,7 +934,55 @@ async function _runSweep() {
     }
 }
 
+// What the servers do for each other (#159): config.cluster.
+let shareSettings = null;
+
+function _renderShare() {
+    const card = $('cluster-share-card');
+    if (!card || !shareSettings) return;
+    const hours = Number(shareSettings.standInHours) || 0;
+    const choices = [0, 1, 3, 6, 12, 24, 72];
+    if (!choices.includes(hours)) choices.push(hours);
+    const name = (h) => (h ? (h === 1 ? i18nT('cluster.share.hour', 'After one hour') : i18nTf('cluster.share.hours', { n: h }, `After ${h} hours`)) : i18nT('cluster.share.never', 'Never'));
+    card.innerHTML = `${cardHead({ icon: 'ri-share-circle-line', title: i18nT('cluster.share.title', 'Working together'), subtitle: i18nT('cluster.share.help', 'For this server only. Set it on the others, too, where you want it.') })}
+        <div class="st-list">
+            ${switchRow('data-share-skip', shareSettings.skipOwned === true, i18nT('cluster.share.skip', 'Do not download what another server has'), { help: i18nT('cluster.share.skip_help', 'By chat and message, archived files included. They are played from there.') })}
+            ${fieldRow('cluster-stand-in', i18nT('cluster.share.stand_in', 'Stand in for an owner that is away'), `<select id="cluster-stand-in" class="tg-input st-field">${choices.map((h) => `<option value="${h}" ${h === hours ? 'selected' : ''}>${escapeHtml(name(h))}</option>`).join('')}</select>`, { help: i18nT('cluster.share.stand_in_help', 'This server then downloads the chats whose owner is another one, until that is back.') })}
+        </div>`;
+}
+
+async function _loadShare() {
+    try {
+        shareSettings = (await api.get('/api/config'))?.cluster || {};
+        _renderShare();
+    } catch {
+        /* the card stays empty */
+    }
+}
+
+async function _saveShare(patch) {
+    const before = shareSettings;
+    shareSettings = { ...shareSettings, ...patch };
+    try {
+        await api.post('/api/config', { cluster: shareSettings });
+        showToast(i18nT('common.saved', 'Saved'), 'success', 1500);
+    } catch (e) {
+        shareSettings = before;
+        showToast(e?.data?.error || e?.message || 'Failed', 'error');
+        _renderShare();
+    }
+}
+
 export function init() {
+    const share = $('cluster-share-card');
+    if (share && !share.dataset.wired) {
+        share.dataset.wired = '1';
+        share.addEventListener('change', (e) => {
+            if (e.target.matches('[data-share-skip]')) void _saveShare({ skipOwned: e.target.checked });
+            else if (e.target.id === 'cluster-stand-in') void _saveShare({ standInHours: Number(e.target.value) });
+        });
+    }
+    _loadShare();
     _wirePage();
     _wireWs();
     _loadIdentity();

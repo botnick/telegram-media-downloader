@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -29,6 +30,7 @@ type ConflictOwner struct {
 	PeerID   string `json:"peerId"`
 	RemoteID int64  `json:"remoteId"`
 	FilePath string `json:"filePath"`
+	Archived bool   `json:"archived,omitempty"`
 }
 
 type Conflict struct {
@@ -51,16 +53,17 @@ type SweepStats struct {
 func ConflictID(hash string, size int64) string { return hash + "|" + strconv.FormatInt(size, 10) }
 
 // FindDuplicates returns at most limit conflict groups, largest first. Local
-// rows without a file are deletion tombstones and never count as a copy.
+// rows without a file are deletion tombstones and never count as a copy; one
+// at an archive location does.
 func (s Store) FindDuplicates(ctx context.Context, minSize int64, limit int) ([]Conflict, error) {
 	limit = min(2000, max(1, limit))
 	rows, err := s.Reader.QueryContext(ctx, `WITH all_rows AS (
- SELECT 'self' AS peer_id,id AS remote_id,file_hash,file_size,file_path FROM downloads
-  WHERE file_hash IS NOT NULL AND file_hash<>'' AND file_size>=? AND file_path IS NOT NULL AND file_path<>''
+ SELECT 'self' AS peer_id,id AS remote_id,file_hash,file_size,`+strings.ReplaceAll(catalogPath, "ROW.", "")+` AS file_path,archive_location IS NOT NULL AS archived FROM downloads
+  WHERE file_hash IS NOT NULL AND file_hash<>'' AND file_size>=? AND (file_path<>'' OR archive_location IS NOT NULL)
  UNION ALL
- SELECT peer_id,remote_id,file_hash,file_size,file_path FROM peer_downloads
+ SELECT peer_id,remote_id,file_hash,file_size,file_path,archived FROM peer_downloads
   WHERE file_hash IS NOT NULL AND file_hash<>'' AND file_size>=?)
-SELECT file_hash,file_size,COUNT(*) AS n,json_group_array(json_object('peerId',peer_id,'remoteId',remote_id,'filePath',file_path))
+SELECT file_hash,file_size,COUNT(*) AS n,json_group_array(json_object('peerId',peer_id,'remoteId',remote_id,'filePath',file_path,'archived',json(CASE WHEN archived THEN 'true' ELSE 'false' END)))
  FROM all_rows GROUP BY file_hash,file_size HAVING COUNT(*)>1 ORDER BY n DESC,file_size DESC LIMIT ?`, minSize, minSize, limit)
 	if err != nil {
 		return nil, err

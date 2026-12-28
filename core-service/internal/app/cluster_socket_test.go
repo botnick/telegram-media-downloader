@@ -142,6 +142,7 @@ func TestClusterShutdownInterruptsSilentHandshake(t *testing.T) {
 
 func TestClusterEmptyResetNotifiesDashboard(t *testing.T) {
 	a, _ := socketTestApp(t)
+	<-a.clusterCaughtUp // the pass at the start
 	const id = "00000000-0000-4000-8000-0000000000a1"
 	secret := strings.Repeat("ab", 32)
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

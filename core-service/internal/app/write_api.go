@@ -149,6 +149,15 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if value, present := patch["cluster"]; present {
+		c, ok := value.(map[string]any)
+		_, isBool := c["skipOwned"].(bool)
+		hours := number(c["standInHours"], 0)
+		if !ok || c["skipOwned"] != nil && !isBool || hours < 0 || hours > 720 {
+			writeJSONError(w, http.StatusBadRequest, "cluster takes skipOwned (true or false) and standInHours (0 to 720)")
+			return
+		}
+	}
 	if value, present := patch["trash"]; present {
 		if msg := validateTrash(value); msg != "" {
 			writeJSONError(w, http.StatusBadRequest, msg)

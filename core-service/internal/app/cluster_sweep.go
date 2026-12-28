@@ -369,7 +369,7 @@ func (a *App) handlePeerFileDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	query, arg := `SELECT id,file_path,COALESCE(file_size,0) FROM downloads WHERE file_path=? AND file_path<>'' LIMIT 1`, any(in.FilePath)
 	if in.RemoteID != nil {
-		query, arg = `SELECT id,file_path,COALESCE(file_size,0) FROM downloads WHERE id=? AND file_path IS NOT NULL AND file_path<>''`, *in.RemoteID
+		query, arg = `SELECT id,COALESCE(NULLIF(file_path,''),archive_path),COALESCE(file_size,0) FROM downloads WHERE id=? AND (file_path<>'' OR archive_location IS NOT NULL)`, *in.RemoteID
 	} else if in.FilePath == "" {
 		writeJSONError(w, 400, "remote_id or file_path required")
 		return

@@ -12,10 +12,10 @@ noindex: true
 > **Engineering note.** The user guide is [Cluster mode](CLUSTER.md).
 
 The server pairs two instances, authenticates peer HTTP requests, reconciles
-added/edited/deleted catalog rows and proxies ranged media and thumbnails from a
+added/edited/archived/deleted catalog rows and proxies ranged media and thumbnails from a
 paired instance. Authenticated WebSockets announce changes; a durable revision
-feed provides recovery after disconnection. Discovery, relay, config replication
-and failover are not implemented.
+feed provides recovery after disconnection. Discovery, relay and config replication
+are not implemented.
 
 ## Pairing and identity
 
@@ -231,8 +231,7 @@ shows that the memory of a transfer does not grow with its size.
 
 ## Remaining cluster work
 
-Not implemented: LAN discovery, relay, direct streaming, config replication and
-failover, stopping transfers of a removed peer,
+Not implemented: LAN discovery, relay, direct streaming, config replication, stopping transfers of a removed peer,
 pruning the audit log. A mixed 2.x/3.x cluster is not tested.
 
 References: [Go HMAC comparison](https://pkg.go.dev/crypto/hmac),

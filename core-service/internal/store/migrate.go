@@ -703,6 +703,14 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("unseen badge schema: %w", err)
 		}
 	}
+	// Whether a file of another server is at its archive location, and the way
+	// to find a message among all of its files.
+	if _, err := db.ExecContext(ctx, `ALTER TABLE peer_downloads ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		return 0, fmt.Errorf("peer catalog schema: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_peer_downloads_message ON peer_downloads(group_id, message_id)`); err != nil {
+		return 0, fmt.Errorf("peer catalog schema: %w", err)
+	}
 	// Archiving by itself (app/archive_rules.go): what was moved when, and the
 	// files somebody brought back, which stay.
 	for _, stmt := range []string{

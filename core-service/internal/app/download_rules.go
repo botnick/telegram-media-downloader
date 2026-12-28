@@ -53,6 +53,7 @@ const (
 	rejectSize      = "size"
 	rejectLength    = "length"
 	rejectReactions = "reactions"
+	rejectPeer      = "peer" // another server has it
 )
 
 var ruleExtension = regexp.MustCompile(`^[\p{L}\p{N}_+-]{1,16}$`)

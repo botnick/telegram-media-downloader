@@ -154,6 +154,7 @@ const REASONS = {
     size: () => i18nT('chat.rules.why.size', 'Size'),
     length: () => i18nT('chat.rules.why.length', 'Length'),
     reactions: () => i18nT('chat.rules.why.reactions', 'Too few reactions'),
+    peer: () => i18nT('chat.rules.why.peer', 'Another of your servers has it'),
 };
 const KINDS = {
     photos: () => i18nT('group.filter.photos', 'Photos'),

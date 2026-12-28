@@ -14,6 +14,8 @@ import (
 func (a *App) startAmbient() {
 	a.rescueWake = make(chan struct{}, 1)
 	a.clusterWake = make(chan struct{}, 1)
+	a.clusterCaughtUp, a.clusterSince = make(chan struct{}), time.Now()
+	a.wakeClusterSync() // what others got while this one was off
 	a.diskRotatorWake = make(chan struct{}, 1)
 	a.clusterSockets = &clusterSockets{app: a, sessions: make(map[*websocket.Conn]*clusterSocket)}
 	a.power.wake = make(chan struct{}, 1)
