@@ -13,10 +13,11 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/botnick/telegram-media-downloader/core-service/internal/seekbar"
 )
 
 func registerAIRoutes(mux *http.ServeMux, a *App) {
@@ -348,17 +349,24 @@ func (a *App) serveCropByFace(w http.ResponseWriter, r *http.Request, faceID int
 	}
 	var path string
 	var x, y, cw, ch float64
-	if err := a.db.Reader.QueryRowContext(r.Context(), `SELECT d.file_path, f.x, f.y, f.w, f.h FROM faces f JOIN downloads d ON d.id = f.download_id WHERE f.id = ?`, faceID).Scan(&path, &x, &y, &cw, &ch); err != nil {
+	var second sql.NullFloat64
+	var upright sql.NullBool
+	if err := a.db.Reader.QueryRowContext(r.Context(), `SELECT COALESCE(d.file_path,''), f.x, f.y, f.w, f.h, f.frame_time_sec, f.exif_oriented FROM faces f JOIN downloads d ON d.id = f.download_id WHERE f.id = ?`, faceID).Scan(&path, &x, &y, &cw, &ch, &second, &upright); err != nil {
 		writeJSONError(w, http.StatusNotFound, "face not found")
 		return
 	}
-	imgFile, err := os.Open(filepath.Join(a.downloadsDir, filepath.FromSlash(path)))
-	if err != nil {
+	file := a.resolveMedia(path)
+	if file == "" {
 		writeJSONError(w, http.StatusNotFound, "face not found")
 		return
 	}
-	defer imgFile.Close()
-	src, _, err := image.Decode(imgFile)
+	var src image.Image
+	var err error
+	if second.Valid {
+		src, err = videoFrame(r.Context(), file, second.Float64)
+	} else if src, err = rawPicture(file); err != nil || upright.Bool {
+		src, err = openPicture(r.Context(), file, seekbar.FFmpegPath())
+	}
 	if err != nil {
 		src = image.NewRGBA(image.Rect(0, 0, 320, 320))
 	}
@@ -376,6 +384,17 @@ func (a *App) serveCropByFace(w http.ResponseWriter, r *http.Request, faceID int
 	w.Header().Set("ETag", `W/"`+strconv.FormatInt(int64(len(encoded.Bytes())), 16)+`-`+base64.RawStdEncoding.EncodeToString(sum[:])+`"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(encoded.Bytes())
+}
+
+// rawPicture decodes a picture as it is stored, whichever way it is up.
+func rawPicture(path string) (image.Image, error) {
+	f, err := os.Open(path) // #nosec G304 -- a file of the library
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	img, _, err := image.Decode(f)
+	return img, err
 }
 
 func cropSquare(src image.Image, x, y, width, height int) image.Image {

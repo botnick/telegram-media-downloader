@@ -3415,8 +3415,8 @@
                     <section class="bg-tg-panel rounded-xl p-4 mb-3">
                         <div class="flex items-start justify-between gap-3 flex-wrap">
                             <div class="min-w-0">
-                                <h2 class="text-tg-text text-base font-semibold" data-i18n="maintenance.ai.page_title">AI</h2>
-                                <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="maintenance.ai.subtitle">Face recognition groups people across your library. NSFW classifier is on its own tab.</p>
+                                <h2 class="text-tg-text text-base font-semibold" data-i18n="maintenance.ai.page_title">Faces</h2>
+                                <p class="text-xs text-tg-textSecondary mt-0.5" data-i18n="maintenance.ai.subtitle">Puts the photos of one person together.</p>
                                 <!-- Sidecar status pill — always visible
                                      so operators can see whether the
                                      Python service is reachable, which
@@ -3462,16 +3462,6 @@
                                                 title="Wipes every face detection and every cluster, then re-scans every photo.">
                                             <i class="ri-restart-line text-yellow-300"></i><span data-i18n="maintenance.ai.reindex">Reindex from scratch</span>
                                         </button>
-                                        <button id="ai-restart-sidecar-btn" type="button" class="w-full text-left px-3 py-2 text-xs text-tg-text hover:bg-tg-bg/40 inline-flex items-center gap-2"
-                                                data-i18n-title="maintenance.ai.restart_sidecar_title"
-                                                title="Kill the running faces sidecar and respawn it. Use after updating the sidecar binary or Python source.">
-                                            <i class="ri-restart-line text-yellow-300"></i><span data-i18n="maintenance.ai.restart_sidecar">Restart sidecar</span>
-                                        </button>
-                                        <div class="border-t border-tg-border/40 my-1"></div>
-                                        <button id="ai-open-install-btn" type="button" class="w-full text-left px-3 py-2 text-xs text-tg-text hover:bg-tg-bg/40 inline-flex items-center gap-2"
-                                                title="Reinstall or change GPU support">
-                                            <i class="ri-magic-line text-tg-blue"></i><span data-i18n="maintenance.ai.install.open">Manage GPU support</span>
-                                        </button>
                                     </div>
                                 </details>
                             </div>
@@ -3500,16 +3490,16 @@
                              4-col on sm+ so each stat stays readable. -->
                         <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                             <div class="bg-tg-bg/40 rounded-lg p-2 sm:p-3">
-                                <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary truncate" data-i18n="maintenance.ai.stat_indexed">Indexed photos</div>
+                                <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary truncate" data-i18n="maintenance.ai.stat_indexed">Files looked at</div>
                                 <div id="ai-stat-indexed" class="text-sm sm:text-xl font-semibold text-tg-text tabular-nums truncate">—</div>
                             </div>
                             <div class="bg-tg-bg/40 rounded-lg p-2 sm:p-3">
-                                <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary truncate" data-i18n="maintenance.ai.stat_people">People clusters</div>
+                                <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary truncate" data-i18n="maintenance.ai.stat_people">People</div>
                                 <div id="ai-stat-people" class="text-base sm:text-xl font-semibold text-tg-blue tabular-nums">—</div>
                             </div>
                             <div class="bg-tg-bg/40 rounded-lg p-2 sm:p-3">
-                                <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary truncate" data-i18n="maintenance.ai.stat_noise">Unclassified faces</div>
-                                <div id="ai-stat-noise" class="text-base sm:text-xl font-semibold text-tg-textSecondary tabular-nums" title="DBSCAN noise points — faces that didn't fit any cluster. Reduce ε or minPoints to include more.">—</div>
+                                <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary truncate" data-i18n="maintenance.ai.stat_noise">Not grouped</div>
+                                <div id="ai-stat-noise" class="text-base sm:text-xl font-semibold text-tg-textSecondary tabular-nums">—</div>
                             </div>
                             <div class="bg-tg-bg/40 rounded-lg p-2 sm:p-3">
                                 <div class="text-[10px] uppercase tracking-wide text-tg-textSecondary truncate" data-i18n="maintenance.ai.stat_last">Last scan</div>
@@ -3518,249 +3508,8 @@
                         </div>
                     </section>
 
-                    <!-- System health — collapsed by default. Summary
-                         line in the <summary> reflects the worst-state
-                         check (all OK / N warnings / N failing). Each
-                         row is a one-line check with ✓/⚠/✗ + label +
-                         detail (sidecar URL, model id, provider,
-                         platform, photo coverage). -->
-                    <details id="ai-doctor-card" class="bg-tg-panel rounded-xl px-3 py-2 mb-3 group">
-                        <summary class="cursor-pointer list-none flex items-center justify-between gap-2 flex-wrap">
-                            <div class="min-w-0 flex items-center gap-1.5 flex-wrap">
-                                <i class="ri-arrow-right-s-line text-tg-textSecondary text-xs transition-transform group-open:rotate-90"></i>
-                                <i class="ri-stethoscope-line text-tg-blue text-xs"></i>
-                                <span class="text-tg-text text-xs font-medium" data-i18n="maintenance.ai.doctor_heading">System health</span>
-                                <span id="ai-doctor-summary" class="text-[10.5px] text-tg-textSecondary"></span>
-                            </div>
-                            <button id="ai-doctor-refresh-btn" type="button" class="text-[10.5px] text-tg-textSecondary hover:text-tg-text inline-flex items-center gap-1 px-2 py-0.5 rounded hover:bg-tg-bg/40">
-                                <i class="ri-refresh-line"></i><span data-i18n="maintenance.ai.doctor_refresh">Refresh</span>
-                            </button>
-                        </summary>
-                        <div id="ai-doctor-list" class="mt-2"></div>
-
-                        <!-- Sidecar mode selector -->
-                        <div class="mt-3 pt-3 border-t border-tg-border/30">
-                            <p class="text-tg-text text-xs mb-2" data-i18n="maintenance.ai.sidecar_mode">Sidecar mode</p>
-                            <div class="inline-flex rounded-lg overflow-hidden border border-tg-border/50" id="ai-faces-mode-toggle">
-                                <button type="button" data-mode="local" class="ai-mode-btn px-4 py-2 text-xs font-medium inline-flex items-center gap-1.5 transition-colors" onclick="window._facesModeToggle?.('local')">
-                                    <i class="ri-computer-line"></i> Local
-                                </button>
-                                <button type="button" data-mode="external" class="ai-mode-btn px-4 py-2 text-xs font-medium inline-flex items-center gap-1.5 transition-colors" onclick="window._facesModeToggle?.('external')">
-                                    <i class="ri-global-line"></i> External
-                                </button>
-                            </div>
-                            <div id="ai-faces-external-panel" class="hidden mt-3">
-                                <div class="flex items-stretch gap-2">
-                                    <input id="ai-faces-sidecar-url" type="url" class="tg-input flex-1 text-sm" placeholder="https://gpu.example.com:8011" autocomplete="off" spellcheck="false" oninput="window._facesSidecarUrlInput?.()">
-                                    <button id="ai-faces-sidecar-test-btn" type="button" class="tg-btn-input-secondary shrink-0 inline-flex items-center gap-1.5" onclick="window._facesSidecarTest?.()">
-                                        <i class="ri-wifi-line"></i><span data-i18n="maintenance.ai.sidecar_test">Test</span>
-                                    </button>
-                                </div>
-                                <p id="ai-faces-sidecar-env-note" class="hidden text-[10.5px] text-yellow-400 mt-1"></p>
-                                <!-- Token + path map are saved with the URL by Apply. -->
-                                <label for="ai-faces-sidecar-token" class="text-tg-text text-xs block mt-2 mb-1" data-i18n="maintenance.sidecar.token">API token</label>
-                                <div class="flex items-stretch gap-2">
-                                    <input id="ai-faces-sidecar-token" type="password" class="tg-input flex-1 text-sm" autocomplete="new-password" spellcheck="false" data-i18n-placeholder="maintenance.sidecar.token_placeholder" placeholder="Optional — the token set on the sidecar" oninput="window._facesSidecarUrlInput?.()">
-                                    <button id="ai-faces-sidecar-token-clear" type="button" class="hidden tg-btn-input-secondary shrink-0 text-xs" onclick="window._facesSidecarClearToken?.()" data-i18n="maintenance.sidecar.token_clear">Clear saved token</button>
-                                </div>
-                                <label for="ai-faces-sidecar-pathmap" class="text-tg-text text-xs block mt-2 mb-1" data-i18n="maintenance.sidecar.path_map">Path mapping (optional)</label>
-                                <textarea id="ai-faces-sidecar-pathmap" rows="2" class="tg-input w-full text-xs font-mono" spellcheck="false" placeholder="/app/data/downloads=/mnt/media" oninput="window._facesSidecarUrlInput?.()"></textarea>
-                                <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="maintenance.sidecar.path_map_help">One rule per line: app path = the same folder as the sidecar sees it. Lets a sidecar with a shared mount read files directly; without it, files are uploaded to the sidecar.</p>
-                                <span id="ai-faces-sidecar-test-result" class="text-[11px] mt-1.5 block"></span>
-                                <button id="ai-faces-sidecar-apply-btn" type="button" class="tg-btn-input shrink-0 inline-flex items-center gap-1.5 mt-2" disabled onclick="window._facesSidecarApply?.()">
-                                    <i class="ri-check-line"></i><span data-i18n="maintenance.ai.sidecar_apply">Apply</span>
-                                </button>
-                            </div>
-                        </div>
-                    </details>
-
-                    <!-- Setup / GPU acceleration card.
-                         Auto-shown by maintenance-ai.js when the sidecar is
-                         unhealthy (deps missing / install pending) OR when
-                         the operator explicitly opens it via the badge.
-                         The button posts to /api/ai/faces/install-deps
-                         which spawns `python -m tgdl_faces.install` and
-                         streams stdout to the live log below over the
-                         `ai_faces_install_progress` WS event. -->
-                    <section id="ai-install-card" class="hidden bg-tg-panel rounded-xl p-4 mb-3 border border-tg-blue/30">
-                        <div class="flex items-start justify-between gap-3 flex-wrap">
-                            <div class="min-w-0">
-                                <h3 class="text-tg-text text-sm font-semibold flex items-center gap-2">
-                                    <i class="ri-magic-line text-tg-blue"></i>
-                                    <span data-i18n="maintenance.ai.install.title">Install GPU acceleration</span>
-                                </h3>
-                                <p class="text-[11px] text-tg-textSecondary mt-1 max-w-xl" data-i18n="maintenance.ai.install.desc">One click installs the matching onnxruntime backend for this host (DirectML on Windows, CUDA on Linux + NVIDIA, OpenVINO on Linux + Intel, CoreML on macOS, CPU elsewhere) and starts the sidecar. Takes 1–5 minutes the first time while wheels download.</p>
-                            </div>
-                            <div class="flex items-center gap-2 min-w-0 flex-wrap justify-end">
-                                <select id="ai-install-force" class="tg-input text-xs py-1 px-2" title="Override platform detection">
-                                    <option value=""         data-i18n="maintenance.ai.install.auto">Auto-detect</option>
-                                    <option value="directml" data-i18n="maintenance.ai.install.force_directml">Force DirectML (Windows)</option>
-                                    <option value="gpu"      data-i18n="maintenance.ai.install.force_cuda">Force CUDA (NVIDIA)</option>
-                                    <option value="openvino" data-i18n="maintenance.ai.install.force_openvino">Force OpenVINO (Intel)</option>
-                                    <option value="cpu"      data-i18n="maintenance.ai.install.force_cpu">Force CPU only</option>
-                                </select>
-                                <button id="ai-install-btn" type="button" class="tg-btn text-xs px-3 py-1.5 inline-flex items-center gap-1.5">
-                                    <i class="ri-download-cloud-2-line"></i><span data-i18n="maintenance.ai.install.run">Install now</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Live progress + log tail. Hidden until the
-                             first WS event lands. -->
-                        <div id="ai-install-progress" class="hidden mt-3" role="status" aria-live="polite">
-                            <div class="text-xs text-tg-text mb-1.5 flex items-center gap-1.5 font-medium">
-                                <i class="ri-loader-4-line animate-spin text-tg-blue"></i>
-                                <span id="ai-install-status" data-i18n="maintenance.ai.install.running">Installing…</span>
-                            </div>
-                            <pre id="ai-install-log" class="bg-tg-bg/60 rounded p-2 text-[10.5px] font-mono whitespace-pre-wrap leading-snug max-h-48 overflow-auto"></pre>
-                        </div>
-                    </section>
-
-                    <!-- Face clustering settings card — flat layout
-                         matching maintenance/thumbs hardware-acceleration
-                         section. All controls are top-level (no
-                         "capability card" nesting), so every toggle and
-                         slider is at the same depth and reads
-                         left-to-right. -->
-                    <section class="bg-tg-panel rounded-xl p-4 mb-3">
-                        <h3 class="text-tg-text text-sm font-medium mb-1 flex items-center gap-2">
-                            <i class="ri-user-smile-line text-tg-blue"></i>
-                            <span data-i18n="maintenance.ai.faces.title">Face clustering</span>
-                        </h3>
-                        <p class="text-[11px] text-tg-textSecondary mb-3" data-i18n="maintenance.ai.faces.desc">Detects faces with insightface, groups recurring people into clusters via DBSCAN.</p>
-                        <!-- Resolved model line — sidecar + dim + provider.
-                             Stays in sync with the live /api/ai/status. -->
-                        <div id="ai-model-line" class="text-[10px] text-tg-textSecondary font-mono truncate mb-3" title=""></div>
-
-                        <div class="space-y-3">
-                            <!-- Master AI subsystem toggle. Off = no
-                                 face detection at all. Label + help
-                                 make it obvious what this controls;
-                                 the prior tiny header badge had no
-                                 affordance. -->
-                            <div class="flex items-start justify-between gap-3 pb-3 border-b border-tg-border/30">
-                                <div class="min-w-0">
-                                    <div class="text-tg-text text-sm" data-i18n="maintenance.ai.master_toggle_label">Run AI subsystem</div>
-                                    <p class="text-[11px] text-tg-textSecondary mt-0.5" data-i18n="maintenance.ai.master_toggle_help">Master switch. When off, no scans run, the sidecar stops accepting work, and auto-index on new downloads is skipped.</p>
-                                </div>
-                                <div id="ai-master-toggle" class="tg-toggle shrink-0 mt-0.5" role="switch" aria-checked="false" tabindex="0"></div>
-                            </div>
-
-                            <!-- Auto-on-download toggle — controls the
-                                 pregenerateAi() hook. Visible as its
-                                 own row instead of a tiny pip next to
-                                 a card title. -->
-                            <div class="flex items-start justify-between gap-3 pb-3 border-b border-tg-border/30">
-                                <div class="min-w-0">
-                                    <div class="text-tg-text text-sm" data-i18n="maintenance.ai.auto_toggle_label">Auto-scan new downloads</div>
-                                    <p class="text-[11px] text-tg-textSecondary mt-0.5" data-i18n="maintenance.ai.auto_toggle_help">When on, every newly-downloaded photo is queued for face detection in the background. Turn off to scan only via the buttons above.</p>
-                                </div>
-                                <div id="ai-auto-toggle" class="tg-toggle shrink-0 mt-0.5" role="switch" aria-checked="false" tabindex="0"></div>
-                            </div>
-
-                            <!-- Scan videos toggle — opt-in; off by default.
-                                 When on, Phase A also samples frames from
-                                 video files. Faces cluster with photo-source
-                                 faces in the same DBSCAN pass. -->
-                            <div class="flex items-start justify-between gap-3">
-                                <div class="min-w-0">
-                                    <div class="text-tg-text text-sm" data-i18n="maintenance.ai.scan_videos_label">Include videos in face scan</div>
-                                    <p class="text-[11px] text-tg-textSecondary mt-0.5" data-i18n="maintenance.ai.scan_videos_help">Extract frames from video files and detect faces. Same person in a video and a photo lands in the same group. Off by default — videos take longer to process.</p>
-                                </div>
-                                <div id="ai-scan-videos-toggle" class="tg-toggle shrink-0 mt-0.5" role="switch" aria-checked="false" tabindex="0"></div>
-                            </div>
-
-                            <!-- Detector model select. Switching the
-                                 preset auto-restarts the sidecar +
-                                 reminds the operator that the existing
-                                 clusters need to be re-built (different
-                                 embedding space). -->
-                            <div>
-                                <label for="ai-faces-model" class="text-tg-text text-xs block mb-1" data-i18n="maintenance.ai.faces.model">Detector model</label>
-                                <select id="ai-faces-model" class="tg-input w-full text-sm">
-                                    <option value="buffalo_l">buffalo_l — balanced, ResNet50 (default)</option>
-                                    <option value="antelopev2">antelopev2 — best accuracy, ResNet100</option>
-                                    <option value="buffalo_m">buffalo_m — faster, smaller ResNet50</option>
-                                    <option value="buffalo_s">buffalo_s — fastest, ResNet34</option>
-                                </select>
-                                <p id="ai-faces-model-status" class="text-[10px] text-tg-textSecondary mt-1" data-i18n="maintenance.ai.faces.model_help">Switching the model restarts the sidecar. Re-cluster recommended after switching.</p>
-                            </div>
-
-                            <!-- Sensitivity presets — one-click way to
-                                 tune ε + minPoints without understanding
-                                 DBSCAN. Saves both values then re-clusters.
-                                 Advanced slider stays for power users. -->
-                            <div>
-                                <div class="text-tg-text text-xs mb-2" data-i18n="maintenance.ai.faces.sensitivity">Match sensitivity</div>
-                                <div class="grid grid-cols-1 min-[380px]:grid-cols-3 gap-1.5 mb-2">
-                                    <button class="ai-preset-btn tg-btn-secondary text-[11px] px-3 py-2.5 rounded-lg leading-tight min-w-0 flex items-center justify-between gap-2 text-left min-[380px]:flex-col min-[380px]:items-center min-[380px]:justify-center min-[380px]:text-center" data-preset="precise">
-                                        <div class="font-medium text-tg-text shrink-0" data-i18n="maintenance.ai.faces.preset_precise">Precise</div>
-                                        <div class="text-[10px] text-tg-textSecondary min-[380px]:mt-0.5" data-i18n="maintenance.ai.faces.preset_precise_desc">Strict, fewer false merges</div>
-                                    </button>
-                                    <button class="ai-preset-btn tg-btn-secondary text-[11px] px-3 py-2.5 rounded-lg leading-tight min-w-0 flex items-center justify-between gap-2 text-left min-[380px]:flex-col min-[380px]:items-center min-[380px]:justify-center min-[380px]:text-center border-tg-blue bg-tg-blue/10" data-preset="balanced">
-                                        <div class="font-medium text-tg-text shrink-0" data-i18n="maintenance.ai.faces.preset_balanced">Balanced</div>
-                                        <div class="text-[10px] text-tg-textSecondary min-[380px]:mt-0.5" data-i18n="maintenance.ai.faces.preset_balanced_desc">Recommended default</div>
-                                    </button>
-                                    <button class="ai-preset-btn tg-btn-secondary text-[11px] px-3 py-2.5 rounded-lg leading-tight min-w-0 flex items-center justify-between gap-2 text-left min-[380px]:flex-col min-[380px]:items-center min-[380px]:justify-center min-[380px]:text-center" data-preset="sensitive">
-                                        <div class="font-medium text-tg-text shrink-0" data-i18n="maintenance.ai.faces.preset_sensitive">Sensitive</div>
-                                        <div class="text-[10px] text-tg-textSecondary min-[380px]:mt-0.5" data-i18n="maintenance.ai.faces.preset_sensitive_desc">More recall, group photos</div>
-                                    </button>
-                                </div>
-                                <p class="text-[10px] text-tg-textSecondary mb-3" data-i18n="maintenance.ai.faces.preset_help">Click a preset to apply + re-cluster instantly — no full re-scan needed. Use <strong>Sensitive</strong> if People shows 0.</p>
-                                <!-- Advanced: raw DBSCAN controls for power users -->
-                                <details>
-                                    <summary class="text-[10px] text-tg-textSecondary/70 cursor-pointer hover:text-tg-textSecondary select-none" data-i18n="maintenance.ai.faces.advanced_toggle">Advanced parameters</summary>
-                                    <div class="mt-2 space-y-3 pl-2 border-l border-tg-border/30">
-                                        <div>
-                                            <div class="flex items-center justify-between gap-2">
-                                                <label for="ai-faces-epsilon" class="text-tg-text text-xs" data-i18n="maintenance.ai.faces.threshold">Cluster threshold (ε)</label>
-                                                <output id="ai-faces-epsilon-out" class="text-[11px] text-tg-text font-mono tabular-nums">1.05</output>
-                                            </div>
-                                            <input id="ai-faces-epsilon" type="range" min="0.3" max="1.5" step="0.01" value="1.05" class="tg-range w-full mt-1">
-                                            <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="maintenance.ai.faces.threshold_help">1.05 = production sweet spot. 0.9 = strict. 1.20+ may merge different people.</p>
-                                        </div>
-                                        <div>
-                                            <label for="ai-faces-min-points" class="text-tg-text text-xs block mb-1" data-i18n="maintenance.ai.faces.min_points">Min appearances per person</label>
-                                            <input id="ai-faces-min-points" type="number" min="2" max="20" step="1" value="2" class="tg-input text-sm w-full sm:w-32">
-                                            <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="maintenance.ai.faces.min_points_help">Minimum face count to form a cluster. 2 = include people with only 2 photos.</p>
-                                        </div>
-                                    </div>
-                                </details>
-                            </div>
-
-                            <!-- Hardware acceleration sub-card. Same
-                                 structure as Build thumbnails'
-                                 hwaccel-probe block so operators see one
-                                 consistent UX for "tell me what this
-                                 server can use". -->
-                            <div class="bg-tg-bg/30 rounded-lg p-3 border border-tg-border/40 mt-3" data-faces-provider-card>
-                                <div class="flex items-center justify-between gap-2 flex-wrap mb-1">
-                                    <div class="min-w-0">
-                                        <div class="text-xs text-tg-text font-medium" data-i18n="maintenance.ai.faces.providers.probe_label">Hardware acceleration</div>
-                                        <p class="text-[10.5px] text-tg-textSecondary mt-0.5" data-i18n="maintenance.ai.faces.providers.probe_caption">Detect which GPU/CPU backend this host can run the face model on. CUDA → CoreML → DirectML → OpenVINO → CPU, in order of speed.</p>
-                                    </div>
-                                    <button id="ai-faces-provider-probe-btn" type="button"
-                                        class="tg-btn-secondary text-xs px-3 py-1.5 inline-flex items-center justify-center gap-1.5 shrink-0">
-                                        <i class="ri-radar-line"></i>
-                                        <span data-i18n="maintenance.ai.faces.providers.probe_action">Run hardware probe</span>
-                                    </button>
-                                </div>
-                                <div id="ai-faces-provider-probe-result"
-                                     class="text-[11px] text-tg-textSecondary leading-relaxed min-h-[24px] flex flex-wrap gap-1 items-center"
-                                     role="status" aria-live="polite"></div>
-                                <label for="ai-faces-provider" class="text-tg-text text-xs block mt-3 mb-1" data-i18n="maintenance.ai.faces.providers.label">Inference provider</label>
-                                <select id="ai-faces-provider" class="tg-input w-full text-sm">
-                                    <option value="auto"     selected data-i18n="maintenance.ai.faces.providers.auto">Auto (best available)</option>
-                                    <option value="cuda"     data-i18n="maintenance.ai.faces.providers.cuda">CUDA — NVIDIA GPU</option>
-                                    <option value="coreml"   data-i18n="maintenance.ai.faces.providers.coreml">CoreML — Apple Silicon</option>
-                                    <option value="directml" data-i18n="maintenance.ai.faces.providers.directml">DirectML — Windows</option>
-                                    <option value="openvino" data-i18n="maintenance.ai.faces.providers.openvino">OpenVINO — Intel</option>
-                                    <option value="cpu"      data-i18n="maintenance.ai.faces.providers.cpu">CPU only</option>
-                                </select>
-                                <p class="text-[10px] text-tg-textSecondary mt-1" data-i18n="maintenance.ai.faces.providers.help">Auto is the safe default; pick a specific backend only after a probe shows it works. Falls back to CPU if the chosen backend isn't available.</p>
-                            </div>
-                        </div>
-                    </section>
+                    <!-- js/face-settings.js -->
+                    <section id="face-settings" class="bg-tg-panel rounded-xl p-4 sm:p-5 mb-3"></section>
 
                     <!-- People — face clusters grid -->
                     <section id="ai-pane-people" class="bg-tg-panel rounded-xl p-4 mb-3" aria-label="Face clusters">
@@ -3789,7 +3538,7 @@
                         <!-- Epsilon over-merge warning (hidden by default) -->
                         <div id="ai-epsilon-warning" class="hidden mb-3 flex items-start gap-2 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-400/20 text-amber-300 text-xs">
                             <i class="ri-alert-line shrink-0 mt-px"></i>
-                            <span data-i18n="maintenance.ai.epsilon_warning">One cluster contains an unusually large share of all faces — the DBSCAN ε threshold may be too high, causing different people to merge. Try lowering ε and running Re-cluster.</span>
+                            <span data-i18n="faces.too_many">One person has an unusually large share of all faces. If several people were put together, set “How alike faces must be” to “Very”.</span>
                         </div>
 
                         <!-- Search + filter row -->
@@ -3858,21 +3607,6 @@
                         <div id="ai-people-empty-help" class="hidden mt-2 text-center text-[11px] text-tg-textSecondary/70 max-w-xs mx-auto leading-relaxed"></div>
 
                         <!-- Test-detection diagnostic (shown only after scan with 0 people) -->
-                        <div id="ai-detect-test-form" class="hidden mt-4 text-center">
-                            <p class="text-[11px] text-tg-textSecondary/70 mb-2" data-i18n="maintenance.ai.detect_test_hint">Diagnose: enter a Download ID to test detection on that photo:</p>
-                            <div class="flex items-center gap-2 justify-center">
-                                <input id="ai-detect-test-id" type="number" min="1"
-                                    class="tg-input text-xs px-2 py-1.5 w-28 text-center"
-                                    data-i18n-placeholder="maintenance.ai.detect_test_placeholder"
-                                    placeholder="Download ID">
-                                <button id="ai-detect-test-btn" type="button"
-                                    class="tg-btn text-xs px-3 py-1.5 inline-flex items-center gap-1.5">
-                                    <i class="ri-test-tube-line"></i>
-                                    <span data-i18n="maintenance.ai.detect_test_run">Test</span>
-                                </button>
-                            </div>
-                            <div id="ai-detect-test-result" class="hidden mt-3 text-[11px] text-left bg-tg-bg/50 border border-white/10 rounded-xl p-3 max-w-sm mx-auto font-mono whitespace-pre-wrap break-all leading-relaxed"></div>
-                        </div>
 
                         <!-- People grid -->
                         <div id="ai-people-grid" class="grid grid-cols-3 xs:grid-cols-4 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9 xl:grid-cols-11 gap-1.5 sm:gap-1"></div>
@@ -3938,9 +3672,6 @@
                         </div>
 
                     </section>
-
-                    <!-- Future capabilities footer -->
-                    <p class="text-[11px] text-tg-textSecondary text-center my-3" data-i18n="maintenance.ai.coming_soon.list">More capabilities coming: OCR · Object detection</p>
 
                     <!-- Hidden hosts for legacy element ids referenced
                          by older bookmarklets / extensions. Empty + no-op

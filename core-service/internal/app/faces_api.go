@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	facesModel "github.com/botnick/telegram-media-downloader/core-service/internal/faces"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
@@ -71,16 +72,13 @@ func facesModeLabel(mode string) string {
 	case "override":
 		return "external URL (legacy facesServiceUrl)"
 	default:
-		return "local sidecar (not available in this server)"
+		return "built in"
 	}
 }
 
 // sidecarState probes the configured sidecar (cached, bounded) and maps the
 // answer to the badge states of maintenance-ai.js.
 func (a *App) sidecarState(ctx context.Context, s facesSettings) (string, facesHealth) {
-	if s.URL == "" {
-		return "idle", facesHealth{Error: facesLocalUnavailableMsg}
-	}
 	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	h := a.faces.client.Health(probeCtx)
@@ -127,6 +125,9 @@ func (a *App) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	id := s.FacesModel
 	if id == "" {
 		id = "insightface " + s.DetectorModel + " (Python sidecar)"
+		if s.URL == "" {
+			id = facesModel.Model
+		}
 	}
 	source := "bundled"
 	if s.FacesModel != "" {
@@ -159,6 +160,7 @@ func (a *App) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 				"sidecarUrl":      stringOr(faces["sidecarUrl"], ""),
 				"sidecarTokenSet": stringOr(faces["sidecarToken"], "") != "",
 				"pathMap":         stringOr(faces["pathMap"], ""),
+				"builtInEpsilon":  s.BuiltInEpsilon,
 				"sources": map[string]any{
 					"url":     envSource("TGDL_FACES_SIDECAR_URL"),
 					"token":   envSource("TGDL_FACES_SIDECAR_TOKEN"),
@@ -169,7 +171,7 @@ func (a *App) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 		"counts": counts,
 		"scans":  map[string]any{"faces": a.faces.scanState().payload()},
 		"models": map[string]any{"faces": map[string]any{
-			"id": id, "preset": s.DetectorModel, "dim": 512, "dtype": "fp32", "source": source,
+			"id": id, "preset": s.DetectorModel, "dim": orDefault(health.Dim, 512), "builtIn": s.URL == "", "dtype": "fp32", "source": source,
 			"enabled": s.FaceClustering, "loaded": state == "healthy", "bundled": s.FacesModel == "",
 			"providers": providers, "providersRequested": s.Providers, "version": health.Version,
 			"mode": mode, "modeLabel": facesModeLabel(s.Mode), "state": state, "url": emptyNil(s.URL),
@@ -197,11 +199,13 @@ func (a *App) handleAIDoctor(w http.ResponseWriter, r *http.Request) {
 	state, h := a.sidecarState(r.Context(), s)
 	var rich any
 	switch state {
-	case "idle":
-		checks = append(checks, check("sidecar", "Python face sidecar", "warn", "not configured — "+facesLocalUnavailableMsg))
 	case "failed":
 		checks = append(checks, check("sidecar", "Python face sidecar", "fail", fmt.Sprintf("%s at %s is not reachable: %s", facesModeLabel(s.Mode), s.URL, h.Error)))
 	default:
+		if s.URL == "" {
+			checks = append(checks, check("sidecar", "Face recognition", "ok", "built in, no container needed"))
+			break
+		}
 		version := ""
 		if h.Version != nil {
 			version = fmt.Sprintf("v%v · ", h.Version)
@@ -316,10 +320,6 @@ func (a *App) handleAIScanStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "Scan already running", "code": "ALREADY_RUNNING"})
 		return
 	}
-	if s.URL == "" {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": facesLocalUnavailableMsg, "code": "SIDECAR_NOT_CONFIGURED"})
-		return
-	}
 	if err := a.faces.startScan(s, true); err != nil {
 		a.writeScanStartError(w, err)
 		return
@@ -337,7 +337,7 @@ func (a *App) handleAIScanCancel(w http.ResponseWriter, r *http.Request) {
 
 // handleAIRecluster re-runs the clustering with the current ε / minPoints.
 // As in Node it goes through the scan runner, so rows not scanned yet are
-// detected first; without a sidecar only the clustering runs.
+// detected first.
 func (a *App) handleAIRecluster(w http.ResponseWriter, r *http.Request) {
 	_, s, err := a.facesConfig(r.Context())
 	if err != nil {
@@ -348,7 +348,7 @@ func (a *App) handleAIRecluster(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "scan_running", "message": "A face scan is already in progress."})
 		return
 	}
-	if err := a.faces.startScan(s, s.URL != ""); err != nil {
+	if err := a.faces.startScan(s, true); err != nil {
 		a.writeScanStartError(w, err)
 		return
 	}
@@ -406,8 +406,8 @@ func (a *App) handleAIFacesRestart(w http.ResponseWriter, r *http.Request) {
 	}
 	a.faces.client.reset()
 	if s.URL == "" {
-		a.hub.Broadcast(ws.Event{Type: "ai_faces_status", Flat: true, Payload: map[string]any{"ok": false, "state": "idle", "mode": "local", "error": facesLocalUnavailableMsg}})
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "mode": "local", "available": false, "message": facesLocalUnavailableMsg})
+		a.hub.Broadcast(ws.Event{Type: "ai_faces_status", Flat: true, Payload: map[string]any{"ok": true, "state": "healthy", "mode": "local", "error": nil}})
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "mode": "local", "available": true})
 		return
 	}
 	a.launchMaintenance(func() {
@@ -501,7 +501,7 @@ func (a *App) handleAIProviderProbe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.URL == "" {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Face sidecar not running — " + facesLocalUnavailableMsg, "code": "SIDECAR_OFFLINE"})
+		writeJSON(w, http.StatusOK, map[string]any{"builtIn": true, "available": []string{"CPUExecutionProvider"}, "resolved": []string{"CPUExecutionProvider"}})
 		return
 	}
 	status, body, err := a.faces.client.Proxy(r.Context(), http.MethodGet, "/providers", 10*time.Second)
@@ -522,7 +522,7 @@ func (a *App) handleAIInstallDeps(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"started": false,
 		"code":    "NOT_APPLICABLE",
-		"error":   "Installing sidecar dependencies is not applicable: this server does not run a local face sidecar. Run the tgdl-faces container (or `python -m tgdl_faces`) and set its URL as the External sidecar.",
+		"error":   "There is nothing to install: face recognition is part of this server.",
 	})
 }
 
@@ -589,7 +589,7 @@ func (a *App) handleAIPreload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.URL == "" {
-		writeJSONError(w, http.StatusServiceUnavailable, "sidecar not running — "+facesLocalUnavailableMsg)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "ready": true, "builtIn": true, "model": facesModel.Model})
 		return
 	}
 	method, path, timeout := http.MethodPost, "/preload/"+url.PathEscape(name), 5*time.Second
@@ -605,13 +605,9 @@ func (a *App) handleAIPreload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleAIBackfillQuality(w http.ResponseWriter, r *http.Request) {
-	_, s, err := a.facesConfig(r.Context())
+	_, _, err := a.facesConfig(r.Context())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if s.URL == "" {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"started": false, "error": facesLocalUnavailableMsg, "code": "SIDECAR_NOT_CONFIGURED"})
 		return
 	}
 	snapshot, err := a.faces.quality.Start(a, nil, a.faces.qualityBackfill)

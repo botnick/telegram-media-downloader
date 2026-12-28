@@ -16,7 +16,7 @@ import { showToast, escapeHtml } from './utils.js';
 import { ws } from './ws.js';
 import { confirmSheet, promptSheet, openSheet } from './sheet.js';
 import { openMediaViewerForReview } from './viewer.js';
-import { renderEnvNote, renderSidecarTest, syncTokenField } from './sidecar-ui.js';
+import { showFaceSettings } from './face-settings.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -118,9 +118,7 @@ export async function init() {
         _bindOnce();
         _initOnce = true;
     }
-    _setActionButtonsEnabled(false);
     await refreshStatus();
-    _refreshDoctor().catch(() => {});
     _loadPeople().catch(() => {});
 }
 
@@ -150,90 +148,6 @@ function _bindOnce() {
     $('#ai-cancel-btn')?.addEventListener('click', () => _cancelScan('faces'));
     $('#ai-reindex-btn')?.addEventListener('click', _reindexFromScratch);
     $('#ai-recluster-btn')?.addEventListener('click', _recluster);
-    $('#ai-restart-sidecar-btn')?.addEventListener('click', _restartSidecar);
-    $('#ai-detect-test-btn')?.addEventListener('click', _runDetectTest);
-
-    // Sensitivity preset buttons — one-click apply ε + minPoints, then
-    // immediately re-cluster so the operator sees results in seconds.
-    document.querySelectorAll('.ai-preset-btn').forEach((btn) => {
-        btn.addEventListener('click', () => _applyPreset(btn.dataset.preset));
-    });
-
-    // Master + auto toggles — both live as labelled rows in the Face
-    // clustering settings section. Click-anywhere on the toggle flips
-    // the underlying config flag and immediately re-renders so the
-    // visual state matches the API result.
-    $('#ai-master-toggle')?.addEventListener('click', _onMasterToggle);
-    $('#ai-master-toggle')?.addEventListener('keydown', (e) => {
-        if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            _onMasterToggle();
-        }
-    });
-    $('#ai-auto-toggle')?.addEventListener('click', _onAutoToggle);
-    $('#ai-auto-toggle')?.addEventListener('keydown', (e) => {
-        if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            _onAutoToggle();
-        }
-    });
-    $('#ai-scan-videos-toggle')?.addEventListener('click', _onScanVideosToggle);
-    $('#ai-scan-videos-toggle')?.addEventListener('keydown', (e) => {
-        if (e.key === ' ' || e.key === 'Enter') {
-            e.preventDefault();
-            _onScanVideosToggle();
-        }
-    });
-
-    // Settings inputs — model / threshold / minPoints / provider.
-    // `change` (not `input`) so dragging the slider doesn't spam saves.
-    $('#ai-faces-model')?.addEventListener('change', async (e) => {
-        const model = String(e.target.value || 'buffalo_l');
-        const statusEl = $('#ai-faces-model-status');
-        if (statusEl) statusEl.textContent = `Preloading ${model}…`;
-        try {
-            await api.post(`/api/ai/preload-model/${model}`);
-            for (let i = 0; i < 60; i++) {
-                const s = await api.get(`/api/ai/preload-model/${model}/status`);
-                if (s?.status === 'ready') break;
-                if (s?.status?.startsWith('error')) {
-                    throw new Error(s.status);
-                }
-                await new Promise((r) => setTimeout(r, 2000));
-                if (statusEl) statusEl.textContent = `Downloading ${model}…`;
-            }
-        } catch (err) {
-            if (statusEl) statusEl.textContent = `Preload failed: ${err.message}`;
-        }
-        if (statusEl) statusEl.textContent = `Switching to ${model}…`;
-        await _saveSetting('facesDetectorModel', model, { restartSidecar: true });
-        if (statusEl) statusEl.textContent = 'Sidecar restarting with new model…';
-    });
-    const epsInp = $('#ai-faces-epsilon');
-    const epsOut = $('#ai-faces-epsilon-out');
-    if (epsInp) {
-        // Live readout: update the <output> as the slider moves so the
-        // operator can see the value before letting go.
-        epsInp.addEventListener('input', () => {
-            if (epsOut) epsOut.textContent = Number(epsInp.value).toFixed(2);
-        });
-        epsInp.addEventListener('change', () => _saveSetting('facesEpsilon', Number(epsInp.value)));
-    }
-    $('#ai-faces-min-points')?.addEventListener('change', (e) =>
-        _saveSetting('facesMinPoints', Number(e.target.value || 3)),
-    );
-
-    // Hardware-acceleration sub-card — same UX as the thumbs page.
-    $('#ai-faces-provider-probe-btn')?.addEventListener('click', _runFacesProviderProbe);
-    $('#ai-faces-provider')?.addEventListener('change', _onFacesProviderChange);
-
-    // Doctor refresh
-    $('#ai-doctor-refresh-btn')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        _refreshDoctor().catch(() => {});
-    });
-
     // People — search + filter chip + refresh.
     $('#ai-people-search')?.addEventListener('input', (e) => {
         _peopleFilter.query = String(e.target.value || '').toLowerCase();
@@ -319,194 +233,6 @@ function _bindOnce() {
         } catch {}
         refreshStatus();
     });
-    // Auto-installer feedback. Streams stdout from `python -m
-    // tgdl_faces.install` line-by-line so the operator sees pip progress
-    // (downloading wheels, resolving deps, etc.) without leaving the
-    // page. `ai_faces_install_done` flips the spinner off + reveals the
-    // result toast.
-    $('#ai-install-btn')?.addEventListener('click', _runInstaller);
-    ws.on('ai_faces_install_progress', _onInstallProgress);
-    ws.on('ai_faces_install_done', _onInstallDone);
-
-    // Overflow menu → "Manage GPU support". Reveals the install card
-    // even when the sidecar is healthy (so operators can switch EP),
-    // closes the <details> menu, scrolls the card into view.
-    $('#ai-open-install-btn')?.addEventListener('click', () => {
-        const card = document.getElementById('ai-install-card');
-        if (card) {
-            card.classList.remove('hidden');
-            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-        const menu = document.getElementById('ai-more-menu');
-        if (menu instanceof HTMLDetailsElement) menu.open = false;
-    });
-}
-
-async function _runInstaller() {
-    const btn = $('#ai-install-btn');
-    const sel = $('#ai-install-force');
-    const force = String(sel?.value || '').trim() || undefined;
-    const wrap = $('#ai-install-progress');
-    const log = $('#ai-install-log');
-    const status = $('#ai-install-status');
-    if (log) log.textContent = '';
-    if (wrap) wrap.classList.remove('hidden');
-    if (status) status.textContent = i18nT('maintenance.ai.install.running', 'Installing…');
-    if (btn) {
-        btn.disabled = true;
-        btn.dataset.busy = '1';
-    }
-    try {
-        const r = await api.post('/api/ai/faces/install-deps', force ? { force } : {});
-        if (!r.started && r.error) throw new Error(r.error);
-    } catch (e) {
-        if (status) status.textContent = i18nT('common.error', 'Error');
-        if (log) log.textContent += `\n${e?.message || e}\n`;
-        if (btn) {
-            btn.disabled = false;
-            delete btn.dataset.busy;
-        }
-        showToast(
-            `${i18nT('maintenance.ai.install.failed', 'Install failed')}: ${e?.message || e}`,
-            'error',
-        );
-    }
-}
-
-function _onInstallProgress(m) {
-    const wrap = $('#ai-install-progress');
-    const log = $('#ai-install-log');
-    if (wrap) wrap.classList.remove('hidden');
-    if (log && m && typeof m.line === 'string') {
-        log.textContent += m.line + '\n';
-        log.scrollTop = log.scrollHeight;
-    }
-}
-
-function _onInstallDone(m) {
-    const btn = $('#ai-install-btn');
-    const status = $('#ai-install-status');
-    if (btn) {
-        btn.disabled = false;
-        delete btn.dataset.busy;
-    }
-    if (m?.ok) {
-        if (status)
-            status.textContent = i18nT(
-                'maintenance.ai.install.done',
-                'Install complete — restarting sidecar…',
-            );
-        showToast(
-            i18nT('maintenance.ai.install.done', 'Install complete — restarting sidecar…'),
-            'success',
-        );
-        // Server kicks startSidecar() automatically; refresh status so
-        // the badge flips to healthy as soon as the probe lands.
-        setTimeout(() => refreshStatus().catch(() => {}), 1500);
-    } else {
-        const reason = m?.reason || i18nT('common.error', 'Error');
-        if (status) status.textContent = reason;
-        showToast(
-            `${i18nT('maintenance.ai.install.failed', 'Install failed')}: ${reason}`,
-            'error',
-        );
-    }
-}
-
-/**
- * Save a single config key + its nested `faces.*` alias (per Track I's
- * dual-write rule so `_mergeAi` doesn't quietly revert the value). For
- * keys not in the alias map this just writes the flat path.
- * `restartSidecar=true` (used for `facesDetectorModel`) also fire-and-
- * forgets a `/api/ai/faces/restart` so the new model loads next /detect.
- */
-async function _saveSetting(cfgKey, value, { restartSidecar = false } = {}) {
-    // Map UI control cfgKey → canonical save path. The slider/number controls
-    // read from legacy flat keys (`cfg.facesEpsilon`, `cfg.facesMinPoints`),
-    // but the new nested `advanced.ai.faces.*` block is the canonical home —
-    // `_mergeAi` precedence is `faces.* > flat`, so a flat-key save gets
-    // silently overridden on the next load. Save into BOTH paths so the
-    // nested block actually changes.
-    const saveAliases = {
-        facesEpsilon: ['facesEpsilon', 'epsilon'],
-        facesMinPoints: ['facesMinPoints', 'minPoints'],
-        facesDetectorModel: ['facesDetectorModel', 'detectorModel'],
-    };
-    try {
-        const body = { advanced: { ai: {} } };
-        const alias = saveAliases[cfgKey];
-        if (alias) {
-            body.advanced.ai[alias[0]] = value;
-            body.advanced.ai.faces = { [alias[1]]: value };
-        } else {
-            body.advanced.ai[cfgKey] = value;
-        }
-        const r = await api.post('/api/config', body);
-        if (!r.success) throw new Error(r.error || 'save failed');
-        showToast(i18nT('common.saved', 'Saved'), 'success');
-        if (restartSidecar) {
-            try {
-                await api.post('/api/ai/faces/restart', {});
-            } catch (e) {
-                console.warn('faces/restart on setting change:', e);
-            }
-        }
-    } catch (e) {
-        showToast(
-            `${i18nT('common.save_failed', 'Save failed')}: ${e?.data?.error || e?.message || 'unknown'}`,
-            'error',
-        );
-    }
-}
-
-async function _onAutoToggle() {
-    const el = $('#ai-auto-toggle');
-    if (!el) return;
-    const cur = el.classList.contains('active');
-    const next = !cur;
-    // Optimistic flip so the click feels instant.
-    el.classList.toggle('active', next);
-    el.setAttribute('aria-checked', String(next));
-    try {
-        const r = await api.post('/api/config', {
-            advanced: { ai: { faceClustering: next } },
-        });
-        if (!r.success) throw new Error(r.error || 'save failed');
-        showToast(i18nT('common.saved', 'Saved'), 'success');
-        await refreshStatus();
-    } catch (e) {
-        // Roll back optimistic flip.
-        el.classList.toggle('active', cur);
-        el.setAttribute('aria-checked', String(cur));
-        showToast(
-            `${i18nT('common.save_failed', 'Save failed')}: ${e?.data?.error || e?.message || 'unknown'}`,
-            'error',
-        );
-    }
-}
-
-async function _onScanVideosToggle() {
-    const el = $('#ai-scan-videos-toggle');
-    if (!el) return;
-    const cur = el.classList.contains('active');
-    const next = !cur;
-    el.classList.toggle('active', next);
-    el.setAttribute('aria-checked', String(next));
-    try {
-        const r = await api.post('/api/config', {
-            advanced: { ai: { faces: { scanVideos: next } } },
-        });
-        if (!r.success) throw new Error(r.error || 'save failed');
-        showToast(i18nT('common.saved', 'Saved'), 'success');
-        await refreshStatus();
-    } catch (e) {
-        el.classList.toggle('active', cur);
-        el.setAttribute('aria-checked', String(cur));
-        showToast(
-            `${i18nT('common.save_failed', 'Save failed')}: ${e?.data?.error || e?.message || 'unknown'}`,
-            'error',
-        );
-    }
 }
 
 // ---- Status / settings ----------------------------------------------------
@@ -605,103 +331,7 @@ function _renderStatus(status) {
         legend.classList.toggle('hidden', !hasQuality);
     }
 
-    // Toggles. Click handlers in `_bindOnce` flip the underlying flag
-    // optimistically; this is the "render from server truth" pass that
-    // runs on init + after every save round-trip.
-    const masterToggle = $('#ai-master-toggle');
-    if (masterToggle) {
-        const on = !!cfg.enabled;
-        masterToggle.classList.toggle('active', on);
-        masterToggle.setAttribute('aria-checked', String(on));
-    }
-    const autoToggle = $('#ai-auto-toggle');
-    if (autoToggle) {
-        const on = cfg.faceClustering !== false;
-        autoToggle.classList.toggle('active', on);
-        autoToggle.setAttribute('aria-checked', String(on));
-    }
-    const scanVideosToggle = $('#ai-scan-videos-toggle');
-    if (scanVideosToggle) {
-        const on = cfg.faces?.scanVideos === true;
-        scanVideosToggle.classList.toggle('active', on);
-        scanVideosToggle.setAttribute('aria-checked', String(on));
-    }
-
-    // Model line — id + dim + provider, served by /api/ai/status.
-    const facesModel = models.faces || {};
-    const modelId =
-        facesModel.id || (facesModel.bundled ? 'insightface buffalo_l (Python sidecar)' : '—');
-    const dim = facesModel.dim || (facesModel.bundled ? 512 : null);
-    const provider = _resolveProvider(facesModel);
-    const modelLine = [modelId, dim ? `${dim}-dim` : null, provider || null]
-        .filter(Boolean)
-        .join(' · ');
-    const modelLineEl = $('#ai-model-line');
-    if (modelLineEl) {
-        modelLineEl.textContent = modelLine;
-        modelLineEl.title = modelId;
-    }
-
-    // Settings inputs — sync values from config so F5 doesn't appear
-    // to revert local changes. The `value =` write fires before any
-    // change listener, so this is safe even when the slider is in the
-    // operator's focus.
-    const modelSel = $('#ai-faces-model');
-    if (modelSel) {
-        const cur = String(cfg.facesDetectorModel || cfg.faces?.detectorModel || 'buffalo_l');
-        if (modelSel.value !== cur) modelSel.value = cur;
-    }
-    const epsInp = $('#ai-faces-epsilon');
-    const epsOut = $('#ai-faces-epsilon-out');
-    if (epsInp) {
-        const cur = Number.isFinite(cfg.facesEpsilon) ? Number(cfg.facesEpsilon) : 1.05;
-        if (Number(epsInp.value) !== cur) epsInp.value = String(cur);
-        if (epsOut) epsOut.textContent = Number(cur).toFixed(2);
-    }
-    const minInp = $('#ai-faces-min-points');
-    if (minInp) {
-        const cur = Number.isFinite(cfg.facesMinPoints) ? Number(cfg.facesMinPoints) : 2;
-        if (Number(minInp.value) !== cur) minInp.value = String(cur);
-    }
-    // Highlight whichever preset matches the live ε + minPoints combo so
-    // the operator can see at a glance which mode is active.
-    _highlightPreset(
-        Number.isFinite(cfg.facesEpsilon) ? cfg.facesEpsilon : 1.05,
-        Number.isFinite(cfg.facesMinPoints) ? cfg.facesMinPoints : 2,
-    );
-    const provSel = $('#ai-faces-provider');
-    if (provSel) {
-        const cur = String(cfg.faces?.providers || 'auto').toLowerCase();
-        if (provSel.value !== cur) provSel.value = cur;
-    }
-
-    const sidecarUrlEl = $('#ai-faces-sidecar-url');
-    if (sidecarUrlEl && document.activeElement !== sidecarUrlEl) {
-        const cur = String(cfg.faces?.sidecarUrl || '');
-        if (sidecarUrlEl.value !== cur) sidecarUrlEl.value = cur;
-    }
-    _hydrateFacesSidecarExtras(cfg.faces || {});
-    _syncFacesModeToggle();
-}
-
-// Token placeholder, path map and env-override notice for the external
-// sidecar. Skips fields the operator is editing (status polls re-render).
-function _hydrateFacesSidecarExtras(faces) {
-    const tokenEl = $('#ai-faces-sidecar-token');
-    if (tokenEl && document.activeElement !== tokenEl && !tokenEl.value) {
-        syncTokenField(tokenEl, $('#ai-faces-sidecar-token-clear'), faces.sidecarTokenSet === true);
-    }
-    const pm = $('#ai-faces-sidecar-pathmap');
-    if (pm && document.activeElement !== pm) {
-        const cur = typeof faces.pathMap === 'string' ? faces.pathMap : '';
-        if (pm.value !== cur) pm.value = cur;
-    }
-    const src = faces.sources || {};
-    renderEnvNote($('#ai-faces-sidecar-env-note'), [
-        src.url === 'env' ? 'TGDL_FACES_SIDECAR_URL' : null,
-        src.token === 'env' ? 'TGDL_FACES_SIDECAR_TOKEN' : null,
-        src.pathMap === 'env' ? 'TGDL_FACES_PATH_MAP' : null,
-    ]);
+    showFaceSettings(status, { changed: refreshStatus, recluster: _recluster });
 }
 
 function _renderSidecarBadge(status) {
@@ -710,13 +340,12 @@ function _renderSidecarBadge(status) {
     if (!badge || !text) return;
     // The pill is always rendered now — operators want to see the
     // sidecar's state at a glance regardless of payload shape.
-    badge.classList.remove('hidden');
     const faces = (status?.models && status.models.faces) || {};
+    badge.classList.toggle('hidden', faces.builtIn === true); // then there is nothing that could be away
     const state = String(faces.state || (faces.loaded ? 'healthy' : 'unknown')).toLowerCase();
     const provider = _resolveProvider(faces);
     let label;
     let cls = 'text-tg-textSecondary';
-    let healthy = false;
     if (state === 'healthy' || state === 'ready' || faces.loaded === true) {
         const providerTag = provider || 'CPU';
         const modelTag = faces.id
@@ -743,7 +372,6 @@ function _renderSidecarBadge(status) {
             `Sidecar: ready (${parts})`,
         );
         cls = 'text-green-300';
-        healthy = true;
     } else if (state === 'downloading' || state === 'pulling') {
         const pct = Number.isFinite(faces.downloadPct) ? Math.round(faces.downloadPct) : 0;
         label = i18nTf(
@@ -786,18 +414,6 @@ function _renderSidecarBadge(status) {
         else dotIcon.classList.add('text-tg-textSecondary');
     }
 
-    // Auto-surface the Install card when the sidecar isn't healthy and
-    // we're not mid-installation already. Hide it once it's up so the
-    // page reads as "everything's working" with no extra panels. The
-    // operator can still trigger /api/ai/faces/install-deps from the
-    // Re-cluster era (re-installing manually) by reopening the page
-    // when offline — the card reappears on the next status flip.
-    const installCard = $('#ai-install-card');
-    if (installCard) {
-        const installBusy = $('#ai-install-btn')?.dataset?.busy === '1';
-        const showInstall = !healthy && !installBusy;
-        installCard.classList.toggle('hidden', !showInstall);
-    }
 }
 
 // Map onnxruntime's full provider name to the friendly tag we show in
@@ -826,414 +442,6 @@ function _resolveProvider(faces) {
     if (!list.length) return '';
     const first = String(list[0] || '');
     return _PROVIDER_LABEL[first] || first.replace(/ExecutionProvider$/i, '').trim();
-}
-
-async function _onMasterToggle() {
-    const el = $('#ai-master-toggle');
-    if (!el) return;
-    const cur = el.classList.contains('active');
-    const next = !cur;
-    // Optimistic flip — feels instant; rolled back below on save failure.
-    el.classList.toggle('active', next);
-    el.setAttribute('aria-checked', String(next));
-    try {
-        const r = await api.post('/api/config', { advanced: { ai: { enabled: next } } });
-        if (!r.success) throw new Error(r.error || 'save failed');
-        showToast(i18nT('common.saved', 'Saved'), 'success');
-        await refreshStatus();
-    } catch (e) {
-        el.classList.toggle('active', cur);
-        el.setAttribute('aria-checked', String(cur));
-        showToast(
-            `${i18nT('common.save_failed', 'Save failed')}: ${e?.data?.error || e?.message || 'unknown'}`,
-            'error',
-        );
-    }
-}
-
-// ---- Hardware provider probe ----------------------------------------------
-
-// Dropdown short-key ↔ onnxruntime full provider name. Kept in sync with
-// `faces-service/tgdl_faces/insight.py:_PROVIDER_ALIASES` so the UI and
-// the sidecar agree on which probe entry maps to which dropdown option.
-const _ONNX_PROVIDER_MAP = {
-    cuda: 'CUDAExecutionProvider',
-    coreml: 'CoreMLExecutionProvider',
-    directml: 'DmlExecutionProvider',
-    openvino: 'OpenVINOExecutionProvider',
-    cpu: 'CPUExecutionProvider',
-};
-
-function _providerShortKey(fullName) {
-    for (const [k, v] of Object.entries(_ONNX_PROVIDER_MAP)) {
-        if (v === fullName) return k;
-    }
-    return null;
-}
-
-/**
- * Apply probe results to the provider dropdown:
- *   - disable + line-through every option whose underlying onnxruntime
- *     provider didn't verify (so the operator can't pick a broken one)
- *   - auto-select the recommended provider when the operator was on
- *     'auto', so the active choice matches the chip list at a glance
- *   - keep 'auto' always enabled (the sidecar resolves it at runtime)
- */
-function _applyProbeToProviderSelect(probe) {
-    const sel = $('#ai-faces-provider');
-    if (!sel) return;
-    const details = Array.isArray(probe?.details) ? probe.details : [];
-    const detailsByShort = new Map();
-    for (const d of details) {
-        const shortKey = _providerShortKey(d.name);
-        if (shortKey) detailsByShort.set(shortKey, d);
-    }
-    const recommendedShort = _providerShortKey(probe?.recommended);
-
-    for (const opt of sel.options) {
-        const v = String(opt.value || '').toLowerCase();
-        if (v === 'auto') {
-            opt.disabled = false;
-            const recLabel = recommendedShort
-                ? ` — ${i18nT('maintenance.ai.faces.providers.auto_picks', 'picks')} ${(_ONNX_PROVIDER_MAP[recommendedShort] || recommendedShort).replace('ExecutionProvider', '')}`
-                : '';
-            const base = i18nT('maintenance.ai.faces.providers.auto', 'Auto (best available)');
-            opt.textContent = base + recLabel;
-            continue;
-        }
-        const d = detailsByShort.get(v);
-        const labelKey = `maintenance.ai.faces.providers.${v}`;
-        const defaultLabel = opt.dataset._baseLabel || opt.textContent;
-        if (!opt.dataset._baseLabel) opt.dataset._baseLabel = defaultLabel;
-        const baseLabel = i18nT(labelKey, defaultLabel);
-        if (!d) {
-            opt.disabled = true;
-            opt.textContent = `${baseLabel} — ${i18nT('maintenance.ai.faces.providers.unsupported', 'not available on this host')}`;
-            continue;
-        }
-        if (d.verified) {
-            opt.disabled = false;
-            const star = v === recommendedShort ? '★ ' : '✓ ';
-            opt.textContent = `${star}${baseLabel}`;
-            opt.title = '';
-        } else {
-            opt.disabled = true;
-            const hint = d.error
-                ? i18nT('maintenance.ai.faces.providers.unavailable', 'unavailable')
-                : i18nT(
-                      'maintenance.ai.faces.providers.driver_missing',
-                      'driver / libraries missing',
-                  );
-            opt.textContent = `✗ ${baseLabel} — ${hint}`;
-            opt.title = d.error || '';
-        }
-    }
-
-    // If the operator was on 'auto', leave 'auto' selected — the sidecar
-    // will pick `recommendedShort` itself. If they had a specific choice
-    // that is now disabled, fall back to 'auto' so saves don't fail.
-    const cur = String(sel.value || 'auto').toLowerCase();
-    const curOpt = Array.from(sel.options).find((o) => String(o.value).toLowerCase() === cur);
-    if (curOpt?.disabled) {
-        sel.value = 'auto';
-        // Persist the safe default so the next save round-trip matches.
-        _onFacesProviderChange({ target: { value: 'auto' } });
-    }
-}
-
-async function _runFacesProviderProbe() {
-    const resultEl = $('#ai-faces-provider-probe-result');
-    const btn = $('#ai-faces-provider-probe-btn');
-    if (!resultEl) return;
-    resultEl.textContent = i18nT('maintenance.ai.faces.providers.probing', 'Probing…');
-    if (btn) btn.disabled = true;
-    try {
-        const r = await api.get('/api/ai/faces/provider-probe');
-        const details = Array.isArray(r?.details) ? r.details : [];
-        const available = Array.isArray(r?.available) ? r.available : [];
-        if (!available.length) {
-            resultEl.innerHTML = `<span class="text-yellow-300">${escapeHtml(
-                i18nT(
-                    'maintenance.ai.faces.providers.none',
-                    'No working provider — falling back to CPU',
-                ),
-            )}</span>`;
-            _applyProbeToProviderSelect(r);
-            return;
-        }
-        // Render every candidate so the operator sees the full picture
-        // (e.g. CUDA listed but unverified = driver missing; CPU
-        // verified = always usable as a fallback). Verified chips get
-        // the tg-blue accent; unverified ones are dimmed + struck.
-        const chips = details
-            .map((p) => {
-                const okCls = p.verified
-                    ? 'bg-tg-blue/20 text-tg-blue'
-                    : 'bg-tg-bg/30 text-tg-textSecondary line-through';
-                const icon = p.verified ? 'ri-check-line' : 'ri-close-line';
-                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md ${okCls} text-[10px] font-medium" title="${escapeHtml(
-                    p.error || '',
-                )}"><i class="${icon}"></i>${escapeHtml(p.name)}</span>`;
-            })
-            .join(' ');
-        const rec = r?.recommended
-            ? `<div class="mt-1.5 text-[11px]"><span class="opacity-70">${escapeHtml(
-                  i18nT('maintenance.ai.faces.providers.recommended', 'Recommended:'),
-              )}</span> <span class="text-tg-blue font-medium">${escapeHtml(r.recommended)}</span></div>`
-            : '';
-        resultEl.innerHTML = chips + rec;
-        _applyProbeToProviderSelect(r);
-    } catch (e) {
-        const msg = e?.data?.error || e?.message || 'unknown';
-        resultEl.innerHTML = `<span class="text-red-300">${escapeHtml(
-            i18nT('maintenance.ai.faces.providers.probe_failed', 'Probe failed:'),
-        )} ${escapeHtml(msg)}</span>`;
-    } finally {
-        if (btn) btn.disabled = false;
-    }
-}
-
-async function _onFacesProviderChange(e) {
-    const v = String(e.target?.value || 'auto').toLowerCase();
-    try {
-        // The nested faces.providers key is the canonical home (Track I);
-        // POST /api/config deep-merges so we don't overwrite siblings.
-        const r = await api.post('/api/config', {
-            advanced: { ai: { faces: { providers: v } } },
-        });
-        if (!r.success) throw new Error(r.error || 'save failed');
-        showToast(i18nT('common.saved', 'Saved'), 'success');
-        // Trigger a sidecar relaunch so the new provider takes effect on
-        // the next scan. Best-effort — failures are surfaced as toasts
-        // but the saved value still wins on the next process boot.
-        try {
-            await api.post('/api/ai/faces/restart', {});
-        } catch (relaunchErr) {
-            // Older builds may not expose the restart endpoint yet; the
-            // saved value still applies on next process boot.
-            console.warn('faces/restart:', relaunchErr);
-        }
-    } catch (err) {
-        showToast(
-            `${i18nT('common.save_failed', 'Save failed')}: ${err?.data?.error || err?.message || 'unknown'}`,
-            'error',
-        );
-    }
-}
-
-// ---- Sensitivity presets --------------------------------------------------
-//
-// Three opinionated combinations of ε + minPoints. Calibrated on real
-// 900+ photo data (see scripts/calibrate-faces-eps.js). One click saves
-// both values + immediately re-clusters so the operator sees new people
-// within seconds instead of waiting for a full re-scan.
-
-const _PRESETS = {
-    precise: { epsilon: 0.9, minPoints: 3 },
-    balanced: { epsilon: 1.05, minPoints: 2 },
-    sensitive: { epsilon: 1.2, minPoints: 2 },
-};
-
-function _highlightPreset(eps, min) {
-    document.querySelectorAll('.ai-preset-btn').forEach((btn) => {
-        const p = _PRESETS[btn.dataset.preset];
-        const active = p && Math.abs(p.epsilon - eps) < 0.005 && p.minPoints === min;
-        btn.classList.toggle('border-tg-blue', active);
-        btn.classList.toggle('bg-tg-blue/10', active);
-    });
-}
-
-async function _applyPreset(name) {
-    const p = _PRESETS[name];
-    if (!p) return;
-    // Update slider + number box immediately so the page feels responsive.
-    const epsInp = $('#ai-faces-epsilon');
-    const epsOut = $('#ai-faces-epsilon-out');
-    const minInp = $('#ai-faces-min-points');
-    if (epsInp) epsInp.value = String(p.epsilon);
-    if (epsOut) epsOut.textContent = p.epsilon.toFixed(2);
-    if (minInp) minInp.value = String(p.minPoints);
-    _highlightPreset(p.epsilon, p.minPoints);
-    // Persist both values in one save, then re-cluster.
-    try {
-        const body = {
-            advanced: {
-                ai: {
-                    facesEpsilon: p.epsilon,
-                    facesMinPoints: p.minPoints,
-                    faces: { epsilon: p.epsilon, minPoints: p.minPoints },
-                },
-            },
-        };
-        const r = await api.post('/api/config', body);
-        if (!r.success) throw new Error(r.error || 'save failed');
-        showToast(
-            i18nT('maintenance.ai.preset_applied', `Preset "${name}" applied — re-clustering…`),
-            'success',
-        );
-        await _recluster();
-    } catch (e) {
-        showToast(
-            `${i18nT('common.save_failed', 'Save failed')}: ${e?.data?.error || e?.message || 'unknown'}`,
-            'error',
-        );
-    }
-}
-
-window._facesModeToggle = (mode) => _onFacesModeToggle(mode);
-window._facesSidecarTest = () => _onFacesSidecarTestClick();
-window._facesSidecarApply = () => _onFacesSidecarApply();
-window._facesSidecarClearToken = () => _onFacesSidecarClearToken();
-window._facesSidecarUrlInput = () => {
-    const resultEl = $('#ai-faces-sidecar-test-result');
-    if (resultEl) resultEl.textContent = '';
-    const applyBtn = $('#ai-faces-sidecar-apply-btn');
-    if (applyBtn) applyBtn.disabled = true;
-};
-
-function _onFacesModeToggle(mode) {
-    const panel = $('#ai-faces-external-panel');
-    for (const b of document.querySelectorAll('#ai-faces-mode-toggle .ai-mode-btn')) {
-        b.classList.toggle('active', b.dataset.mode === mode);
-    }
-    if (mode === 'local') {
-        if (panel) panel.classList.add('hidden');
-        _switchFacesToLocal();
-    } else {
-        if (panel) panel.classList.remove('hidden');
-    }
-}
-
-async function _switchFacesToLocal() {
-    try {
-        await api.post('/api/config', {
-            advanced: { ai: { faces: { sidecarUrl: '' } } },
-        });
-        await api.post('/api/ai/faces/restart', {});
-        const el = $('#ai-faces-sidecar-url');
-        if (el) el.value = '';
-        const resultEl = $('#ai-faces-sidecar-test-result');
-        if (resultEl) resultEl.textContent = '';
-        const applyBtn = $('#ai-faces-sidecar-apply-btn');
-        if (applyBtn) applyBtn.disabled = true;
-        showToast(
-            i18nT('maintenance.ai.sidecar_url_cleared', 'Switched to local sidecar'),
-            'success',
-        );
-        await refreshStatus();
-    } catch (e) {
-        showToast(`Switch failed: ${e?.data?.error || e?.message || 'unknown'}`, 'error');
-    }
-}
-
-async function _onFacesSidecarTestClick() {
-    const el = $('#ai-faces-sidecar-url');
-    const resultEl = $('#ai-faces-sidecar-test-result');
-    const applyBtn = $('#ai-faces-sidecar-apply-btn');
-    const url = String(el?.value || '').trim();
-    if (!url) {
-        if (resultEl) {
-            resultEl.textContent = i18nT('maintenance.ai.sidecar_test_empty', 'Enter a URL first');
-            resultEl.className = 'text-[11px] mt-1.5 block text-yellow-400';
-        }
-        if (applyBtn) applyBtn.disabled = true;
-        return;
-    }
-    if (resultEl) {
-        resultEl.textContent = i18nT('maintenance.ai.sidecar_testing', 'Testing…');
-        resultEl.className = 'text-[11px] mt-1.5 block text-tg-textSecondary';
-    }
-    if (applyBtn) applyBtn.disabled = true;
-    try {
-        const token = String($('#ai-faces-sidecar-token')?.value || '').trim();
-        const r = await api.post('/api/ai/faces/health-test', {
-            url,
-            ...(token ? { token } : {}),
-        });
-        const provider = Array.isArray(r.providers)
-            ? String(r.providers[0] || '').replace(/ExecutionProvider$/, '')
-            : null;
-        const ok = renderSidecarTest(resultEl, r, {
-            url,
-            parts: [r.model, provider, r.ready === false ? 'model loading' : null],
-            transferText:
-                r.transfer === 'upload'
-                    ? i18nT(
-                          'maintenance.ai.sidecar_transfer_upload',
-                          'files it can’t read are uploaded',
-                      )
-                    : i18nT(
-                          'maintenance.ai.sidecar_transfer_b64',
-                          'files it can’t read are sent as base64 (faces-service 0.5.1 uploads them raw)',
-                      ),
-        });
-        if (applyBtn) applyBtn.disabled = !ok;
-    } catch (e) {
-        if (resultEl) {
-            resultEl.textContent = `✗ ${e?.message || 'error'}`;
-            resultEl.className = 'text-[11px] mt-1.5 block text-red-400';
-        }
-    }
-}
-
-async function _onFacesSidecarApply() {
-    const el = $('#ai-faces-sidecar-url');
-    const url = String(el?.value || '').trim();
-    if (!url) return;
-    const tokenEl = $('#ai-faces-sidecar-token');
-    const token = String(tokenEl?.value || '').trim();
-    const pathMap = String($('#ai-faces-sidecar-pathmap')?.value || '');
-    try {
-        await api.post('/api/config', {
-            // A blank token field keeps the saved token (it's write-only).
-            advanced: {
-                ai: {
-                    faces: { sidecarUrl: url, pathMap, ...(token ? { sidecarToken: token } : {}) },
-                },
-            },
-        });
-        if (token) syncTokenField(tokenEl, $('#ai-faces-sidecar-token-clear'), true);
-        await api.post('/api/ai/faces/restart', {});
-        showToast(
-            i18nT('maintenance.ai.sidecar_url_saved', 'Switched to external sidecar'),
-            'success',
-        );
-        await refreshStatus();
-    } catch (e) {
-        showToast(`Save failed: ${e?.data?.error || e?.message || 'unknown'}`, 'error');
-    }
-}
-
-async function _onFacesSidecarClearToken() {
-    try {
-        await api.post('/api/config', { advanced: { ai: { faces: { sidecarToken: '' } } } });
-        syncTokenField($('#ai-faces-sidecar-token'), $('#ai-faces-sidecar-token-clear'), false);
-        showToast(i18nT('maintenance.sidecar.token_cleared', 'Saved token removed'), 'success');
-    } catch (e) {
-        showToast(`Save failed: ${e?.data?.error || e?.message || 'unknown'}`, 'error');
-    }
-}
-
-function _syncFacesModeToggle() {
-    const urlEl = $('#ai-faces-sidecar-url');
-    const hasUrl = String(urlEl?.value || '').trim().length > 0;
-    const mode = hasUrl ? 'external' : 'local';
-    for (const b of document.querySelectorAll('#ai-faces-mode-toggle .ai-mode-btn')) {
-        b.classList.toggle('active', b.dataset.mode === mode);
-    }
-    const panel = $('#ai-faces-external-panel');
-    if (panel) panel.classList.toggle('hidden', !hasUrl);
-}
-
-async function _restartSidecar() {
-    try {
-        await api.post('/api/ai/faces/restart', {});
-        showToast(i18nT('maintenance.ai.restart_sidecar', 'Restart sidecar') + '…', 'success');
-        await refreshStatus();
-    } catch (e) {
-        const msg = e?.data?.error || e?.message || 'unknown';
-        showToast(`Restart failed: ${msg}`, 'error');
-    }
 }
 
 async function _recluster() {
@@ -1292,58 +500,6 @@ async function _reindexFromScratch() {
     } catch (e) {
         const msg = e?.data?.error || e?.message || 'unknown';
         showToast(`${i18nT('maintenance.ai.reindex_failed', 'Reindex failed')}: ${msg}`, 'error');
-    }
-}
-
-// ---- Detect-test (single-photo diagnostic) --------------------------------
-
-async function _runDetectTest() {
-    const idInput = $('#ai-detect-test-id');
-    const resultEl = $('#ai-detect-test-result');
-    const btn = $('#ai-detect-test-btn');
-    const id = parseInt(idInput?.value, 10);
-    if (!id || id < 1) {
-        showToast(i18nT('maintenance.ai.detect_test_need_id', 'Enter a Download ID first'), 'info');
-        return;
-    }
-    if (btn) btn.disabled = true;
-    if (resultEl) {
-        resultEl.textContent = '…';
-        resultEl.classList.remove('hidden');
-    }
-    try {
-        const r = await api.post('/api/ai/detect-test', { downloadId: id });
-        if (!r.success) throw new Error(r.error || 'detect-test failed');
-        const lines = [];
-        lines.push(`File:    ${r.filePath || '—'}`);
-        lines.push(`Abs:     ${r.absPath || '(not found on disk)'}`);
-        lines.push(`Type:    ${r.fileType || '—'}`);
-        if (r.error) {
-            lines.push(`Error:   ${r.error}`);
-        } else if (r.rawCount === null) {
-            lines.push('Result:  sidecar returned null (unreachable or hard error)');
-        } else if (r.rawCount === 0) {
-            lines.push('Result:  0 faces detected after quality filter');
-        } else {
-            lines.push(`Result:  ${r.rawCount} face(s) detected`);
-            for (const f of r.raw || []) {
-                lines.push(
-                    `  • box=${f.w}×${f.h}px, score=${f.score?.toFixed(3)}, emb=${f.embeddingDim}d`,
-                );
-            }
-        }
-        if (r.warnings?.length) {
-            lines.push('');
-            lines.push('Warnings:');
-            for (const w of r.warnings) lines.push(`  ${w}`);
-        }
-        if (resultEl) resultEl.textContent = lines.join('\n');
-    } catch (e) {
-        const msg = e?.data?.error || e?.message || 'unknown';
-        if (resultEl) resultEl.textContent = `Error: ${msg}`;
-        showToast(`${i18nT('common.error', 'Error')}: ${msg}`, 'error');
-    } finally {
-        if (btn) btn.disabled = false;
     }
 }
 
@@ -1586,13 +742,11 @@ async function _renderPeopleGrid() {
         qualityHint.classList.toggle('hidden', !hasQ);
     }
 
-    const testForm = $('#ai-detect-test-form');
     if (!filtered.length) {
         grid.innerHTML = '';
         if (empty) empty.classList.remove('hidden');
         // Help message: "no faces detected" — only shown when the full
         // (unfiltered) cache is also empty, i.e. not just a filter miss.
-        let showTestForm = false;
         if (emptyHelp) {
             if (_peopleCache.length === 0) {
                 // Determine whether the sidecar is reachable to give context.
@@ -1608,24 +762,18 @@ async function _renderPeopleGrid() {
                         'No faces detected — ensure the faces sidecar is running and photos exist.',
                     );
                 } else if (lastScan > 0 && scannedPhotos > 0) {
-                    // Scan ran + photos indexed but 0 clusters. Most likely
-                    // cause: epsilon too tight or minPoints too high. Suggest
-                    // the Sensitive preset as the one-click fix.
                     const noiseFaces = Number(
                         _lastStatus?.counts?.noiseFaces ?? _lastStatus?.counts?.unclassified ?? 0,
                     );
                     if (noiseFaces > 0) {
-                        emptyHelp.innerHTML = i18nT(
-                            'maintenance.ai.people_empty_noise',
-                            `Faces were detected but none clustered into people (${noiseFaces.toLocaleString()} unclassified). Try <strong>Sensitive</strong> preset above, then Re-cluster.`,
-                        ).replace('{noise}', noiseFaces.toLocaleString());
-                    } else {
-                        emptyHelp.textContent = i18nT(
-                            'maintenance.ai.people_empty_scan_ran',
-                            'Scan complete — no faces were detected. Try the Sensitive preset or use the test tool to check a specific photo.',
+                        emptyHelp.textContent = i18nTf(
+                            'faces.nobody_twice',
+                            { n: noiseFaces.toLocaleString() },
+                            `${noiseFaces.toLocaleString()} faces were found, but nobody twice. With “How alike faces must be” set to “Less”, more of them come together.`,
                         );
+                    } else {
+                        emptyHelp.textContent = i18nT('faces.none', 'The scan found no faces in your photos.');
                     }
-                    showTestForm = true;
                 } else {
                     emptyHelp.textContent = i18nT(
                         'maintenance.ai.people_empty_no_faces',
@@ -1637,12 +785,10 @@ async function _renderPeopleGrid() {
                 emptyHelp.classList.add('hidden');
             }
         }
-        if (testForm) testForm.classList.toggle('hidden', !showTestForm);
         return;
     }
     if (empty) empty.classList.add('hidden');
     if (emptyHelp) emptyHelp.classList.add('hidden');
-    if (testForm) testForm.classList.add('hidden');
 
     // Epsilon warning — surface when a single cluster contains an unusually
     // large share of all faces (>25%), which is the canonical symptom of
@@ -2252,74 +1398,5 @@ async function _commitSplit() {
         await refreshStatus();
     } catch (e) {
         showToast(e.message, 'error');
-    }
-}
-
-// ---- Doctor (system-health card) -----------------------------------------
-
-async function _refreshDoctor() {
-    const el = $('#ai-doctor-list');
-    const sumEl = $('#ai-doctor-summary');
-    if (!el) return;
-    el.innerHTML = `<div class="text-tg-textSecondary text-xs py-2">${escapeHtml(i18nT('common.loading', 'Loading…'))}</div>`;
-    if (sumEl) sumEl.textContent = `· ${i18nT('common.loading', 'Loading…')}`;
-    try {
-        const r = await api.get('/api/ai/doctor');
-        if (!r.success) throw new Error(r.error || 'doctor failed');
-        const checks = Array.isArray(r.checks) ? r.checks : [];
-        const fails = checks.filter((c) => c.status === 'fail').length;
-        const warns = checks.filter((c) => c.status === 'warn').length;
-        if (sumEl) {
-            let text;
-            if (fails) {
-                text = `· ${fails} ${i18nT('maintenance.ai.doctor_failing', 'failing')}`;
-                sumEl.className = 'text-[10.5px] text-red-300';
-            } else if (warns) {
-                text = `· ${warns} ${i18nT('maintenance.ai.doctor_warning', 'warning')}`;
-                sumEl.className = 'text-[10.5px] text-yellow-300';
-            } else {
-                text = `· ${i18nT('maintenance.ai.doctor_all_ok', 'all checks ok')}`;
-                sumEl.className = 'text-[10.5px] text-green-300';
-            }
-            sumEl.textContent = text;
-        }
-        _setActionButtonsEnabled(fails === 0);
-        const iconFor = (s) => (s === 'ok' ? '✓' : s === 'warn' ? '⚠' : s === 'fail' ? '✗' : 'ℹ');
-        el.innerHTML = checks
-            .map(
-                (c) => `
-            <div class="ai-doctor-row" title="${escapeHtml(c.detail || '')}">
-                <span class="ai-doctor-icon ai-doctor-${escapeHtml(c.status || 'info')}">${iconFor(c.status)}</span>
-                <span class="ai-doctor-label">${escapeHtml(c.label || c.id || '')}</span>
-                <span class="ai-doctor-detail">${escapeHtml(c.detail || '')}</span>
-            </div>`,
-            )
-            .join('');
-    } catch (e) {
-        el.innerHTML = `<div class="text-red-300 text-xs py-2">${escapeHtml(e.message)}</div>`;
-        if (sumEl) {
-            sumEl.className = 'text-[10.5px] text-red-300';
-            sumEl.textContent = `· ${i18nT('common.error', 'Error')}`;
-        }
-        _setActionButtonsEnabled(false);
-    }
-}
-
-function _setActionButtonsEnabled(enabled) {
-    const ids = ['ai-scan-btn', 'ai-reindex-btn', 'ai-recluster-btn'];
-    for (const id of ids) {
-        const btn = $(`#${id}`) || document.getElementById(id);
-        if (!btn) continue;
-        btn.disabled = !enabled;
-        if (enabled) {
-            btn.classList.remove('opacity-40', 'pointer-events-none');
-            btn.removeAttribute('title');
-        } else {
-            btn.classList.add('opacity-40', 'pointer-events-none');
-            btn.title = i18nT(
-                'maintenance.ai.doctor_must_pass',
-                'Fix health checks before scanning',
-            );
-        }
     }
 }

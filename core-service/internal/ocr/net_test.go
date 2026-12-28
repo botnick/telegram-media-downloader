@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/botnick/telegram-media-downloader/core-service/internal/graph"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/neural"
 )
 
@@ -28,7 +29,7 @@ func TestSameAsOriginal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			n, err := newNet(tensors, name, 3)
+			n, err := graph.New(tensors, name, 3)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -36,29 +37,29 @@ func TestSameAsOriginal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			block := func(at, from int) (*picture, int) {
+			block := func(at, from int) (*graph.Picture, int) {
 				size := func(i int) int { return int(binary.LittleEndian.Uint32(raw[4*(at+i):])) }
-				p := &picture{h: size(0), w: size(1), c: size(2)}
-				p.v = make([]float32, p.h*p.w*p.c)
-				for i := range p.v {
-					p.v[i] = math.Float32frombits(binary.LittleEndian.Uint32(raw[from+4*i:]))
+				p := &graph.Picture{H: size(0), W: size(1), C: size(2)}
+				p.V = make([]float32, p.H*p.W*p.C)
+				for i := range p.V {
+					p.V[i] = math.Float32frombits(binary.LittleEndian.Uint32(raw[from+4*i:]))
 				}
-				return p, from + 4*len(p.v)
+				return p, from + 4*len(p.V)
 			}
 			in, end := block(0, 24)
 			want, _ := block(3, end)
-			got := n.run(4, in)
-			if got.h != want.h || got.w != want.w || got.c != want.c {
-				t.Fatalf("%dx%dx%d, want %dx%dx%d", got.h, got.w, got.c, want.h, want.w, want.c)
+			got := n.Run(4, in)
+			if got.H != want.H || got.W != want.W || got.C != want.C {
+				t.Fatalf("%dx%dx%d, want %dx%dx%d", got.H, got.W, got.C, want.H, want.W, want.C)
 			}
 			if name != "find" {
-				for at := 0; at < len(got.v); at += got.c {
-					neural.Softmax(got.v[at : at+got.c])
+				for at := 0; at < len(got.V); at += got.C {
+					neural.Softmax(got.V[at : at+got.C])
 				}
 			}
 			worst := 0.0
-			for i := range got.v {
-				worst = max(worst, math.Abs(float64(got.v[i]-want.v[i])))
+			for i := range got.V {
+				worst = max(worst, math.Abs(float64(got.V[i]-want.V[i])))
 			}
 			t.Logf("worst difference %.2g", worst)
 			if !(worst < 1e-3) {

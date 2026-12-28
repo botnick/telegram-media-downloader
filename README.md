@@ -201,8 +201,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Icons, fonts and viewers come from your own server, not from public sites
 - CSP and security headers; `TRUST_PROXY` for reverse proxies
 
-**AI (optional):** seekbar previews and the check for adult content are built
-into the server. Face recognition runs in the optional `tgdl-faces` container. See [AI: faces, NSFW and previews](docs/AI.md).
+**AI (optional):** seekbar previews, the check for adult content and face
+recognition are built into the server. See [AI: faces, NSFW and previews](docs/AI.md).
 
 ## Dashboard
 
@@ -250,6 +250,12 @@ into the server. Face recognition runs in the optional `tgdl-faces` container. S
   </tr>
   <tr>
     <td colspan="2" align="center"><b>Check for adult content</b> — built in, without a graphics card, and no picture leaves your server</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/faces.webp" alt="People found in a library: portraits of Frederick Douglass and Abraham Lincoln, each put together"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>People</b> — the photos of one person together, recognised on your own server</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/pick-from-telegram.webp" alt="Pick from Telegram: thumbnails of a chat with several ticked for download"></td>
@@ -592,7 +598,7 @@ and restores it from the dashboard. See
 | [Cluster mode](docs/CLUSTER.md) | Pairing several instances |
 | [Forward queue](docs/GO-FORWARD-QUEUE.md) | Auto-forward jobs, retries, FloodWait, restart recovery |
 | [Small hosts](docs/LOW-MEMORY-BUILDS.md) | Raspberry Pi and other 1 GiB hosts, building the image with little memory |
-| [AI: faces, NSFW and previews](docs/AI.md) | Seekbar previews, NSFW review and the face sidecar |
+| [AI: faces, NSFW and previews](docs/AI.md) | Seekbar previews, NSFW review and face recognition |
 | [API reference](docs/API.md) | HTTP and WebSocket endpoints |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Common problems and fixes |
 | [Architecture](docs/ARCHITECTURE.md) | How the server is built |

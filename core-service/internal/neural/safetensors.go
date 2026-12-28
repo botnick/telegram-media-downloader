@@ -90,6 +90,21 @@ func (t *Tensors) Floats(name string, shape ...int) []float32 {
 	return out
 }
 
+// Numbers is Floats for a tensor that may be stored as int8 with a scale for
+// each part of its first dimension.
+func (t *Tensors) Numbers(name string, shape ...int) []float32 {
+	if t.entries[name].Type != "I8" {
+		return t.Floats(name, shape...)
+	}
+	raw := t.Raw(name, shape...)
+	scales := t.Floats(name+"_scale", shape[0])
+	out, part := make([]float32, len(raw)), len(raw)/shape[0]
+	for i, v := range raw {
+		out[i] = float32(int8(v)) * scales[i/part] // #nosec G115 -- the bits of an int8
+	}
+	return out
+}
+
 func (t *Tensors) Linear(name string, in, out int) Linear {
 	l := t.Turn(name, in, out)
 	l.Bias = t.Floats(name+".bias", out)

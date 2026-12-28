@@ -13,17 +13,20 @@ import (
 // Face clustering defaults of the released Node app (src/core/ai/faces.js
 // FACE_DEFAULTS, scan-runner.js and faces-client.js).
 const (
-	facesDefaultEpsilon      = 1.05
-	facesDefaultMinPoints    = 2
-	facesDefaultMinScore     = 0.5
-	facesDefaultMinBoxPx     = 60
-	facesDefaultBatchSize    = 16
-	facesDefaultThrottle     = 0.5
-	facesDefaultSidecarWait  = 5 * time.Minute
-	facesDefaultRequestTime  = time.Minute
-	facesDefaultMaxRetries   = 3
-	facesDefaultVideoFrames  = 120
-	facesLocalUnavailableMsg = "no face sidecar is configured: this server cannot start a local sidecar, so set an External sidecar URL in Safety & AI → Faces (or FACES_SERVICE_URL / TGDL_FACES_SIDECAR_URL) pointing at a running tgdl-faces service"
+	facesDefaultEpsilon     = 1.05
+	facesDefaultMinPoints   = 2
+	facesDefaultMinScore    = 0.5
+	facesDefaultMinBoxPx    = 60
+	facesDefaultBatchSize   = 16
+	facesDefaultThrottle    = 0.5
+	facesDefaultSidecarWait = 5 * time.Minute
+	facesDefaultRequestTime = time.Minute
+	facesDefaultMaxRetries  = 3
+	facesDefaultVideoFrames = 120
+
+	// facesBuiltInEpsilon is how far apart two faces of one person may be for
+	// the built-in model.
+	facesBuiltInEpsilon = 0.85
 )
 
 // facesSettings is advanced.ai resolved the way the Node app resolved it:
@@ -63,6 +66,9 @@ type facesSettings struct {
 	Epsilon       float64
 	MinPoints     float64
 	LabelMatchEps float64
+	// BuiltInEpsilon is Epsilon for faces the built-in model found: its numbers
+	// lie closer together.
+	BuiltInEpsilon float64
 
 	AutoScan         string
 	AutoScanInterval time.Duration
@@ -224,6 +230,7 @@ func resolveFacesSettings(cfg map[string]any, getenv func(string) string) facesS
 
 	// Clustering knobs (scan-runner.js Phase B).
 	s.Epsilon = pickFinite(facesDefaultEpsilon, env("TGDL_FACES_EPSILON"), faces["epsilon"], ai["facesEpsilon"])
+	s.BuiltInEpsilon = pickFinite(facesBuiltInEpsilon, faces["builtInEpsilon"])
 	s.MinPoints = math.Max(2, pickFinite(facesDefaultMinPoints, env("TGDL_FACES_MIN_POINTS"), faces["minPoints"], ai["facesMinPoints"]))
 	s.LabelMatchEps = pickFinite(math.Max(0.2, math.Min(0.6, s.Epsilon*0.9)), faces["labelMatchEps"], ai["facesLabelMatchEps"], env("TGDL_FACES_LABEL_MATCH_EPS"))
 

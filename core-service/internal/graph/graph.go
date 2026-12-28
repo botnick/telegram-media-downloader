@@ -1,4 +1,6 @@
-package ocr
+// Package graph runs small networks for pictures. A packer in tools writes each
+// down as a list of steps, with its numbers beside it in a safetensors file.
+package graph
 
 import (
 	"encoding/json"
@@ -11,19 +13,20 @@ import (
 	"github.com/botnick/telegram-media-downloader/core-service/internal/neural"
 )
 
-// picture is a block of numbers: lines of places with their channels
+// Picture is a block of numbers: lines of places with their channels
 // together.
-type picture = grid[float32]
+type Picture = Grid[float32]
 
 // A photo stays in bytes: it is much larger than what is computed of it.
-type grid[T uint8 | float32] struct {
-	h, w, c int
-	v       []T
+type Grid[T uint8 | float32] struct {
+	H, W, C int // height, width, channels
+	V       []T
 }
 
-func (p *grid[T]) line(y int) []T { return p.v[y*p.w*p.c : (y+1)*p.w*p.c] }
+// Line is one line of places.
+func (p *Grid[T]) Line(y int) []T { return p.V[y*p.W*p.C : (y+1)*p.W*p.C] }
 
-// step is one computation of a net as tools/text-model/pack.py writes it
+// step is one computation of a net as a packer writes it
 // down. Its result has the number of the step, counted from 1; 0 is the
 // picture that goes in.
 type step struct {
@@ -38,38 +41,42 @@ type step struct {
 	Least    float64 `json:"least"`
 	Times    int     `json:"times"`
 	Heads    int     `json:"heads"`
+	Out      bool    `json:"out"` // a result RunAll hands out
 
 	linear neural.Linear
 	depth  *neural.Depth
 	norm   neural.Norm
+	slopes []float32
 	free   []int // results nobody needs after this step
 }
 
-type net struct {
+// Net is a network.
+type Net struct {
 	steps []step
 	// kept is memory for the next run. Only for a net that has one run at a
 	// time; nil otherwise.
 	kept *spare
 }
 
-var errDamaged = errors.New("the model file is damaged")
+// ErrDamaged is that a file does not make sense.
+var ErrDamaged = errors.New("the model file is damaged")
 
-// newNet reads the net called name. channels is what the picture has.
-func newNet(t *neural.Tensors, name string, channels int) (*net, error) {
-	n := &net{}
+// New reads the net called name. channels is what the picture has.
+func New(t *neural.Tensors, name string, channels int) (*Net, error) {
+	n := &Net{}
 	if json.Unmarshal([]byte(t.About[name]), &n.steps) != nil || len(n.steps) == 0 {
-		return nil, errDamaged
+		return nil, ErrDamaged
 	}
 	wide := []int{channels} // channels of each result
 	last := make([]int, len(n.steps)+1)
 	for i := range n.steps {
 		s := &n.steps[i]
 		if len(s.In) == 0 {
-			return nil, errDamaged
+			return nil, ErrDamaged
 		}
 		for _, from := range s.In {
 			if from < 0 || from > i {
-				return nil, errDamaged
+				return nil, ErrDamaged
 			}
 			last[from] = i
 		}
@@ -79,18 +86,18 @@ func newNet(t *neural.Tensors, name string, channels int) (*net, error) {
 		switch s.Op {
 		case "conv":
 			if places < 1 || s.Stride[0] < 1 || s.Stride[1] < 1 || s.Channels < 1 {
-				return nil, errDamaged
+				return nil, ErrDamaged
 			}
 			out = s.Channels
-			s.linear = neural.Linear{Matrix: neural.NewMatrix(t.Floats(at+".weight", out, s.Size[0], s.Size[1], in), places*in, out), Bias: t.Floats(at+".bias", out)}
+			s.linear = neural.Linear{Matrix: neural.NewMatrix(t.Numbers(at+".weight", out, s.Size[0], s.Size[1], in), places*in, out), Bias: t.Floats(at+".bias", out)}
 		case "depth":
 			if places < 1 || s.Stride[0] < 1 || s.Stride[1] < 1 || in < neural.Lanes {
-				return nil, errDamaged
+				return nil, ErrDamaged
 			}
 			s.depth = neural.NewDepth(t.Floats(at+".weight", s.Size[0], s.Size[1], in), t.Floats(at+".bias", in), places, in)
 		case "deconv":
 			if s.Channels < 1 {
-				return nil, errDamaged
+				return nil, ErrDamaged
 			}
 			out = s.Channels
 			s.linear = neural.Linear{Matrix: neural.NewMatrix(t.Floats(at+".weight", 4*out, in), in, 4*out), Bias: t.Floats(at+".bias", 4*out)}
@@ -98,7 +105,7 @@ func newNet(t *neural.Tensors, name string, channels int) (*net, error) {
 			s.norm = neural.Norm{Weight: t.Floats(at+".weight", in), Bias: t.Floats(at+".bias", in)}
 		case "attend":
 			if s.Heads < 1 || in%(3*s.Heads) != 0 {
-				return nil, errDamaged
+				return nil, ErrDamaged
 			}
 			out = in / 3
 		case "join":
@@ -108,19 +115,21 @@ func newNet(t *neural.Tensors, name string, channels int) (*net, error) {
 			}
 		case "add", "times":
 			if len(s.In) != 2 || wide[s.In[1]] != in {
-				return nil, errDamaged
+				return nil, ErrDamaged
 			}
 		case "average":
 			if places < 1 {
-				return nil, errDamaged
+				return nil, ErrDamaged
 			}
 		case "enlarge":
 			if s.Times < 1 {
-				return nil, errDamaged
+				return nil, ErrDamaged
 			}
-		case "relu", "gelu", "hardswish", "swish", "sigmoid", "gate", "scale", "mean", "max":
+		case "prelu":
+			s.slopes = t.Floats(at+".weight", in)
+		case "pool", "relu", "gelu", "hardswish", "swish", "sigmoid", "gate", "scale", "mean", "max":
 		default:
-			return nil, errDamaged
+			return nil, ErrDamaged
 		}
 		if t.Err != nil {
 			return nil, t.Err
@@ -128,10 +137,20 @@ func newNet(t *neural.Tensors, name string, channels int) (*net, error) {
 		wide = append(wide, out)
 	}
 	for from, i := range last[:len(last)-1] {
+		if from > 0 && n.steps[from-1].Out {
+			continue
+		}
 		n.steps[i].free = append(n.steps[i].free, from)
 	}
 	return n, nil
 }
+
+// Channels is how many the last step gives, 0 when it keeps those it gets.
+func (n *Net) Channels() int { return n.steps[len(n.steps)-1].Channels }
+
+// KeepRoom has the net keep its memory for the next run, for a net that has one
+// run at a time.
+func (n *Net) KeepRoom() { n.kept = &spare{} }
 
 // spare holds memory that is free again.
 type spare [][]float32
@@ -162,10 +181,26 @@ func (s spare) size() (total int) {
 	return total
 }
 
-// run computes the net for one picture, on up to workers processors. The
+// Run computes the net for one picture, on up to workers processors. The
 // input is overwritten.
-func (n *net) run(workers neural.Workers, input *picture) *picture {
-	made := make([]*picture, len(n.steps)+1)
+func (n *Net) Run(workers neural.Workers, input *Picture) *Picture {
+	made := n.compute(workers, input)
+	return made[len(made)-1]
+}
+
+// RunAll is Run for a net with several results.
+func (n *Net) RunAll(workers neural.Workers, input *Picture) (results []*Picture) {
+	made := n.compute(workers, input)
+	for i, s := range n.steps {
+		if s.Out {
+			results = append(results, made[i+1])
+		}
+	}
+	return results
+}
+
+func (n *Net) compute(workers neural.Workers, input *Picture) []*Picture {
+	made := make([]*Picture, len(n.steps)+1)
 	made[0] = input
 	var room spare
 	if n.kept != nil {
@@ -178,52 +213,52 @@ func (n *net) run(workers neural.Workers, input *picture) *picture {
 		for _, f := range s.free {
 			last = last || f == s.In[0]
 		}
-		var y *picture
-		fresh := func(h, w, c int) { y = &picture{h, w, c, room.take(h * w * c)} }
+		var y *Picture
+		fresh := func(h, w, c int) { y = &Picture{h, w, c, room.take(h * w * c)} }
 		same := func() { // the result may take the place of x
 			if y = x; !last {
-				fresh(x.h, x.w, x.c)
-				copy(y.v, x.v)
+				fresh(x.H, x.W, x.C)
+				copy(y.V, x.V)
 			}
 		}
 		switch s.Op {
 		case "conv":
-			fresh((x.h+s.Pad[0]+s.Pad[2]-s.Size[0])/s.Stride[0]+1, (x.w+s.Pad[1]+s.Pad[3]-s.Size[1])/s.Stride[1]+1, s.Channels)
+			fresh((x.H+s.Pad[0]+s.Pad[2]-s.Size[0])/s.Stride[0]+1, (x.W+s.Pad[1]+s.Pad[3]-s.Size[1])/s.Stride[1]+1, s.Channels)
 			s.conv(workers, x, y)
 		case "depth":
-			fresh((x.h+s.Pad[0]+s.Pad[2]-s.Size[0])/s.Stride[0]+1, (x.w+s.Pad[1]+s.Pad[3]-s.Size[1])/s.Stride[1]+1, x.c)
+			fresh((x.H+s.Pad[0]+s.Pad[2]-s.Size[0])/s.Stride[0]+1, (x.W+s.Pad[1]+s.Pad[3]-s.Size[1])/s.Stride[1]+1, x.C)
 			s.deep(workers, x, y)
 		case "deconv":
-			fresh(2*x.h, 2*x.w, s.Channels)
+			fresh(2*x.H, 2*x.W, s.Channels)
 			s.deconv(workers, x, y)
 		case "norm":
-			y = &picture{x.h, x.w, x.c, s.norm.ApplyLeast(x.v, s.Least)}
+			y = &Picture{x.H, x.W, x.C, s.norm.ApplyLeast(x.V, s.Least)}
 		case "attend":
-			fresh(x.h, x.w, x.c/3)
+			fresh(x.H, x.W, x.C/3)
 			attend(x, y, s.Heads)
 		case "join":
 			c := 0
 			for _, from := range s.In {
-				c += made[from].c
+				c += made[from].C
 			}
-			fresh(x.h, x.w, c)
+			fresh(x.H, x.W, c)
 			at := 0
 			for _, from := range s.In {
 				p := made[from]
-				for k := range x.h * x.w {
-					copy(y.v[k*c+at:][:p.c], p.v[k*p.c:])
+				for k := range x.H * x.W {
+					copy(y.V[k*c+at:][:p.C], p.V[k*p.C:])
 				}
-				at += p.c
+				at += p.C
 			}
 		case "add":
 			same()
 			other := made[s.In[1]]
-			workers.Each(y.h, func(r int) { neural.Add(y.line(r), other.line(r)) })
+			workers.Each(y.H, func(r int) { neural.Add(y.Line(r), other.Line(r)) })
 		case "times":
 			same()
-			gate := made[s.In[1]].v
-			workers.Each(y.h, func(r int) {
-				line := y.line(r)
+			gate := made[s.In[1]].V
+			workers.Each(y.H, func(r int) {
+				line := y.Line(r)
 				for k := 0; k < len(line); k += len(gate) {
 					part := line[k:][:len(gate)]
 					for c, g := range gate {
@@ -232,36 +267,59 @@ func (n *net) run(workers neural.Workers, input *picture) *picture {
 				}
 			})
 		case "mean":
-			fresh(1, 1, x.c)
-			mean(x, y.v)
+			fresh(1, 1, x.C)
+			mean(x, y.V)
 		case "average":
-			fresh(x.h/s.Size[0], x.w/s.Size[1], x.c)
+			fresh(x.H/s.Size[0], x.W/s.Size[1], x.C)
 			average(x, y, s.Size)
 		case "max":
-			fresh(x.h, x.w, x.c)
-			workers.Each(y.h, func(r int) {
-				a, b, to := x.line(r), x.line(min(r+1, x.h-1)), y.line(r)
+			fresh(x.H, x.W, x.C)
+			workers.Each(y.H, func(r int) {
+				a, b, to := x.Line(r), x.Line(min(r+1, x.H-1)), y.Line(r)
 				for k := range to {
-					beside := min(k+x.c, (x.w-1)*x.c+k%x.c)
+					beside := min(k+x.C, (x.W-1)*x.C+k%x.C)
 					to[k] = max(a[k], a[beside], b[k], b[beside])
 				}
 			})
+		case "pool":
+			fresh(x.H/2, x.W/2, x.C)
+			workers.Each(y.H, func(r int) {
+				a, b, to := x.Line(2*r), x.Line(2*r+1), y.Line(r)
+				for k := range y.W {
+					for c := range x.C {
+						at := 2*k*x.C + c
+						to[k*x.C+c] = max(a[at], a[at+x.C], b[at], b[at+x.C])
+					}
+				}
+			})
+		case "prelu":
+			same()
+			workers.Each(y.H, func(r int) {
+				line := y.Line(r)
+				for k := 0; k < len(line); k += len(s.slopes) {
+					for c, v := range line[k:][:len(s.slopes)] {
+						if v < 0 {
+							line[k+c] = v * s.slopes[c]
+						}
+					}
+				}
+			})
 		case "enlarge":
-			fresh(x.h*s.Times, x.w*s.Times, x.c)
-			workers.Each(y.h, func(r int) {
-				from, to := x.line(r/s.Times), y.line(r)
-				for k := range y.w {
-					copy(to[k*x.c:][:x.c], from[k/s.Times*x.c:])
+			fresh(x.H*s.Times, x.W*s.Times, x.C)
+			workers.Each(y.H, func(r int) {
+				from, to := x.Line(r/s.Times), y.Line(r)
+				for k := range y.W {
+					copy(to[k*x.C:][:x.C], from[k/s.Times*x.C:])
 				}
 			})
 		default:
 			same()
-			workers.Each(y.h, func(r int) { s.curve(y.line(r)) })
+			workers.Each(y.H, func(r int) { s.curve(y.Line(r)) })
 		}
 		made[i+1] = y
 		for _, f := range s.free {
 			if p := made[f]; p != y && f > 0 {
-				room = append(room, p.v)
+				room = append(room, p.V)
 			}
 			made[f] = nil
 		}
@@ -269,89 +327,89 @@ func (n *net) run(workers neural.Workers, input *picture) *picture {
 	if n.kept != nil && room.size() < mostKept {
 		*n.kept = room
 	}
-	return made[len(made)-1]
+	return made
 }
 
 // rows are places under a filter, used again and again.
 var rows = sync.Pool{New: func() any { return new([]float32) }}
 
-func (s *step) conv(workers neural.Workers, x, y *picture) {
+func (s *step) conv(workers neural.Workers, x, y *Picture) {
 	if s.Size == [2]int{1, 1} && s.Stride == [2]int{1, 1} {
-		workers.Each(y.h, func(r int) { s.linear.Into(x.line(r), x.w, y.line(r)) })
+		workers.Each(y.H, func(r int) { s.linear.Into(x.Line(r), x.W, y.Line(r)) })
 		return
 	}
 	width := s.linear.In // all places under the filter, line by line
-	across := s.Size[1] * x.c
-	workers.Each(y.h, func(r int) {
+	across := s.Size[1] * x.C
+	workers.Each(y.H, func(r int) {
 		places := rows.Get().(*[]float32)
 		defer rows.Put(places)
-		*places = slices.Grow((*places)[:0], y.w*width)[:y.w*width]
+		*places = slices.Grow((*places)[:0], y.W*width)[:y.W*width]
 		clear(*places)
 		for ky := range s.Size[0] {
 			from := r*s.Stride[0] - s.Pad[0] + ky
-			if from < 0 || from >= x.h {
+			if from < 0 || from >= x.H {
 				continue
 			}
-			line := x.line(from)
-			for k := range y.w {
-				left := (k*s.Stride[1] - s.Pad[1]) * x.c
+			line := x.Line(from)
+			for k := range y.W {
+				left := (k*s.Stride[1] - s.Pad[1]) * x.C
 				begin, end := max(left, 0), min(left+across, len(line))
 				if begin < end {
 					copy((*places)[k*width+ky*across+begin-left:], line[begin:end])
 				}
 			}
 		}
-		s.linear.Into(*places, y.w, y.line(r))
+		s.linear.Into(*places, y.W, y.Line(r))
 	})
 }
 
-func (s *step) deep(workers neural.Workers, x, y *picture) {
-	across := s.Size[1] * x.c
-	workers.Each(y.h, func(r int) {
-		to, top := y.line(r), r*s.Stride[0]-s.Pad[0]
-		inside := top >= 0 && top+s.Size[0] <= x.h
+func (s *step) deep(workers neural.Workers, x, y *Picture) {
+	across := s.Size[1] * x.C
+	workers.Each(y.H, func(r int) {
+		to, top := y.Line(r), r*s.Stride[0]-s.Pad[0]
+		inside := top >= 0 && top+s.Size[0] <= x.H
 		var edge []float32
-		for k := range y.w {
-			left := (k*s.Stride[1] - s.Pad[1]) * x.c
-			if inside && left >= 0 && left+across <= x.w*x.c {
-				s.depth.At(x.v[top*x.w*x.c+left:], s.Size[1], x.w*x.c, to[k*x.c:][:x.c])
+		for k := range y.W {
+			left := (k*s.Stride[1] - s.Pad[1]) * x.C
+			if inside && left >= 0 && left+across <= x.W*x.C {
+				s.depth.At(x.V[top*x.W*x.C+left:], s.Size[1], x.W*x.C, to[k*x.C:][:x.C])
 				continue
 			}
 			if edge == nil {
 				edge = make([]float32, s.Size[0]*across)
 			}
 			clear(edge)
-			for ky := max(0, -top); ky < s.Size[0] && top+ky < x.h; ky++ {
-				line := x.line(top + ky)
+			for ky := max(0, -top); ky < s.Size[0] && top+ky < x.H; ky++ {
+				line := x.Line(top + ky)
 				if begin, end := max(left, 0), min(left+across, len(line)); begin < end {
 					copy(edge[ky*across+begin-left:], line[begin:end])
 				}
 			}
-			s.depth.At(edge, s.Size[1], across, to[k*x.c:][:x.c])
+			s.depth.At(edge, s.Size[1], across, to[k*x.C:][:x.C])
 		}
 	})
 }
 
 // deconv makes four places of each.
-func (s *step) deconv(workers neural.Workers, x, y *picture) {
-	workers.Each(x.h, func(r int) {
-		four := make([]float32, x.w*4*y.c)
-		s.linear.Into(x.line(r), x.w, four)
-		upper, lower := y.line(2*r), y.line(2*r+1)
-		for k := range x.w {
-			copy(upper[2*k*y.c:][:2*y.c], four[4*k*y.c:])
-			copy(lower[2*k*y.c:][:2*y.c], four[(4*k+2)*y.c:])
+func (s *step) deconv(workers neural.Workers, x, y *Picture) {
+	workers.Each(x.H, func(r int) {
+		four := make([]float32, x.W*4*y.C)
+		s.linear.Into(x.Line(r), x.W, four)
+		upper, lower := y.Line(2*r), y.Line(2*r+1)
+		for k := range x.W {
+			copy(upper[2*k*y.C:][:2*y.C], four[4*k*y.C:])
+			copy(lower[2*k*y.C:][:2*y.C], four[(4*k+2)*y.C:])
 		}
 	})
 }
 
-func mean(x *picture, to []float32) {
-	sums := make([]float64, x.c)
-	line := make([]float32, x.c) // enough digits for one line
-	for r := range x.h {
+func mean(x *Picture, to []float32) {
+	sums := make([]float64, x.C)
+	line := make([]float32, x.C) // enough digits for one line
+	for r := range x.H {
 		clear(line)
-		for from := x.line(r); len(from) > 0; from = from[x.c:] {
-			for c, v := range from[:x.c] {
+		for from := x.Line(r); len(from) > 0; from = from[x.C:] {
+			for c, v := range from[:x.C] {
 				line[c] += v
 			}
 		}
@@ -360,28 +418,28 @@ func mean(x *picture, to []float32) {
 		}
 	}
 	for c, v := range sums {
-		to[c] = float32(v / float64(x.h*x.w))
+		to[c] = float32(v / float64(x.H*x.W))
 	}
 }
 
-func average(x, y *picture, size [2]int) {
+func average(x, y *Picture, size [2]int) {
 	by := 1 / float32(size[0]*size[1])
-	clear(y.v)
-	for r := range y.h * size[0] {
-		from, to := x.line(r), y.line(r/size[0])
-		for k := range y.w * size[1] {
-			neural.Add(to[k/size[1]*x.c:][:x.c], from[k*x.c:][:x.c])
+	clear(y.V)
+	for r := range y.H * size[0] {
+		from, to := x.Line(r), y.Line(r/size[0])
+		for k := range y.W * size[1] {
+			neural.Add(to[k/size[1]*x.C:][:x.C], from[k*x.C:][:x.C])
 		}
 	}
-	for i := range y.v {
-		y.v[i] *= by
+	for i := range y.V {
+		y.V[i] *= by
 	}
 }
 
 // attend mixes the places by how well their queries and keys agree. Each
 // place of x has its query, key and value side by side.
-func attend(x, y *picture, heads int) {
-	d, rows := y.c, x.h*x.w
+func attend(x, y *Picture, heads int) {
+	d, rows := y.C, x.H*x.W
 	width := d / heads
 	// The shared code wants heads as wide as its panels.
 	wide := neural.Panels(width) * neural.Lanes
@@ -395,7 +453,7 @@ func attend(x, y *picture, heads int) {
 	key, value := make([]float32, heads*wide), make([]float32, heads*wide)
 	by := float32(math.Sqrt(float64(wide) / float64(width))) // it divides by the root of wide
 	for r := range rows {
-		row := x.v[r*3*d:][:3*d]
+		row := x.V[r*3*d:][:3*d]
 		stretch(row[:d], queries[r*heads*wide:])
 		stretch(row[d:2*d], key)
 		stretch(row[2*d:], value)
@@ -407,7 +465,7 @@ func attend(x, y *picture, heads int) {
 	out := memory.Attend(1, queries, rows)
 	for r := range rows {
 		for h := range heads {
-			copy(y.v[r*d+h*width:][:width], out[(r*heads+h)*wide:])
+			copy(y.V[r*d+h*width:][:width], out[(r*heads+h)*wide:])
 		}
 	}
 }

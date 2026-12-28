@@ -1533,7 +1533,7 @@ function renderPage(page, params = {}) {
             .then((m) => m.init())
             .catch((e) => console.error('maintenance-nsfw', e));
     } else if (page === 'maintenance-ai') {
-        _setPageText('title', 'maintenance.ai.page_title', 'AI Face Clustering');
+        _setPageText('title', 'maintenance.ai.page_title', 'Faces');
         _setPageText(
             'subtitle',
             'maintenance.ai.subtitle',

@@ -37,8 +37,8 @@ const (
 	facesUnauthorized  = "sidecar rejected the API token (401) — set faces.sidecarToken / TGDL_FACES_SIDECAR_TOKEN to the sidecar TGDL_FACES_API_TOKEN"
 )
 
-// errFacesNotConfigured: no sidecar URL; Local mode cannot be served by Go.
-var errFacesNotConfigured = errors.New(facesLocalUnavailableMsg)
+// errFacesNotConfigured: the sidecar's address is gone in the middle of work.
+var errFacesNotConfigured = errors.New("the address of the face sidecar is not set")
 
 // errVideoUnreadable: the sidecar cannot open the video at its path. The
 // Node app extracted frames locally with ffmpeg here; this server does not.
@@ -147,6 +147,9 @@ type facesHealth struct {
 // effect without a restart.
 type facesClient struct {
 	http *http.Client
+	eye  faceEye       // does the work when there is no sidecar
+	busy func() bool   // whether to leave the processor to others
+	open chan struct{} // pictures open at a time
 
 	mu           sync.Mutex
 	url          string
@@ -169,7 +172,7 @@ type facesClient struct {
 func newFacesClient() *facesClient {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 0 // per-request contexts carry the deadlines
-	return &facesClient{http: &http.Client{Transport: transport}}
+	return &facesClient{http: &http.Client{Transport: transport}, eye: newFaceEye(), open: make(chan struct{}, 2)}
 }
 
 func (c *facesClient) configure(s facesSettings) {
@@ -266,7 +269,7 @@ func (c *facesClient) Health(ctx context.Context) facesHealth {
 	base := c.url
 	if base == "" {
 		c.mu.Unlock()
-		return facesHealth{Error: "sidecar_url_unset"}
+		return c.builtInHealth()
 	}
 	if c.healthURL == base && time.Since(c.healthAt) < facesHealthTTL {
 		h := c.health
@@ -341,6 +344,9 @@ func (c *facesClient) probeReady(ctx context.Context) (bool, string) {
 // WaitReady blocks until the sidecar answers /health with a loaded model,
 // polling with backoff (1 s → 15 s), or until timeout / ctx.
 func (c *facesClient) WaitReady(ctx context.Context, timeout time.Duration, logf func(string, ...any)) bool {
+	if c.builtIn() {
+		return true
+	}
 	deadline := time.Now().Add(timeout)
 	delay := time.Second
 	announced := false
@@ -399,6 +405,9 @@ func statusUnavailable(status int) bool {
 // the sidecar, not the files, is the problem; a cancelled ctx returns
 // unanswered entries and no error.
 func (c *facesClient) DetectBatch(ctx context.Context, paths []string, p facesDetectParams, timeout time.Duration, logf func(string, ...any)) ([]fileDetection, error) {
+	if c.builtIn() {
+		return c.lookAtFiles(ctx, paths, p, logf)
+	}
 	out := make([]fileDetection, len(paths))
 	if len(paths) == 0 {
 		return out, nil
@@ -678,6 +687,9 @@ func (b *cancelOnClose) Close() error {
 
 // DetectVideo asks /detect/video for the faces of one video in path mode.
 func (c *facesClient) DetectVideo(ctx context.Context, path string, p facesDetectParams, maxFrames int, logf func(string, ...any)) (fileDetection, error) {
+	if c.builtIn() {
+		return c.watch(ctx, path, p, maxFrames, logf)
+	}
 	c.mu.Lock()
 	rules, perFrame, bytesMode := c.rules, c.timeout, c.bytesMode
 	c.mu.Unlock()

@@ -172,12 +172,18 @@ func openPicture(ctx context.Context, path, ffmpeg string) (image.Image, error) 
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-nostdin", "-i", path, "-frames:v", "1", "-vf", "scale=w='min(4000,iw)':h=-2", "-c:v", "bmp", "-pix_fmt", "bgr24", "-f", "image2pipe", "pipe:1") // #nosec G204 -- the operator's ffmpeg, a path as one argument
+	img, err := decodeOutput(cmd)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return img, err
+}
+
+// decodeOutput is the picture ffmpeg writes.
+func decodeOutput(cmd *exec.Cmd) (image.Image, error) {
 	var out, problem bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &problem
 	if err := seekbar.RunLowPriority(cmd); err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
 		return nil, fmt.Errorf("ffmpeg: %s", truncateRunes(strings.TrimSpace(problem.String()), 300))
 	}
 	img, _, err := image.Decode(&out)

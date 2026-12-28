@@ -10,8 +10,7 @@ has_children: true
 Telegram Media Downloader signs in as **your own Telegram account** (MTProto,
 through [gotd](https://gotd.dev/)), so it can save media from every channel,
 group, forum topic and private chat that account can read. Everything runs on
-your machine in one `tgdl-server` process with the dashboard built in; face
-recognition uses an optional companion container.
+your machine in one `tgdl-server` process with the dashboard built in.
 
 This page lists what the current 3.x release (3.11) does. Detailed guides:
 
@@ -20,7 +19,7 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 | [Backup](BACKUP.md) | Local, S3, SFTP, FTP/FTPS, Google Drive and Dropbox destinations, encrypted archives, whole-app backup and restore in the dashboard, offline restore |
 | [Cluster mode](CLUSTER.md) | Pairing several instances into one library |
 | [Forward queue](GO-FORWARD-QUEUE.md) | How forwards are queued, retried, paced and recovered after a restart |
-| [AI: faces, NSFW and previews](AI.md) | Seekbar previews, NSFW review and the `tgdl-faces` sidecar |
+| [AI: faces, NSFW and previews](AI.md) | Seekbar previews, NSFW review and face recognition |
 | [API reference](API.md) | HTTP and WebSocket endpoints of the dashboard |
 
 ## Downloading
@@ -258,8 +257,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
 - **[NSFW scanning and review](AI.md#nsfw-review)**, built in, no graphics card,
   no picture leaves the server: scan, auto-check of new downloads, review tiers,
   bulk delete and whitelist, hash blocklist.
-- **Face recognition** through the `tgdl-faces` container
-  (`FACES_SERVICE_URL` or `TGDL_FACES_SIDECAR_URL`): scan, background
+- **[Face recognition](AI.md#face-recognition)**, built in, no graphics card, no
+  picture leaves the server: scan, background
   detection of new downloads, people clustering with names kept.
 - **Hardware decoding** for thumbnails and previews with `FFMPEG_HWACCEL`
   (`vaapi`, `qsv`, `cuda`, …), falling back to the CPU.
@@ -364,10 +363,6 @@ for how to report a vulnerability.
 These existed in 2.x or appear in old settings, but the 3.x Go server does not
 do them. Saved settings are kept, so nothing is lost if they return.
 
-- **Local face sidecar**: 2.x could download and start a `tgdl-faces` binary
-  by itself. 3.x needs a running `tgdl-faces` container (or `python -m
-  tgdl_faces`) and its URL. See [AI](AI.md#not-available-in-3x).
-- **Face crops from WebP images and videos** show a blank tile.
 - **Semantic search and auto-tags** (removed in 2.16).
 - **Cluster**: LAN discovery, relay through a third peer, backup peer and
   failover, settings replication and the *direct* stream mode. See

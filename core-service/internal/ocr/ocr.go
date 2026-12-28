@@ -16,6 +16,7 @@ import (
 	"sync"
 	"unicode"
 
+	"github.com/botnick/telegram-media-downloader/core-service/internal/graph"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/neural"
 )
 
@@ -42,7 +43,7 @@ type Engine struct {
 
 	one    sync.Mutex // picture at a time
 	mu     sync.Mutex
-	finder *net
+	finder *graph.Net
 	photo  *reader // signs, memes, handwriting
 	print  *reader // Thai print, also in letters without loops
 	many   *reader // the other languages
@@ -65,7 +66,7 @@ func (e *Engine) Rest() {
 	debug.FreeOSMemory()
 }
 
-func (e *Engine) load(pack string) (*net, []*reader, error) {
+func (e *Engine) load(pack string) (*graph.Net, []*reader, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.finder == nil {
@@ -73,7 +74,7 @@ func (e *Engine) load(pack string) (*net, []*reader, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		finder, err := newNet(t, "find", 3)
+		finder, err := graph.New(t, "find", 3)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -83,7 +84,7 @@ func (e *Engine) load(pack string) (*net, []*reader, error) {
 		if e.print, err = newReader(t, "print"); err != nil {
 			return nil, nil, err
 		}
-		finder.kept = &spare{}
+		finder.KeepRoom()
 		e.finder = finder
 	}
 	if pack != Every {
@@ -125,21 +126,21 @@ func (e *Engine) Read(ctx context.Context, pack string, img image.Image) (lines 
 			return
 		}
 		piece := cut(p, boxes[i])
-		if float64(piece.h) >= 1.5*float64(piece.w) {
+		if float64(piece.H) >= 1.5*float64(piece.W) {
 			piece = turned(piece)
 		}
-		piece = resize(1, piece, lineHeight, min(widest, max(16, (lineHeight*piece.w+piece.h-1)/piece.h)))
+		piece = resize(1, piece, lineHeight, min(widest, max(16, (lineHeight*piece.W+piece.H-1)/piece.H)))
 		lines[i] = readLine(readers, piece)
 		lines[i].Box = boxes[i]
 	})
 	if ctx.Err() != nil {
 		return nil, 0, 0, ctx.Err()
 	}
-	return inOrder(slices.DeleteFunc(lines, func(l Line) bool { return l.Text == "" })), p.w, p.h, nil
+	return inOrder(slices.DeleteFunc(lines, func(l Line) bool { return l.Text == "" })), p.W, p.H, nil
 }
 
 // readLine takes the reading of the surest reader and keeps the next one.
-func readLine(readers []*reader, piece *picture) (line Line) {
+func readLine(readers []*reader, piece *graph.Picture) (line Line) {
 	second := readable
 	line.Sure = readable
 	for i, r := range readers {
@@ -202,22 +203,22 @@ func inOrder(lines []Line) []Line {
 
 // reader turns the picture of one line into letters.
 type reader struct {
-	*net
+	*graph.Net
 	letters []string // 0 is none
 }
 
 func newReader(t *neural.Tensors, name string) (*reader, error) {
-	n, err := newNet(t, name, 3)
+	n, err := graph.New(t, name, 3)
 	if err != nil {
 		return nil, err
 	}
-	r := &reader{net: n}
+	r := &reader{Net: n}
 	if json.Unmarshal([]byte(t.About[name+".characters"]), &r.letters) != nil {
-		return nil, errDamaged
+		return nil, graph.ErrDamaged
 	}
 	r.letters = append(append([]string{""}, r.letters...), " ")
-	if len(r.letters) != n.steps[len(n.steps)-1].Channels {
-		return nil, errDamaged
+	if len(r.letters) != n.Channels() {
+		return nil, graph.ErrDamaged
 	}
 	return r, nil
 }
@@ -229,23 +230,23 @@ const (
 
 // read returns the text of a line of the right height and how sure its
 // letters are on the average.
-func (r *reader) read(p *picture) (string, float64) {
-	in := &picture{p.h, p.w, p.c, slices.Clone(p.v)}
-	for i, v := range in.v {
-		in.v[i] = v/127.5 - 1
+func (r *reader) read(p *graph.Picture) (string, float64) {
+	in := &graph.Picture{H: p.H, W: p.W, C: p.C, V: slices.Clone(p.V)}
+	for i, v := range in.V {
+		in.V[i] = v/127.5 - 1
 	}
-	out := r.run(1, in)
+	out := r.Run(1, in)
 	var text strings.Builder
 	sum, count, last := 0.0, 0, 0
-	for row := out.v; len(row) > 0; row = row[out.c:] {
+	for row := out.V; len(row) > 0; row = row[out.C:] {
 		best := 0
-		for i, v := range row[:out.c] {
+		for i, v := range row[:out.C] {
 			if v > row[best] {
 				best = i
 			}
 		}
 		if best != 0 && best != last {
-			neural.Softmax(row[:out.c])
+			neural.Softmax(row[:out.C])
 			text.WriteString(r.letters[best])
 			sum, count = sum+float64(row[best]), count+1
 		}

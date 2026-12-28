@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/botnick/telegram-media-downloader/core-service/internal/dbscan"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/faces"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
@@ -101,9 +102,11 @@ type facesService struct {
 }
 
 func newFacesService(a *App) *facesService {
+	client := newFacesClient()
+	client.busy = func() bool { return a.speech != nil && a.speech.busy() }
 	return &facesService{
 		app:        a,
-		client:     newFacesClient(),
+		client:     client,
 		people:     newAIJobTracker("aiPeople", "ai_people", a.hub),
 		quality:    newAIJobTracker("qualityBackfill", "quality_backfill", a.hub),
 		scan:       facesScanState{Phase: "A"},
@@ -222,7 +225,7 @@ func (s *facesService) resume() {
 		if err != nil {
 			return
 		}
-		if !cfg.Enabled || cfg.URL == "" {
+		if !cfg.Enabled {
 			s.markPending(false)
 			return
 		}
@@ -234,7 +237,11 @@ func (s *facesService) resume() {
 }
 
 func (s *facesService) runScan(ctx context.Context, cfg facesSettings, detect bool, progress func(map[string]any)) error {
+	defer s.client.eye.Rest()
 	if detect {
+		if err := s.lookAgain(ctx); err != nil {
+			return err
+		}
 		if err := s.detectPhase(ctx, cfg, progress); err != nil || ctx.Err() != nil {
 			return err
 		}
@@ -346,7 +353,8 @@ func (s *facesService) persist(ctx context.Context, stamp []int64, results map[i
 	}
 	for id, det := range results {
 		if len(det.faces) > 0 {
-			if _, err := tx.Exec(`DELETE FROM faces WHERE download_id = ?`, id); err != nil {
+			old, err := facesOf(tx, id)
+			if err != nil {
 				return err
 			}
 			for _, f := range det.faces {
@@ -358,7 +366,17 @@ func (s *facesService) persist(ctx context.Context, stamp []int64, results map[i
 					frame = *f.FrameTimeSec
 				}
 				if _, err := tx.Exec(`INSERT INTO faces (download_id, x, y, w, h, embedding, person_id, quality_score, exif_oriented, frame_time_sec)
-					VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`, id, f.X, f.Y, f.W, f.H, embeddingBlob(f.Embedding), f.storedQuality(), exif, frame); err != nil {
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, f.X, f.Y, f.W, f.H, embeddingBlob(f.Embedding), old.personAt(f), f.storedQuality(), exif, frame); err != nil {
+					return err
+				}
+			}
+			// Last, so that nobody is left without a face and forgotten. The only
+			// face of somebody with a name stays when another model found it and
+			// this one did not recognise the place.
+			for _, o := range old {
+				if _, err := tx.Exec(`DELETE FROM faces WHERE id = ? AND NOT (length(embedding) <> ?
+					AND EXISTS (SELECT 1 FROM people WHERE id = faces.person_id AND TRIM(COALESCE(label,'')) <> '')
+					AND NOT EXISTS (SELECT 1 FROM faces o WHERE o.person_id = faces.person_id AND o.id <> faces.id))`, o.id, 4*len(det.faces[0].Embedding)); err != nil {
 					return err
 				}
 			}
@@ -368,6 +386,47 @@ func (s *facesService) persist(ctx context.Context, stamp []int64, results map[i
 		}
 	}
 	return tx.Commit()
+}
+
+type storedFace struct {
+	id         int64
+	x, y, w, h float64
+	person     sql.NullInt64
+	second     sql.NullFloat64 // in a video
+}
+
+type storedFaces []storedFace
+
+func facesOf(tx *sql.Tx, download int64) (storedFaces, error) {
+	rows, err := tx.Query(`SELECT id, x, y, w, h, person_id, frame_time_sec FROM faces WHERE download_id = ?`, download)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out storedFaces
+	for rows.Next() {
+		var f storedFace
+		if err := rows.Scan(&f.id, &f.x, &f.y, &f.w, &f.h, &f.person, &f.second); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// personAt is who was known to be where a new face is; nil when nobody was. In
+// a video somebody else can be at the same place a moment later.
+func (s storedFaces) personAt(f detectedFace) any {
+	best, person := 0.3, any(nil)
+	for _, o := range s {
+		if f.FrameTimeSec != nil && (!o.second.Valid || math.Abs(o.second.Float64-*f.FrameTimeSec) > 1) {
+			continue
+		}
+		if shared := faces.Shared(o.x, o.y, o.w, o.h, f.X, f.Y, f.W, f.H); shared > best && o.person.Valid {
+			best, person = shared, o.person.Int64
+		}
+	}
+	return person
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) {
@@ -615,7 +674,7 @@ func (s *facesService) detectPhase(ctx context.Context, cfg facesSettings, progr
 		if ctx.Err() != nil {
 			break
 		}
-		if errors.Is(err, errVideoUnreadable) {
+		if errors.Is(err, errVideoUnreadable) || errors.Is(err, errNoFFmpegForFaces) {
 			// Left unscanned: a later scan with a path map / shared mount can read it.
 			if unreadable == 0 {
 				s.logf("faces scan: %v — videos are skipped for this run", err)
@@ -651,7 +710,7 @@ func (s *facesService) detectPhase(ctx context.Context, cfg facesSettings, progr
 		}
 	}
 	if unreadable > 0 {
-		s.logf("faces scan: %d videos could not be read by the sidecar and stay unscanned", unreadable)
+		s.logf("faces scan: %d videos could not be read and stay unscanned", unreadable)
 	}
 	return nil
 }
@@ -670,6 +729,16 @@ func (s *facesService) loadEmbeddings(ctx context.Context) (facesEmbeddings, err
 	var total int
 	if err := s.app.db.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM faces`).Scan(&total); err != nil {
 		return out, err
+	}
+	// Those the model of the newest face found; another one's cannot be
+	// compared with them.
+	var newest int
+	if err := s.app.db.Reader.QueryRowContext(ctx, `SELECT length(embedding) FROM faces ORDER BY id DESC LIMIT 1`).Scan(&newest); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
+	if newest%4 == 0 && newest > 0 {
+		out.dim = newest / 4
+		out.data = make([]float32, 0, total*out.dim)
 	}
 	out.ids = make([]int64, 0, total)
 	out.weights = make([]float64, 0, total)
@@ -754,6 +823,9 @@ func (s *facesService) clusterPhase(ctx context.Context, cfg facesSettings, prog
 		return nil
 	}
 	s.updateScan(true, progress, func(st *facesScanState) { st.Phase, st.FaceCount = "B", emb.n })
+	if emb.dim == faces.Size {
+		cfg.Epsilon = cfg.BuiltInEpsilon
+	}
 	s.logf("faces scan: clustering %d faces (eps=%g, minPts=%g)", emb.n, cfg.Epsilon, cfg.MinPoints)
 	started := time.Now()
 	result, err := dbscan.Cluster(ctx, emb.data, emb.n, emb.dim, emb.weights, cfg.Epsilon, cfg.MinPoints, dbscanWorkers(), func(done, n int) {
@@ -777,7 +849,11 @@ func (s *facesService) clusterPhase(ctx context.Context, cfg facesSettings, prog
 	if err != nil {
 		return err
 	}
-	preserved, err := s.replacePeople(context.WithoutCancel(ctx), result, emb, labels, cfg.LabelMatchEps)
+	names, err := s.namesOfFaces(ctx, emb.dim)
+	if err != nil {
+		return err
+	}
+	preserved, err := s.replacePeople(context.WithoutCancel(ctx), result, emb, labels, names, cfg.LabelMatchEps)
 	if err != nil {
 		return err
 	}
@@ -823,6 +899,44 @@ func (s *facesService) labelSnapshot(ctx context.Context) ([]labelledCentroid, e
 	return out, rows.Err()
 }
 
+// namesOfFaces is which face belongs to somebody with a name, for people whose
+// centroid another model made: only their faces tell where they are now.
+func (s *facesService) namesOfFaces(ctx context.Context, dim int) (map[int64]string, error) {
+	rows, err := s.app.db.Reader.QueryContext(ctx, `SELECT f.id, p.label FROM faces f JOIN people p ON p.id = f.person_id WHERE p.label IS NOT NULL AND length(p.embedding_centroid) <> ? AND length(f.embedding) = ?`, 4*dim, 4*dim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var label string
+		if err := rows.Scan(&id, &label); err != nil {
+			return nil, err
+		}
+		out[id] = label
+	}
+	return out, rows.Err()
+}
+
+// mostNamed is the name most of these faces had, nil when they had none. A few
+// that were taken for somebody do not name a group of others: it takes half of
+// the group, or most of the faces that name has.
+func mostNamed(members []int32, ids []int64, names map[int64]string, faces map[string]int) any {
+	counts, best := map[string]int{}, ""
+	for _, m := range members {
+		if name := names[ids[m]]; name != "" {
+			if counts[name]++; best == "" || counts[name] > counts[best] {
+				best = name
+			}
+		}
+	}
+	if n := counts[best]; best == "" || 2*n < len(members) && (n < 3 || 2*n <= faces[best]) {
+		return nil
+	}
+	return best
+}
+
 // carryOverLabel returns the label of the closest snapshot centroid within
 // matchEps, or nil.
 func carryOverLabel(centroid []float32, snapshot []labelledCentroid, matchEps float64) any {
@@ -847,7 +961,7 @@ func carryOverLabel(centroid []float32, snapshot []labelledCentroid, matchEps fl
 // replacePeople swaps in the new people generation: new rows first, faces
 // re-pointed in bounded transactions, then the previous generation and any
 // face still pointing at it (noise this time) cleared.
-func (s *facesService) replacePeople(ctx context.Context, result dbscan.Result, emb facesEmbeddings, snapshot []labelledCentroid, matchEps float64) (int, error) {
+func (s *facesService) replacePeople(ctx context.Context, result dbscan.Result, emb facesEmbeddings, snapshot []labelledCentroid, names map[int64]string, matchEps float64) (int, error) {
 	db := s.app.db.Writer
 	var oldMax int64
 	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM people`).Scan(&oldMax); err != nil {
@@ -860,9 +974,16 @@ func (s *facesService) replacePeople(ctx context.Context, result dbscan.Result, 
 		return 0, err
 	}
 	now := nowMillis()
+	named := map[string]int{}
+	for _, name := range names {
+		named[name]++
+	}
 	for c := 0; c < result.Count; c++ {
 		centroid := result.Centroids[c*emb.dim : (c+1)*emb.dim]
 		label := carryOverLabel(centroid, snapshot, matchEps)
+		if label == nil {
+			label = mostNamed(result.Members[result.Starts[c]:result.Starts[c+1]], emb.ids, names, named)
+		}
 		if label != nil {
 			preserved++
 		}
@@ -901,13 +1022,20 @@ func (s *facesService) replacePeople(ctx context.Context, result dbscan.Result, 
 			}
 		}
 	}
-	if _, err := tx.Exec(`UPDATE faces SET person_id = NULL WHERE person_id <= ?`, oldMax); err != nil {
+	if _, err := tx.Exec(`UPDATE faces SET person_id = NULL WHERE person_id <= ? AND (length(embedding) = ? OR person_id IN (SELECT id FROM people WHERE label IS NULL))`, oldMax, 4*emb.dim); err != nil {
 		_ = tx.Rollback()
 		return 0, err
 	}
-	if _, err := tx.Exec(`DELETE FROM people WHERE id <= ?`, oldMax); err != nil {
-		_ = tx.Rollback()
-		return 0, err
+	// Somebody with a name stays while there are faces only another model could
+	// compare, of files that are gone or archived.
+	for _, query := range []string{
+		`DELETE FROM people WHERE id <= ? AND id NOT IN (SELECT person_id FROM faces WHERE person_id IS NOT NULL)`,
+		`UPDATE people SET face_count = (SELECT COUNT(*) FROM faces WHERE person_id = people.id) WHERE id <= ?`,
+	} {
+		if _, err := tx.Exec(query, oldMax); err != nil {
+			_ = tx.Rollback()
+			return 0, err
+		}
 	}
 	return preserved, tx.Commit()
 }
@@ -1044,10 +1172,11 @@ func (s *facesService) drain(ctx context.Context) {
 	cfg, err := s.settings(ctx)
 	// Stamping rows while face clustering is off would hide them from the
 	// scan once it is turned on.
-	if err != nil || !cfg.Enabled || !cfg.FaceClustering || cfg.URL == "" {
+	if err != nil || !cfg.Enabled || !cfg.FaceClustering {
 		s.clearQueues()
 		return
 	}
+	defer s.client.eye.Rest()
 	types := map[string]bool{}
 	for _, t := range cfg.BackgroundTypes {
 		types[t] = true

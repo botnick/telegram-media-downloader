@@ -61,10 +61,8 @@ added, never changed or removed).
 - **Seekbar previews are made by the server.** The `seekbar-service` sidecar
   is no longer used; sprites are generated with ffmpeg after each video
   download (on by default, `advanced.seekbar.enabled`).
-- **Faces need their container.** Face recognition uses the
-  `tgdl-faces` container; 2.x's
-  local face sidecar (downloaded and started by the app) is not available.
-  People, faces and scores made by 2.x are reused. See [AI](AI.md).
+- **Faces and NSFW are built in.** The face sidecar 2.x downloaded and started is
+  not needed. People, names and scores made by 2.x are reused. See [AI](AI.md).
 
 ## What came back after 3.0.0
 
@@ -79,7 +77,7 @@ release:
 | Automatic updates of the whole stack (`WATCHTOWER_HTTP_API_PERIODIC_POLLS`) and a working "new version" check | 3.0.5 |
 | Adaptive download concurrency (`advanced.downloader.minConcurrency` / `maxConcurrency`) | 3.1.0 |
 | Seekbar previews (built in) and NSFW scanning (`tgdl-nsfw`; built in since 3.69.0) | 3.2.0 |
-| Face recognition (`tgdl-faces`) | 3.3.0 |
+| Face recognition (`tgdl-faces`; built in since 3.70.0) | 3.3.0 |
 | Auto-forward, self-destructing media capture, disk rotation, periodic integrity sweep, Google Drive and Dropbox backups, cluster dedup sweep, backfill date window, `FFMPEG_HWACCEL`, real `/metrics` values | 3.4.0 |
 
 Your saved 2.x settings for these features are used as they are. Two of them
@@ -92,7 +90,6 @@ act on files, so check them before upgrading:
 
 ## Not in 3.x yet
 
-- Local face sidecar mode: run the `tgdl-faces` container instead.
 - Cluster LAN discovery, relay, failover, settings replication and *direct*
   streaming. See [Cluster mode](CLUSTER.md#limitations).
 

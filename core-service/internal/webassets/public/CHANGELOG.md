@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.70.0] — 2026-12-28
+### Added
+- **Face recognition is built in.** **Maintenance → Faces** needs no container, no download and no graphics card any more: switch on **Recognise people** and press **Scan now**. The models ([YuNet](https://github.com/ShiqiYu/libfacedetection), MIT, and [SFace](https://github.com/zhongyy/SFace), Apache 2.0) are 10 MB and part of the program, and no picture leaves the server. Videos are looked through as well, and the best view of each person is kept. A server that has the address of a `tgdl-faces` container keeps using it.
+- **Names stay when the model changes.** After changing between the container and the built-in models, a scan looks again at the files with faces, and every new face takes over the person of the old one.
+### Changed
+- The settings of Faces are one plain list below the people, saved as you change them. **How alike faces must be** and **Photos that make a person** replace the sliders. Gone are the fields that only concerned the container's own setup (model, graphics card, installer): set `TGDL_FACES_DETECTOR_MODEL` and `TGDL_FACES_PROVIDERS` on the container.
+- `GET /api/ai/status` has `models.faces.builtIn`. Scans no longer answer `503 SIDECAR_NOT_CONFIGURED`.
+- If face recognition was switched on without a container, new photos are looked at from now on.
+- Service worker cache version `v370000`.
+### Fixed
+- Pictures of faces from WebP and HEIC files, from videos and from photos taken with the phone upright were blank or showed the wrong place.
+
 ## [3.69.0] — 2026-12-28
 ### Added
 - **The check for adult content is built in.** **Maintenance → NSFW review** needs no container, no download and no graphics card any more: switch on **Check for adult content** and press **Scan**. The model ([nsfw-image-detection-384](https://huggingface.co/Marqo/nsfw-image-detection-384) by Marqo, Apache 2.0) is 6 MB and part of the program, and no picture leaves the server. Long pictures are looked at from end to end, and videos also when they have no hover preview yet. A server that has the address of a `tgdl-nsfw` container keeps using it, and scores made earlier stay.

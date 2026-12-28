@@ -999,25 +999,25 @@ Peer-to-peer routes are not for scripts. Every request is signed with the shared
 
 ## AI: faces and people
 
-Scanning needs the `tgdl-faces` sidecar; reading and editing people works
-without it. See [AI](AI.md).
+Faces are found by the server itself, or by the `tgdl-faces` container when it is
+set up. See [AI](AI.md#face-recognition).
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/ai/status` | Admin | Settings, sidecar state, counts and scan state. |
-| `GET` | `/api/ai/doctor`, `/api/ai/health` | Admin | Sidecar diagnosis. |
+| `GET` | `/api/ai/status` | Admin | Settings, `models.faces.builtIn`, counts and scan state. |
+| `GET` | `/api/ai/doctor`, `/api/ai/health` | Admin | Diagnosis. |
 | `GET` | `/api/ai/scan/status` | Admin | Face scan progress. |
 | `POST` | `/api/ai/scan/start` | Admin | Start a face scan. |
 | `POST` | `/api/ai/scan/cancel` | Admin | Cancel it. |
 | `POST` | `/api/ai/auto-scan` | Admin | `{action}`: `start`, `pause` or `stop`. |
 | `POST` | `/api/ai/faces/recluster` | Admin | Rebuild people from the stored faces; names carry over. |
-| `POST` | `/api/ai/faces/restart` | Admin | Reset the sidecar connection and probe it again. |
-| `GET`, `POST` | `/api/ai/faces/health-test` | Admin | Test the sidecar. |
-| `GET` | `/api/ai/faces/provider-probe` | Admin | Execution providers the sidecar offers. |
+| `POST` | `/api/ai/faces/restart` | Admin | Forget what is known about the container and ask it again. |
+| `GET`, `POST` | `/api/ai/faces/health-test` | Admin | Test a container. |
+| `GET` | `/api/ai/faces/provider-probe` | Admin | Execution providers the container offers. |
 | `POST` | `/api/ai/detect-test` | Admin | `{downloadId}`: detect faces in one file. |
-| `POST` | `/api/ai/preload-model/{model}` | Admin | Ask the sidecar to load a model; `GET …/status` for progress. |
+| `POST` | `/api/ai/preload-model/{model}` | Admin | Ask the container to load a model; `GET …/status` for progress. |
 | `POST` | `/api/ai/backfill-quality` | Admin | Fill in missing face quality scores; `GET /api/ai/backfill-quality/status`. |
-| `POST` | `/api/ai/faces/install-deps` | Admin | Not applicable in 3.x (no local sidecar): answers `NOT_APPLICABLE`. |
+| `POST` | `/api/ai/faces/install-deps` | Admin | Kept for 2.x; there is nothing to install: answers `NOT_APPLICABLE`. |
 | `POST` | `/api/ai/search`, `/api/ai/search/similar` | Admin | Removed features: `501 SEARCH_UNAVAILABLE`. |
 | `GET` | `/api/ai/people` | Admin | People list. Query: `limit`, `offset`, `sort` (`face_count`, `name`, `avg_quality`), `dir`. |
 | `GET` | `/api/ai/people/{id}/photos` | Admin | Photos of one person. |

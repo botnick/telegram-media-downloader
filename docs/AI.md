@@ -1,6 +1,6 @@
 ---
 title: "AI: faces, NSFW and previews"
-description: "Built-in NSFW review and video seekbar previews, and face recognition through the tgdl-faces container: setup, settings and limits."
+description: "Built-in NSFW review and video seekbar previews and face recognition: setup, settings and limits."
 parent: Features
 nav_order: 3
 ---
@@ -8,9 +8,9 @@ nav_order: 3
 # AI: faces, NSFW and previews
 
 Since 3.3 the analysis features of 2.x work again. Video seekbar previews are
-made inside `tgdl-server` with ffmpeg, and since 3.69 it also scores NSFW
-pictures itself. Face recognition runs in an optional companion container,
-`tgdl-faces`, that the server calls over HTTP. Results made by 2.x (people, faces, NSFW scores,
+made inside `tgdl-server` with ffmpeg. Since 3.69 it also scores NSFW pictures
+itself, and since 3.70 it recognises faces. The companion containers `tgdl-nsfw`
+and `tgdl-faces`, which did that before, are optional. Results made by 2.x (people, faces, NSFW scores,
 sprites) are reused as they are.
 
 Semantic search and auto-tagging were removed in 2.16 and are not part of 3.x
@@ -22,13 +22,9 @@ Semantic search and auto-tagging were removed in 2.16 and are not part of 3.x
 |---|---|---|---|
 | **Seekbar previews** (hover thumbnails on the video scrub bar) | `tgdl-server` (since 3.2.0) | ffmpeg and ffprobe (in the Docker image) | On: `advanced.seekbar.enabled` and `autoOnDownload` default to `true` |
 | **NSFW scoring and review** | `tgdl-server` (since 3.69.0), or the `tgdl-nsfw` container | Nothing | Off: scores new downloads only with `advanced.nsfw.enabled` |
-| **Face detection, people** | `tgdl-faces` container (since 3.3.0) | `FACES_SERVICE_URL`, `TGDL_FACES_SIDECAR_URL` or the External URL under Safety & AI → Faces | Off: `advanced.ai.enabled` |
+| **Face detection, people** | `tgdl-server` (since 3.70.0), or the `tgdl-faces` container | Nothing | Off: `advanced.ai.enabled` |
 | **Thumbnails** (for comparison) | `tgdl-server` | ffmpeg | On |
 | Semantic search, auto tags | — | — | Removed in 2.16 |
-
-Without its sidecar the Faces page says so instead of failing: it still shows,
-edits and deletes what is already in the database, and only scanning needs the
-sidecar.
 
 ## Seekbar previews
 
@@ -76,7 +72,9 @@ The model is
 [nsfw-image-detection-384](https://huggingface.co/Marqo/nsfw-image-detection-384)
 by Marqo (Apache 2.0), rounded to 8 bits and packed into the program
 (`tools/nsfw-model/pack.py`, 6 MB). It was trained on photos,
-drawings, memes and generated pictures. A photo takes about a tenth of a second on
+drawings, memes and generated pictures. Of 1,000 everyday photos (COCO) it put 5 at
+0.6 or above, the larger model of the container 9; of 84 classical paintings of
+nudes 43, the other one 42. A photo takes about a tenth of a second on
 four threads of a recent desktop processor. While speech is turned into text it
 uses one thread. It can be wrong: soft shapes in skin
 colours, for example, can score high. Look before you delete.
@@ -135,18 +133,49 @@ dashboard value. Choose **On this server** to go back.
   needs the downloads folder mounted in the container and `TGDL_NSFW_ALLOW_ROOTS`
   set there.
 
-## Face recognition with the tgdl-faces sidecar
+## Face recognition
 
-Faces are detected by the `tgdl-faces` container (source in `faces-service/`,
-image `ghcr.io/botnick/tgdl-faces`, insightface `buffalo_l`). The server
-clusters the faces into people itself and stores them in the same tables as
-2.x, so people and names from 2.x are kept; re-clustering carries names over
-to the closest new cluster.
+Finds the faces in your photos and videos and puts those of one person
+together, so that you can give them a name and see everything they are in. The
+server does it itself: no container, no download and no graphics card, and no
+picture leaves it. Switch on **Maintenance → Faces → Recognise people**
+(`advanced.ai.enabled`) and press **Scan now**.
 
-### Run it
+![People found in a library](screenshots/faces.webp)
 
-There is no bundled compose block for faces. Add a service like this to your
-`docker-compose.yml`:
+Two small models are part of the program (`tools/face-model/pack.py`, 10 MB):
+[YuNet](https://github.com/ShiqiYu/libfacedetection) by Shiqi Yu (MIT) finds
+faces and [SFace](https://github.com/zhongyy/SFace) by Yaoyao Zhong (Apache 2.0)
+turns each into 128 numbers that are close for the same person. On the 13,233
+photos of the public benchmark LFW, the original models with the setting
+*Normal* mixed practically no two people and brought 98 of 100 pairs of photos of
+one person together. Faces of children, from the side, or
+many years apart are harder. On your own library it can do worse: check a group
+before you rely on it.
+
+### What it does
+
+- **Scan / Cancel** finds the faces in every photo not looked at yet, then puts
+  them together. With **Videos, too** (`faces.scanVideos`) it looks at up to
+  120 frames of each video and keeps the best view of each person.
+- **New photos as they arrive** (`faceClustering`) are looked at in the
+  background; the next scan sorts their faces to their people. **Auto-scan**
+  (`advanced.ai.autoScan` = `running`) also works through the backlog in small
+  batches.
+- **How alike faces must be** (`faces.builtInEpsilon`: 0.75, 0.85 or 0.95):
+  *Very* rather shows one person twice, *Less* rather puts two people together.
+  **Photos that make a person** (`faces.minPoints`) leaves out who is seen less
+  often. Both put the people together anew at once.
+- **People**: browse, rename, merge, split, move a face, delete a person. Names
+  stay when people are put together anew. **Reindex** deletes every face and
+  person, names included, and looks at everything again.
+
+### With the tgdl-faces container
+
+Before 3.70 this container was needed, and it still works: a server that has
+its address keeps using it. It runs a larger model (insightface `buffalo_l`,
+whose authors allow **non-commercial use only**) and can use a graphics card.
+Source: `faces-service/`, image `ghcr.io/botnick/tgdl-faces`.
 
 ```yaml
   tgdl-faces:
@@ -162,32 +191,28 @@ There is no bundled compose block for faces. Add a service like this to your
 ```
 
 Then set `FACES_SERVICE_URL=http://tgdl-faces:8011` in the
-`environment:` list of the `telegram-downloader` service (or enter the URL
-as **External** under Safety & AI → Faces), turn face recognition on and run
-`docker compose up -d`.
+`environment:` list of the `telegram-downloader` service and run
+`docker compose up -d`, or choose **Where it runs → In a container of its own**,
+enter the address, press **Test** and then **Use this address**.
 
-The sidecar URL is taken in this order: `TGDL_FACES_SIDECAR_URL`, the
-dashboard's External URL (`advanced.ai.faces.sidecarUrl`), then
+The address is taken in this order: `TGDL_FACES_SIDECAR_URL`, the
+dashboard's (`advanced.ai.faces.sidecarUrl`), then
 `FACES_SERVICE_URL`. The token comes from `TGDL_FACES_SIDECAR_TOKEN` or
-`advanced.ai.faces.sidecarToken` and must match the sidecar's
-`TGDL_FACES_API_TOKEN`.
+`advanced.ai.faces.sidecarToken` and must match the container's
+`TGDL_FACES_API_TOKEN`. Files are sent by path when the container can read them
+(rewritten through `TGDL_FACES_PATH_MAP` / `pathMap`), otherwise as uploaded
+bytes. Videos are scanned only in path mode. Its model and graphics card are set
+on the container (`TGDL_FACES_DETECTOR_MODEL`, `TGDL_FACES_PROVIDERS`).
 
-### What it does
+### Changing from one to the other
 
-- **Scan / Cancel** detects faces in every photo not yet scanned, then
-  clusters them into people. Videos are scanned only with `scanVideos` on,
-  and only in path mode (the sidecar must see the file).
-- **New downloads** are detected in the background while face recognition
-  and face clustering are on. **Auto-scan** (`advanced.ai.autoScan` = `running`) also works through
-  the backlog in small batches.
-- **Re-cluster**, sidecar status and **Doctor**, health, provider and
-  detect tests, model preload and the quality backfill are under
-  Safety & AI → Faces. **Reindex** deletes every face and person (names
-  included) and marks all photos for a new scan; use Re-cluster to regroup
-  without losing names.
-- **People**: browse, rename, merge, split, move a face, delete a person.
-- Files are sent by path when the sidecar can read them (rewritten through
-  `TGDL_FACES_PATH_MAP` / `pathMap`), otherwise as uploaded bytes.
+The two models describe faces in different numbers, which cannot be compared.
+After a change the next scan looks again at every file with faces the other one
+found. People keep their names: a new face takes over the name of the old one in
+the same place, in a video at the same second. A group gets a name when half of
+its faces had it, or most of the faces of that name are in it. Named people stay
+as they are when their files are archived or gone, or when the new model does
+not find them again.
 
 ## Settings
 
@@ -195,7 +220,7 @@ dashboard's External URL (`advanced.ai.faces.sidecarUrl`), then
 |---|---|---|
 | `advanced.seekbar` | `enabled`, `autoOnDownload`, `intervalSec`, `tileWidth`, `columns`, `maxTiles`, `format`, `quality`, `concurrency`, `maxRetries`, `overwrite`, `hwaccel` | Built-in sprite generation |
 | `advanced.nsfw` | `enabled`, `threshold` (0.1–0.99, default 0.6), `fileTypes`, `concurrency`, `batchSize`, `videoMaxTiles`, `sidecarUrl`, `apiToken`, `pathMap`, `blocklistEnabled` | NSFW review |
-| `advanced.ai` | `enabled`, `faceClustering`, `autoScan`, `autoScanIntervalMs`, `autoScanBatchSize`, `faces.*` (`sidecarUrl`, `sidecarToken`, `pathMap`, `scanVideos`, `detectorModel`, `providers`, `minDetectionScore`, `minFaceSizePx`, `epsilon`, `minPoints`, …) | Faces sidecar and clustering |
+| `advanced.ai` | `enabled`, `faceClustering`, `autoScan`, `autoScanIntervalMs`, `autoScanBatchSize`, `faces.*` (`sidecarUrl`, `sidecarToken`, `pathMap`, `scanVideos`, `detectorModel`, `providers`, `minDetectionScore`, `minFaceSizePx`, `epsilon`, `builtInEpsilon`, `minPoints`, …) | Face recognition |
 | `advanced.thumbs` | `autoOnDownload`, `warnMisses`, `hwaccel` | Thumbnails |
 
 Tokens (`advanced.ai.faces.sidecarToken`, `advanced.nsfw.apiToken`,
@@ -207,7 +232,7 @@ configuration. The environment variables are listed in
 
 | Folder | Image | Default port | Used by 3.x |
 |---|---|---|---|
-| `faces-service/` | `ghcr.io/botnick/tgdl-faces` | 8011 | Yes, for faces |
+| `faces-service/` | `ghcr.io/botnick/tgdl-faces` | 8011 | Optional: the server has its own models |
 | `nsfw-service/` | `ghcr.io/botnick/tgdl-nsfw` (`gpu-latest` for CUDA) | 8012 | Optional: the server has its own model |
 | `seekbar-service/` | — | 8089 | No: sprites are built in the server |
 
@@ -229,18 +254,10 @@ sidecar's API token. Every route except `/health` then requires it.
 
 ## Not available in 3.x
 
-- **Local face sidecar mode.** 2.x could download a `tgdl-faces` binary and
-  start it itself. 3.x cannot: run the `tgdl-faces` container (or `python -m
-  tgdl_faces`) and give its URL. *Install dependencies* answers
-  `NOT_APPLICABLE`.
-- **Face crops from WebP images and videos.** Avatars and crops can only be
-  cut from JPEG and PNG files; others show a blank tile.
-- **Semantic search and auto-tags** (removed in 2.16).
+- **Semantic search and auto-tags** of 2.x (removed in 2.16);
+  [Search by picture](CONFIGURATION.md#search-by-picture) took their place.
 
 ## Troubleshooting
-
-**The Faces page says "no face sidecar is configured".** Start `tgdl-faces`
-and set its URL as described above, then use the health test.
 
 **The sidecar answers 401.** The token differs: `TGDL_NSFW_API_TOKEN` (or
 `TGDL_FACES_SIDECAR_TOKEN` for faces) on the server must equal the token set

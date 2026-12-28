@@ -1,156 +1,24 @@
 package ocr
 
 import (
-	"encoding/binary"
-	"encoding/json"
 	"image"
 	"image/color"
 	"math"
-	"math/rand/v2"
-	"os"
-	"path/filepath"
-	"slices"
 	"testing"
 
-	"github.com/botnick/telegram-media-downloader/core-service/internal/neural"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/graph"
 )
-
-var random = rand.New(rand.NewPCG(7, 8))
-
-func randoms(n int) []float32 {
-	out := make([]float32, n)
-	for i := range out {
-		out[i] = random.Float32()*2 - 1
-	}
-	return out
-}
-
-// model writes a safetensors file with the steps under the name "n".
-func model(t *testing.T, steps string, tensors map[string][]float32, shapes map[string][]int) *neural.Tensors {
-	t.Helper()
-	head, body := map[string]any{"__metadata__": map[string]string{"n": steps}}, []byte{}
-	for name, values := range tensors {
-		from := len(body)
-		for _, v := range values {
-			body = binary.LittleEndian.AppendUint32(body, math.Float32bits(v))
-		}
-		head[name] = map[string]any{"dtype": "F32", "shape": shapes[name], "data_offsets": []int{from, len(body)}}
-	}
-	text, err := json.Marshal(head)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "m")
-	if err := os.WriteFile(path, append(append(binary.LittleEndian.AppendUint64(nil, uint64(len(text))), text...), body...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	read, err := neural.ReadTensors(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return read
-}
-
-// A convolution computed place by place, as it is defined.
-func slowly(x *picture, h, w, out int, weight func(o, ky, kx, c int) float32, bias []float32, size, stride [2]int, pad [4]int) []float32 {
-	y := make([]float32, 0, h*w*out)
-	for r := range h {
-		for k := range w {
-			for o := range out {
-				sum := bias[o]
-				for ky := range size[0] {
-					for kx := range size[1] {
-						py, px := r*stride[0]-pad[0]+ky, k*stride[1]-pad[1]+kx
-						if py < 0 || px < 0 || py >= x.h || px >= x.w {
-							continue
-						}
-						for c := range x.c {
-							sum += x.v[(py*x.w+px)*x.c+c] * weight(o, ky, kx, c)
-						}
-					}
-				}
-				y = append(y, sum)
-			}
-		}
-	}
-	return y
-}
-
-func TestConvolutions(t *testing.T) {
-	const h, w, c, out = 9, 11, 20, 21
-	x := &picture{h, w, c, randoms(h * w * c)}
-	weights, bias := randoms(out*3*3*c), randoms(out)
-	n, err := newNet(model(t, `[{"op":"conv","in":[0],"channels":21,"size":[3,3],"stride":[2,1],"pad":[1,1,1,1]}]`,
-		map[string][]float32{"n.1.weight": weights, "n.1.bias": bias}, nil), "n", c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := n.run(3, &picture{h, w, c, slices.Clone(x.v)})
-	want := slowly(x, 5, 11, out, func(o, ky, kx, i int) float32 { return weights[((o*3+ky)*3+kx)*c+i] }, bias, [2]int{3, 3}, [2]int{2, 1}, [4]int{1, 1, 1, 1})
-	compare(t, "conv", got, 5, 11, out, want)
-
-	weights, bias = randoms(5*5*c), randoms(c)
-	n, err = newNet(model(t, `[{"op":"depth","in":[0],"size":[5,5],"stride":[1,2],"pad":[2,2,2,2]}]`,
-		map[string][]float32{"n.1.weight": weights, "n.1.bias": bias}, nil), "n", c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got = n.run(3, &picture{h, w, c, slices.Clone(x.v)})
-	want = slowly(x, 9, 6, c, func(o, ky, kx, i int) float32 {
-		if o != i {
-			return 0
-		}
-		return weights[(ky*5+kx)*c+i]
-	}, bias, [2]int{5, 5}, [2]int{1, 2}, [4]int{2, 2, 2, 2})
-	compare(t, "depth", got, 9, 6, c, want)
-}
-
-func compare(t *testing.T, what string, got *picture, h, w, c int, want []float32) {
-	t.Helper()
-	if got.h != h || got.w != w || got.c != c {
-		t.Fatalf("%s: %dx%dx%d, want %dx%dx%d", what, got.h, got.w, got.c, h, w, c)
-	}
-	for i := range want {
-		if math.Abs(float64(got.v[i]-want[i])) > 1e-4 {
-			t.Fatalf("%s: value %d is %v, want %v", what, i, got.v[i], want[i])
-		}
-	}
-}
-
-func TestDamagedNets(t *testing.T) {
-	for _, steps := range []string{``, `[]`, `{`, `[{"op":"relu"}]`, `[{"op":"relu","in":[1]}]`, `[{"op":"new","in":[0]}]`, `[{"op":"conv","in":[0]}]`,
-		`[{"op":"conv","in":[0],"channels":4,"size":[1,1],"stride":[1,1]}]`, `[{"op":"depth","in":[0],"size":[3,3],"stride":[1,1]}]`,
-		`[{"op":"attend","in":[0],"heads":2}]`, `[{"op":"average","in":[0]}]`, `[{"op":"enlarge","in":[0]}]`, `[{"op":"add","in":[0]}]`} {
-		if _, err := newNet(model(t, steps, nil, nil), "n", 3); err == nil {
-			t.Errorf("%s was taken", steps)
-		}
-	}
-}
-
-func TestGelu(t *testing.T) {
-	line := []float32{-20, -8, -3, -0.5, 0, 0.5, 3, 7.99, 8, 20}
-	want := make([]float32, len(line))
-	for i, v := range line {
-		want[i] = float32(float64(v) / 2 * math.Erfc(-float64(v)/math.Sqrt2))
-	}
-	(&step{Op: "gelu"}).curve(line)
-	for i := range line {
-		if math.Abs(float64(line[i]-want[i])) > 1e-5 {
-			t.Errorf("gelu %d is %v, want %v", i, line[i], want[i])
-		}
-	}
-}
 
 // A slanted bar gives a box around it that is as slanted.
 func TestMarks(t *testing.T) {
-	m := &picture{h: 120, w: 200, c: 1, v: make([]float32, 120*200)}
+	m := &graph.Picture{H: 120, W: 200, C: 1, V: make([]float32, 120*200)}
 	for x := 40; x < 160; x++ {
 		middle := 50 + (x-40)/6
 		for y := middle - 5; y <= middle+5; y++ {
-			m.v[y*200+x] = 0.9
+			m.V[y*200+x] = 0.9
 		}
 	}
-	m.v[5*200+5] = 0.9 // a speck
+	m.V[5*200+5] = 0.9 // a speck
 	boxes := marks(m)
 	if len(boxes) != 1 {
 		t.Fatalf("%d boxes", len(boxes))
@@ -165,24 +33,24 @@ func TestMarks(t *testing.T) {
 }
 
 func TestCutAndResize(t *testing.T) {
-	p := &grid[uint8]{h: 20, w: 40, c: 3, v: make([]uint8, 20*40*3)}
-	for i := range p.v {
-		p.v[i] = uint8(i / 3 % 40) // brighter to the right
+	p := &graph.Grid[uint8]{H: 20, W: 40, C: 3, V: make([]uint8, 20*40*3)}
+	for i := range p.V {
+		p.V[i] = uint8(i / 3 % 40) // brighter to the right
 	}
 	piece := cut(p, Box{{10, 5}, {30, 5}, {30, 15}, {10, 15}})
-	if piece.h != 10 || piece.w != 20 || math.Abs(float64(piece.v[0]-10)) > 0.01 || math.Abs(float64(piece.v[19*3]-29)) > 0.01 {
-		t.Errorf("%dx%d from %v to %v", piece.h, piece.w, piece.v[0], piece.v[19*3])
+	if piece.H != 10 || piece.W != 20 || math.Abs(float64(piece.V[0]-10)) > 0.01 || math.Abs(float64(piece.V[19*3]-29)) > 0.01 {
+		t.Errorf("%dx%d from %v to %v", piece.H, piece.W, piece.V[0], piece.V[19*3])
 	}
 	flat := turned(piece)
-	if flat.h != 20 || flat.w != 10 || flat.v[0] != piece.v[19*3] {
-		t.Errorf("turned: %dx%d, %v", flat.h, flat.w, flat.v[0])
+	if flat.H != 20 || flat.W != 10 || flat.V[0] != piece.V[19*3] {
+		t.Errorf("turned: %dx%d, %v", flat.H, flat.W, flat.V[0])
 	}
 	small, large := resize(2, p, 5, 10), resize(2, p, 40, 80)
-	if math.Abs(float64(small.v[0]-1.5)) > 1e-4 || math.Abs(float64(small.v[9*3]-37.5)) > 1e-4 {
-		t.Errorf("smaller: %v to %v", small.v[0], small.v[9*3])
+	if math.Abs(float64(small.V[0]-1.5)) > 1e-4 || math.Abs(float64(small.V[9*3]-37.5)) > 1e-4 {
+		t.Errorf("smaller: %v to %v", small.V[0], small.V[9*3])
 	}
-	if large.v[0] != 0 || large.v[79*3] != 39 || math.Abs(float64(large.v[40*3]-19.75)) > 1e-4 {
-		t.Errorf("larger: %v, %v, %v", large.v[0], large.v[40*3], large.v[79*3])
+	if large.V[0] != 0 || large.V[79*3] != 39 || math.Abs(float64(large.V[40*3]-19.75)) > 1e-4 {
+		t.Errorf("larger: %v, %v, %v", large.V[0], large.V[40*3], large.V[79*3])
 	}
 }
 

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/botnick/telegram-media-downloader/core-service/internal/faces"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
@@ -359,24 +362,110 @@ func TestFacesScanCancelStopsWithoutStamping(t *testing.T) {
 	}
 }
 
-func TestFacesWithoutSidecarIsAClearErrorAndReclusterStillWorks(t *testing.T) {
-	fx := newFacesFixture(t, map[string]any{"enabled": true})
-	rec, body := fx.do("POST", "/api/ai/scan/start", map[string]any{"feature": "faces"})
-	if rec.Code != http.StatusServiceUnavailable || body["code"] != "SIDECAR_NOT_CONFIGURED" || !strings.Contains(toString(body["error"]), "External sidecar") {
-		t.Fatalf("scan/start without sidecar=%d %s", rec.Code, rec.Body.String())
+// drawnEye sees what a test wrote into the pictures: their width is whose face
+// they show.
+type drawnEye struct{}
+
+func (drawnEye) Rest() {}
+func (drawnEye) Look(img image.Image, _, _ float64, _ int) ([]faces.Face, error) {
+	who := make([]float32, faces.Size)
+	who[img.Bounds().Dx()%faces.Size] = 1
+	who[0] += float32(img.Bounds().Dy()) / 1000
+	return []faces.Face{{X: 12, Y: 18, W: 118, H: 130, Score: 0.9, Who: who}}, nil
+}
+
+func TestFacesBuiltIn(t *testing.T) {
+	was := newFaceEye
+	newFaceEye = func() faceEye { return drawnEye{} }
+	defer func() { newFaceEye = was }()
+	fx := newFacesFixture(t, map[string]any{"enabled": true, "faces": map[string]any{"cpuThrottleRatio": 0.0}})
+	picture := func(w, h int) string {
+		var out bytes.Buffer
+		if err := jpeg.Encode(&out, image.NewGray(image.Rect(0, 0, w, h)), nil); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
 	}
 	_, status := fx.do("GET", "/api/ai/status", nil)
-	faces := status["models"].(map[string]any)["faces"].(map[string]any)
-	if faces["state"] != "idle" || faces["mode"] != "local" || faces["loaded"] != false {
-		t.Fatalf("models.faces=%v", faces)
+	model := status["models"].(map[string]any)["faces"].(map[string]any)
+	if model["state"] != "healthy" || model["mode"] != "local" || model["builtIn"] != true || model["loaded"] != true || model["dim"] != float64(faces.Size) {
+		t.Fatalf("models.faces=%v", model)
 	}
-	if rec, body := fx.do("GET", "/api/ai/faces/provider-probe", nil); rec.Code != http.StatusServiceUnavailable || body["code"] != "SIDECAR_OFFLINE" {
+	if rec, body := fx.do("GET", "/api/ai/faces/provider-probe", nil); rec.Code != 200 || body["builtIn"] != true {
 		t.Fatalf("provider-probe=%d %s", rec.Code, rec.Body.String())
 	}
+	if rec, body := fx.do("GET", "/api/ai/doctor", nil); rec.Code != 200 || body["checks"].([]any)[0].(map[string]any)["status"] != "ok" {
+		t.Fatalf("doctor=%d %s", rec.Code, rec.Body.String())
+	}
+
+	// Faces the container found: Ann and somebody without a name in pictures
+	// that are here, Ben in one that is archived.
+	exec := func(query string, args ...any) int64 {
+		res, err := fx.a.db.Writer.Exec(query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	person := func(label any, axis int) int64 {
+		return exec(`INSERT INTO people(label,embedding_centroid,face_count,created_at,updated_at) VALUES(?,?,2,1,1)`, label, embeddingBlob(fakeEmbedding(axis, 0)))
+	}
+	ann, other, ben := person("Ann", 0), person(nil, 1), person("Ben", 2)
+	add := func(name, content string, who int64, axis int) int64 {
+		id := fx.addPhoto(name, content)
+		exec(`INSERT INTO faces(download_id,x,y,w,h,embedding,person_id) VALUES(?,10,20,120,130,?,?)`, id, embeddingBlob(fakeEmbedding(axis, 0)), who)
+		exec(`UPDATE downloads SET ai_indexed_at=1 WHERE id=?`, id)
+		return id
+	}
+	a1 := add("a1.jpg", picture(150, 160), ann, 0)
+	add("a2.jpg", picture(150, 170), ann, 0)
+	add("o1.jpg", picture(155, 160), other, 1)
+	add("o2.jpg", picture(155, 170), other, 1)
+	archived := add("b.jpg", "gone", ben, 2)
+	exec(`UPDATE downloads SET file_path='' WHERE id=?`, archived)
+	broken := fx.addPhoto("broken.jpg", "no picture")
+
+	client := fx.a.hub.Add("admin")
+	defer fx.a.hub.Remove(client)
+	for range 2 { // the second time there is nothing to look at again
+		if rec, _ := fx.do("POST", "/api/ai/scan/start", map[string]any{"feature": "faces"}); rec.Code != 200 {
+			t.Fatalf("scan=%d %s", rec.Code, rec.Body.String())
+		}
+		if done := waitDone(t, client, "ai_people_done"); done["error"] != nil || toString(done["peopleCount"]) != "2" {
+			t.Fatalf("done=%v", done)
+		}
+		if n := fx.count(`SELECT COUNT(*) FROM faces WHERE length(embedding)=?`, facesBuiltInBytes); n != 4 {
+			t.Errorf("%d new faces", n)
+		}
+		if n := fx.count(`SELECT COUNT(*) FROM people WHERE label='Ann' AND face_count=2 AND length(embedding_centroid)=? AND id=(SELECT person_id FROM faces WHERE download_id=?)`, facesBuiltInBytes, a1); n != 1 {
+			t.Errorf("Ann is %d people", n)
+		}
+		if n := fx.count(`SELECT COUNT(*) FROM people WHERE label='Ben' AND face_count=1 AND id=(SELECT person_id FROM faces WHERE download_id=?)`, archived); n != 1 {
+			t.Errorf("Ben is %d people", n)
+		}
+		if n := fx.count(`SELECT COUNT(*) FROM people`); n != 3 {
+			t.Errorf("%d people", n)
+		}
+		if n := fx.count(`SELECT COUNT(*) FROM downloads WHERE id=? AND ai_indexed_at IS NOT NULL`, broken); n != 1 {
+			t.Error("the broken picture is not marked")
+		}
+	}
+	var face int64
+	if err := fx.a.db.Writer.QueryRow(`SELECT id FROM faces WHERE download_id=?`, a1).Scan(&face); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := fx.do("GET", "/api/ai/faces/"+strconv.FormatInt(face, 10)+"/crop", nil); rec.Code != 200 || rec.Header().Get("Content-Type") != "image/jpeg" {
+		t.Errorf("crop=%d", rec.Code)
+	}
+}
+
+func TestFacesOf2xAreStillGrouped(t *testing.T) {
+	fx := newFacesFixture(t, map[string]any{"enabled": true})
 	if rec, body := fx.do("POST", "/api/ai/faces/install-deps", map[string]any{}); rec.Code != 200 || body["started"] != false || body["code"] != "NOT_APPLICABLE" {
 		t.Fatalf("install-deps=%d %s", rec.Code, rec.Body.String())
 	}
-	if rec, body := fx.do("POST", "/api/ai/faces/restart", map[string]any{}); rec.Code != 200 || body["available"] != false {
+	if rec, body := fx.do("POST", "/api/ai/faces/restart", map[string]any{}); rec.Code != 200 || body["available"] != true {
 		t.Fatalf("restart=%d %s", rec.Code, rec.Body.String())
 	}
 
@@ -468,5 +557,113 @@ func TestFacesPathMapAndSettings(t *testing.T) {
 	}
 	if s.LabelMatchEps < 0.2 || s.LabelMatchEps > 0.6 {
 		t.Fatalf("labelMatchEps=%v", s.LabelMatchEps)
+	}
+}
+
+// blindEye finds nobody.
+type blindEye struct{ drawnEye }
+
+func (blindEye) Look(image.Image, float64, float64, int) ([]faces.Face, error) { return nil, nil }
+
+// Another model sees other faces: names stay with who had them.
+func TestNamesWhenTheModelChanges(t *testing.T) {
+	fx := newFacesFixture(t, map[string]any{"enabled": true, "faces": map[string]any{"cpuThrottleRatio": 0.0}})
+	ctx := context.Background()
+	exec := func(query string, args ...any) int64 {
+		t.Helper()
+		res, err := fx.a.db.Writer.Exec(query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	old := embeddingBlob(fakeEmbedding(0, 0))
+	known := func(name, file string) int64 {
+		who := exec(`INSERT INTO people(label,embedding_centroid,face_count,created_at,updated_at) VALUES(?,?,1,1,1)`, name, old)
+		id := fx.addPhoto(file, "x")
+		exec(`INSERT INTO faces(download_id,x,y,w,h,embedding,person_id,frame_time_sec) VALUES(?,10,20,120,130,?,?,3)`, id, old, who)
+		return id
+	}
+	see := func(axis, dx int, second float64) detectedFace {
+		v := make([]float32, faces.Size)
+		v[axis] = 1
+		f := detectedFace{X: 10 + float64(dx), Y: 20, W: 120, H: 130, Score: 0.9, Embedding: v}
+		if second > 0 {
+			f.FrameTimeSec = &second
+		}
+		return f
+	}
+	ann, ben := known("Ann", "ann.mp4"), known("Ben", "ben.mp4")
+	seen := map[int64]fileDetection{
+		// Ann, and later somebody else at the same place.
+		ann: {answered: true, faces: []detectedFace{see(1, 0, 3.4), see(2, 5, 40)}},
+		// Ben is not where he was.
+		ben: {answered: true, faces: []detectedFace{see(3, 600, 9)}},
+	}
+	for i := range 6 {
+		seen[fx.addPhoto("s"+strconv.Itoa(i)+".jpg", "x")] = fileDetection{answered: true, faces: []detectedFace{see(2, 0, 0)}}
+	}
+	seen[fx.addPhoto("a.jpg", "x")] = fileDetection{answered: true, faces: []detectedFace{see(1, 0, 0)}}
+	for range 2 {
+		if err := fx.a.faces.persist(ctx, nil, seen); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := fx.a.faces.settings(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := fx.a.faces.clusterPhase(ctx, cfg, nil); err != nil {
+			t.Fatal(err)
+		}
+		files := func(name string) int {
+			return fx.count(`SELECT COUNT(DISTINCT download_id) FROM faces WHERE person_id IN (SELECT id FROM people WHERE label=?)`, name)
+		}
+		if a, b := files("Ann"), files("Ben"); a != 2 || b != 1 {
+			t.Fatalf("Ann is in %d files, Ben in %d", a, b)
+		}
+	}
+
+	ids, names := []int64{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, map[int64]string{0: "Ann", 1: "Ann", 2: "Ann"}
+	group := []int32{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
+	if got := mostNamed(group, ids, names, map[string]int{"Ann": 5}); got != "Ann" {
+		t.Error("most of her faces do not name the group:", got)
+	}
+	if got := mostNamed(group, ids, names, map[string]int{"Ann": 90}); got != nil {
+		t.Error("a few faces name the group", got)
+	}
+}
+
+func TestFacesAnotherModelMissesAreLookedAtOnce(t *testing.T) {
+	was := newFaceEye
+	newFaceEye = func() faceEye { return blindEye{} }
+	defer func() { newFaceEye = was }()
+	fx := newFacesFixture(t, map[string]any{"enabled": true, "faces": map[string]any{"cpuThrottleRatio": 0.0}})
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, image.NewGray(image.Rect(0, 0, 64, 64)), nil); err != nil {
+		t.Fatal(err)
+	}
+	id := fx.addPhoto("a.jpg", out.String())
+	for _, query := range []string{
+		`INSERT INTO people(id,label,embedding_centroid,face_count,created_at,updated_at) VALUES(1,'Ann',x'00',1,1,1)`,
+		`UPDATE downloads SET ai_indexed_at=1`,
+	} {
+		if _, err := fx.a.db.Writer.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := fx.a.db.Writer.Exec(`INSERT INTO faces(download_id,x,y,w,h,embedding,person_id) VALUES(?,1,1,9,9,?,1)`, id, embeddingBlob(fakeEmbedding(0, 0))); err != nil {
+		t.Fatal(err)
+	}
+	client := fx.a.hub.Add("admin")
+	defer fx.a.hub.Remove(client)
+	for i, want := range []string{"1", "0", "0"} {
+		fx.do("POST", "/api/ai/scan/start", map[string]any{"feature": "faces"})
+		if done := waitDone(t, client, "ai_people_done"); done["error"] != nil || toString(done["scanned"]) != want {
+			t.Fatalf("scan %d: %v", i, done)
+		}
+	}
+	if n := fx.count(`SELECT COUNT(*) FROM faces`); n != 1 {
+		t.Error("the face is gone")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/botnick/telegram-media-downloader/core-service/internal/graph"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/neural"
 )
 
@@ -32,10 +33,10 @@ var (
 // twice as long as wide, or the letters of a long screenshot would vanish.
 const tooLong = 3
 
-func findAll(n *net, workers neural.Workers, p *grid[uint8]) []Box {
-	short, long, down := p.w, p.h, true
-	if p.w > p.h {
-		short, long, down = p.h, p.w, false
+func findAll(n *graph.Net, workers neural.Workers, p *graph.Grid[uint8]) []Box {
+	short, long, down := p.W, p.H, true
+	if p.W > p.H {
+		short, long, down = p.H, p.W, false
 	}
 	if long <= tooLong*short {
 		return find(n, workers, p)
@@ -44,14 +45,14 @@ func findAll(n *net, workers neural.Workers, p *grid[uint8]) []Box {
 	size, shared := 2*short, short/4 // of two windows
 	for from := 0; ; from += size - shared {
 		to := min(from+size, long)
-		window := &grid[uint8]{h: to - from, w: p.w, c: p.c}
+		window := &graph.Grid[uint8]{H: to - from, W: p.W, C: p.C}
 		if down {
-			window.v = p.v[from*p.w*p.c : to*p.w*p.c]
+			window.V = p.V[from*p.W*p.C : to*p.W*p.C]
 		} else {
-			window.h, window.w = p.h, to-from
-			window.v = make([]uint8, 0, window.h*window.w*p.c)
-			for y := range p.h {
-				window.v = append(window.v, p.line(y)[from*p.c:to*p.c]...)
+			window.H, window.W = p.H, to-from
+			window.V = make([]uint8, 0, window.H*window.W*p.C)
+			for y := range p.H {
+				window.V = append(window.V, p.Line(y)[from*p.C:to*p.C]...)
 			}
 		}
 		for _, b := range find(n, workers, window) {
@@ -79,30 +80,30 @@ func findAll(n *net, workers neural.Workers, p *grid[uint8]) []Box {
 }
 
 // find returns where the lines of text are.
-func find(n *net, workers neural.Workers, p *grid[uint8]) []Box {
-	by := min(1, findSide/float64(max(p.h, p.w)))
+func find(n *graph.Net, workers neural.Workers, p *graph.Grid[uint8]) []Box {
+	by := min(1, findSide/float64(max(p.H, p.W)))
 	side := func(v int) int { return max(32, int(math.Round(float64(v)*by/32))*32) }
-	in := resize(workers, p, side(p.h), side(p.w))
-	for i := range in.v {
-		in.v[i] = (in.v[i]/255 - average3[i%3]) / spread3[i%3]
+	in := resize(workers, p, side(p.H), side(p.W))
+	for i := range in.V {
+		in.V[i] = (in.V[i]/255 - average3[i%3]) / spread3[i%3]
 	}
-	m := n.run(workers, in)
+	m := n.Run(workers, in)
 	boxes := marks(m)
 	for i := range boxes {
 		for k := range boxes[i] {
-			boxes[i][k].X *= float64(p.w) / float64(m.w)
-			boxes[i][k].Y *= float64(p.h) / float64(m.h)
+			boxes[i][k].X *= float64(p.W) / float64(m.W)
+			boxes[i][k].Y *= float64(p.H) / float64(m.H)
 		}
 	}
 	return boxes
 }
 
 // marks finds the patches of the map and puts a box around each.
-func marks(m *picture) []Box {
+func marks(m *graph.Picture) []Box {
 	var boxes []Box
-	seen := make([]bool, len(m.v))
+	seen := make([]bool, len(m.V))
 	var todo []int
-	for start, v := range m.v {
+	for start, v := range m.V {
 		if v <= marked || seen[start] {
 			continue
 		}
@@ -110,11 +111,11 @@ func marks(m *picture) []Box {
 		sum := 0.0
 		for i := 0; i < len(todo); i++ {
 			at := todo[i]
-			sum += float64(m.v[at])
-			y, x := at/m.w, at%m.w
-			for ny := max(0, y-1); ny <= min(m.h-1, y+1); ny++ {
-				for nx := max(0, x-1); nx <= min(m.w-1, x+1); nx++ {
-					if k := ny*m.w + nx; !seen[k] && m.v[k] > marked {
+			sum += float64(m.V[at])
+			y, x := at/m.W, at%m.W
+			for ny := max(0, y-1); ny <= min(m.H-1, y+1); ny++ {
+				for nx := max(0, x-1); nx <= min(m.W-1, x+1); nx++ {
+					if k := ny*m.W + nx; !seen[k] && m.V[k] > marked {
 						seen[k], todo = true, append(todo, k)
 					}
 				}
@@ -123,7 +124,7 @@ func marks(m *picture) []Box {
 		if len(todo) < 4 || sum/float64(len(todo)) < sure {
 			continue
 		}
-		if b, ok := around(todo, m.w); ok {
+		if b, ok := around(todo, m.W); ok {
 			if boxes = append(boxes, b); len(boxes) == mostText {
 				break
 			}

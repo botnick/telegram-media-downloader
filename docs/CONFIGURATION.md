@@ -1324,7 +1324,7 @@ value counts as unset. Details in [AI](AI.md).
 | `TGDL_NSFW_SIDECAR_URL` | URL of the `tgdl-nsfw` container, e.g. `http://tgdl-nsfw:8012`. Wins over `advanced.nsfw.sidecarUrl`. |
 | `TGDL_NSFW_API_TOKEN` | Token sent to the NSFW sidecar; must equal its `TGDL_NSFW_API_TOKEN`. |
 | `TGDL_NSFW_PATH_MAP` | `appPath=sidecarPath` rules when the sidecar mounts the downloads elsewhere. |
-| `TGDL_FACES_SIDECAR_URL` | URL of the `tgdl-faces` container. Wins over the dashboard's External URL. |
+| `TGDL_FACES_SIDECAR_URL` | URL of the `tgdl-faces` container, which then does the work of the built-in face recognition. Wins over the dashboard's address. |
 | `FACES_SERVICE_URL` | Same, used only when neither `TGDL_FACES_SIDECAR_URL` nor a dashboard URL is set (the 2.x compose name). |
 | `TGDL_FACES_SIDECAR_TOKEN` | Token sent to the faces sidecar; must equal its `TGDL_FACES_API_TOKEN`. |
 | `TGDL_FACES_PATH_MAP` | Path rules for the faces sidecar, like `TGDL_NSFW_PATH_MAP`. |
