@@ -4108,5 +4108,7 @@
     "tgapp.lead": "Siapa pun yang bisa memakai akun Telegram Anda, atau memegang token bot, dapat membuka dasbor. Berfungsi di aplikasi Telegram untuk ponsel dan komputer, tidak di Telegram Web.",
     "tgapp.on": "Aktifkan",
     "tgapp.done": "Selesai. Tombolnya ada di obrolan dengan bot.",
-    "tgapp.browser": "Telegram tidak bisa menyimpannya. Buka dasbor di peramban."
+    "tgapp.browser": "Telegram tidak bisa menyimpannya. Buka dasbor di peramban.",
+    "settings.download.info_files": "File info untuk Jellyfin dan Kodi",
+    "settings.download.info_files_help": "Di samping setiap video: judul, keterangan, tanggal, dan obrolan, serta subtitel bila ucapannya sudah menjadi teks. Mematikannya akan menghapus file-file ini."
 }

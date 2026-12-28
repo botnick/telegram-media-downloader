@@ -98,6 +98,29 @@ files of your library before anything is saved.
   the library follows each file. The old names are not kept. Files outside the
   folders the app makes are left alone.
 
+### Info files for Jellyfin and Kodi
+
+**Settings → Download → Info files for Jellyfin and Kodi** (`download.infoFiles`,
+off by default) writes small files beside each video, which Jellyfin, Kodi and
+Emby read when their library covers the downloads folder or an
+[archive location](BACKUP.md#archive-locations).
+
+![A video from Telegram in Jellyfin with its caption, date, hashtags and chat](screenshots/jellyfin.webp)
+
+- `<video>.nfo`: the first line of the caption as title, the whole caption, the
+  post date, the chat as studio, the topic as genre and the hashtags as tags.
+  Without a caption the file name is the title.
+- `<video>.en.srt`: subtitles, when the video was turned into text
+  ([Speech to text](#speech-to-text)).
+- The videos already here get theirs too. Every ten minutes the files are
+  brought up to date: after renaming, archiving, an edited caption or a
+  deletion.
+- A file of that name that was not written by this program, or that you changed
+  since, stays as it is.
+  Switching this off removes the files it wrote.
+- In Jellyfin, choose the content type **Movies** or **Home Videos and
+  Photos**. The files tell it not to look the videos up as films.
+
 ### Keep the computer awake
 
 *Since 3.14.0.* **Settings → Download → Keep the computer awake**

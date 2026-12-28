@@ -329,6 +329,12 @@ func (a *App) ingestReindexFile(ctx context.Context, abs, rel, _ string, groupID
 		*skipped++
 		return
 	}
+	// What is written beside the videos is not a file of a chat.
+	var info bool
+	if a.db.Reader.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tgdl_info_files WHERE location='' AND path=?)`, filepath.ToSlash(rel)).Scan(&info) == nil && info {
+		*skipped++
+		return
+	}
 	// A deleted file that could not be moved out of its folder stays deleted.
 	var trashed bool
 	if a.db.Reader.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tgdl_trash WHERE stored=?)`, filepath.ToSlash(rel)).Scan(&trashed) == nil && trashed {

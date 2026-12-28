@@ -207,6 +207,8 @@ export async function loadSettings() {
         bind('setting-retries', dl.retries);
         document.getElementById('retries-value').textContent = dl.retries || 5;
 
+        const infoFiles = document.getElementById('setting-info-files');
+        if (infoFiles) infoFiles.checked = dl.infoFiles === true;
         const skipDupToggle = document.getElementById('setting-skip-duplicates');
         if (skipDupToggle) {
             skipDupToggle.classList.toggle('active', dl.skipDuplicates === true);
@@ -1767,6 +1769,7 @@ function _gatherSettingsPayload() {
             skipDuplicates:
                 document.getElementById('setting-skip-duplicates')?.classList.contains('active') ===
                 true,
+            infoFiles: document.getElementById('setting-info-files')?.checked === true,
             folderLayout: get('setting-folder-layout') || 'chat_type',
             preventSleep: get('setting-prevent-sleep') || 'off',
             schedule: readSchedule(),
@@ -1896,6 +1899,7 @@ export async function saveSettings() {
             skipDuplicates:
                 document.getElementById('setting-skip-duplicates')?.classList.contains('active') ===
                 true,
+            infoFiles: document.getElementById('setting-info-files')?.checked === true,
             folderLayout: get('setting-folder-layout') || 'chat_type',
             preventSleep: get('setting-prevent-sleep') || 'off',
             schedule: readSchedule(),

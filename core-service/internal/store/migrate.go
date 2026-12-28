@@ -695,6 +695,11 @@ func RunMigrations(ctx context.Context, db *sql.DB) (int, error) {
 			return 0, fmt.Errorf("unseen badge schema: %w", err)
 		}
 	}
+	// Files written beside the videos for Jellyfin and Kodi (app/info_files.go).
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS tgdl_info_files (
+		location TEXT NOT NULL, path TEXT NOT NULL, signature TEXT NOT NULL, PRIMARY KEY(location, path)) WITHOUT ROWID`); err != nil {
+		return 0, fmt.Errorf("info files schema: %w", err)
+	}
 	// Transcripts: what is said in a video or a voice message, one row per
 	// file. segments is [{s,e,t}] in milliseconds; text is all of it, for the
 	// same trigram search the messages have.

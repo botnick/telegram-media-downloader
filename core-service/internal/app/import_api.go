@@ -308,6 +308,9 @@ func (a *App) runImportScan(ctx context.Context, accountID string) {
 	folder, groupID := a.imports.job.Folder, a.imports.job.GroupID
 	a.imports.mu.Unlock()
 	files, err := a.importWalk(ctx, folder)
+	if err == nil {
+		files, err = a.withoutInfoFiles(ctx, folder, files)
+	}
 	if err != nil {
 		a.importFail(err)
 		return

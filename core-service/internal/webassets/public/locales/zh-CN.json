@@ -4108,5 +4108,7 @@
     "tgapp.lead": "任何能使用你的 Telegram 账号或持有机器人令牌的人都可以打开面板。适用于手机和电脑版 Telegram，不适用于网页版。",
     "tgapp.on": "开启",
     "tgapp.done": "已开启，按钮在与机器人的聊天中。",
-    "tgapp.browser": "Telegram 无法保存此内容，请在浏览器中打开面板。"
+    "tgapp.browser": "Telegram 无法保存此内容，请在浏览器中打开面板。",
+    "settings.download.info_files": "供 Jellyfin 和 Kodi 使用的信息文件",
+    "settings.download.info_files_help": "放在每个视频旁边：标题、说明、日期和聊天，语音已转为文字时还有字幕。关闭后会删除这些文件。"
 }

@@ -133,10 +133,12 @@ func (a *App) handleAPIConfigSave(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, "download.preventSleep must be off, jobs or always")
 			return
 		}
-		if value, present := raw["skipDuplicates"]; present {
-			if _, ok := value.(bool); !ok {
-				writeJSONError(w, http.StatusBadRequest, "download.skipDuplicates must be true or false")
-				return
+		for _, name := range []string{"skipDuplicates", "infoFiles"} {
+			if value, present := raw[name]; present {
+				if _, ok := value.(bool); !ok {
+					writeJSONError(w, http.StatusBadRequest, "download."+name+" must be true or false")
+					return
+				}
 			}
 		}
 		if value, present := raw["retries"]; present {

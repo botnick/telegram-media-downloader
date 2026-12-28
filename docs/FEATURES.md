@@ -43,6 +43,8 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
   [Configuration](CONFIGURATION.md#download-rules).
 - **Download hours**: let the queue work only at night, for example. Links you
   send yourself and files set to high priority still start at once.
+- **[Info files for Jellyfin and Kodi](CONFIGURATION.md#info-files-for-jellyfin-and-kodi)** (optional):
+  title, caption, date, chat, tags and subtitles beside each video.
 - **[File names](CONFIGURATION.md#file-names) your way** (optional): date, caption,
   chat and more, with folders if you like; the files already here can be
   renamed too.

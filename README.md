@@ -120,6 +120,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
   like
 - Rules per chat: words that must or must not be there, file types, size and
   length; download only at the hours you choose
+- Info files and subtitles beside the videos for Jellyfin, Kodi and Emby
 - File names of your own from date, caption, chat and more, also for the files
   you already have
 - A music player that goes on while you browse: queue, shuffle, lyrics, sleep
@@ -363,6 +364,12 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Look-alikes</b> — the same picture in other sizes; keep the best one</td>
     <td align="center"><b>File names</b> — your own form, for new and existing files</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/jellyfin.webp" alt="A video from Telegram in Jellyfin with its caption, date, hashtags and chat"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>In your media server</b> — caption, date, chat and subtitles for Jellyfin, Kodi and Emby</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/browser-and-apps.webp" alt="Settings for the browser button, phones and connections"></td>

@@ -4108,5 +4108,7 @@
     "tgapp.lead": "Whoever can use your Telegram account, or has the token of the bot, can then open the dashboard. Works in Telegram for phones and computers, not in Telegram Web.",
     "tgapp.on": "Switch on",
     "tgapp.done": "Done. The button is in the chat with the bot.",
-    "tgapp.browser": "Telegram cannot save this. Open the dashboard in a browser for it."
+    "tgapp.browser": "Telegram cannot save this. Open the dashboard in a browser for it.",
+    "settings.download.info_files": "Info files for Jellyfin and Kodi",
+    "settings.download.info_files_help": "Beside each video: title, caption, date and chat, and subtitles when its speech was turned into text. Switching this off removes them."
 }
