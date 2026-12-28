@@ -283,7 +283,9 @@ func TestSummaryFitsTheModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.mu.Lock()
 	s.state = assistantState{Engines: []assistantEngine{{ID: llm.Custom, URL: f.URL + "/v1", Key: key, Models: []string{"one", "two"}}}}
+	s.mu.Unlock()
 	read := ""
 	f.say(func(model, _, text string) (int, string) {
 		if model == "one" {
