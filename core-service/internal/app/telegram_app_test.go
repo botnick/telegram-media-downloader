@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -33,16 +34,20 @@ func TestTelegramApp(t *testing.T) {
 	if err := a.config.SetAdminPassword(ctx, "right password"); err != nil {
 		t.Fatal(err)
 	}
-	button, refuse := "", false
+	// The app also sets the button by itself in the background.
+	var button atomic.Value
+	var refuse atomic.Bool
+	button.Store("")
+	shown := func(text string) bool { return strings.Contains(button.Load().(string), text) }
 	bot := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if refuse {
+		if refuse.Load() {
 			w.WriteHeader(400)
 			fmt.Fprint(w, `{"ok":false,"error_code":400,"description":"Bad Request: BUTTON_URL_INVALID"}`)
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/setChatMenuButton") {
 			raw, _ := io.ReadAll(r.Body)
-			button = string(raw)
+			button.Store(string(raw))
 		}
 		fmt.Fprint(w, `{"ok":true,"result":true}`)
 	}))
@@ -97,15 +102,15 @@ func TestTelegramApp(t *testing.T) {
 	call(session, "PUT", "/api/alerts", map[string]any{"address": "http://10.0.0.2:3000"}, 200)
 	call(session, "PUT", "/api/alerts/app", on, 409)
 	call(session, "PUT", "/api/alerts", map[string]any{"address": "https://media.example.com/"}, 200)
-	refuse = true
+	refuse.Store(true)
 	call(session, "PUT", "/api/alerts/app", on, 422)
 	open(testBotToken, owner, now, 403, "APP_OFF")
-	refuse = false
+	refuse.Store(false)
 	if out, _ := call(session, "PUT", "/api/alerts/app", on, 200); out["app"] != true {
 		t.Fatal(out)
 	}
-	if !strings.Contains(button, `"url":"https://media.example.com/login.html?app=1"`) || !strings.Contains(button, `"chat_id":4242`) {
-		t.Fatal(button)
+	if !shown(`"url":"https://media.example.com/login.html?app=1"`) || !shown(`"chat_id":4242`) {
+		t.Fatal(button.Load())
 	}
 
 	open(testBotToken, owner+1, now, 401, "APP_STRANGER")
@@ -116,12 +121,12 @@ func TestTelegramApp(t *testing.T) {
 
 	// The button follows the language, and goes with the address.
 	call(session, "PUT", "/api/alerts", map[string]any{"lang": "th"}, 200)
-	if err := s.syncApp(ctx); err != nil || !strings.Contains(button, "คลัง") {
-		t.Fatal(err, button)
+	if err := s.syncApp(ctx); err != nil || !shown("คลัง") {
+		t.Fatal(err, button.Load())
 	}
 	call(session, "PUT", "/api/alerts", map[string]any{"address": ""}, 200)
-	if err := s.syncApp(ctx); err != nil || !strings.Contains(button, `"default"`) {
-		t.Fatal(err, button)
+	if err := s.syncApp(ctx); err != nil || !shown(`"default"`) {
+		t.Fatal(err, button.Load())
 	}
 	open(testBotToken, owner, now, 403, "APP_OFF")
 
@@ -140,7 +145,10 @@ func TestTelegramApp(t *testing.T) {
 	on["password"] = "new password"
 	call(session, "PUT", "/api/alerts/app", on, 200)
 	call(session, "DELETE", "/api/alerts", nil, 200)
-	if !strings.Contains(button, `"default"`) || s.state.App {
-		t.Fatal("the button stayed", button)
+	s.mu.Lock()
+	app := s.state.App
+	s.mu.Unlock()
+	if !shown(`"default"`) || app {
+		t.Fatal("the button stayed", button.Load())
 	}
 }
