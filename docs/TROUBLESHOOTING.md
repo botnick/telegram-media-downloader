@@ -349,7 +349,8 @@ destination, then choose *Confirm sent* or *Resend*. See
 ### Faces, NSFW scores or hover previews don't appear for new files
 
 Hover previews are built by the server when `advanced.seekbar.enabled` is on
-(the default). Faces and NSFW scores need their sidecar containers. See
+(the default). NSFW scores need the switch under Maintenance → NSFW review, faces
+their sidecar container. See
 [AI troubleshooting](AI.md#troubleshooting).
 
 ### A share link says "Share link is not valid"

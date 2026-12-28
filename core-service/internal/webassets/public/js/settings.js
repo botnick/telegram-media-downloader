@@ -1174,11 +1174,6 @@ export function loadAdvanced(config) {
     const w = { ...ADVANCED_DEFAULTS.web, ...(adv.web || {}) };
     set('setting-adv-session-days', w.sessionTtlDays);
 
-    // NSFW review tool — opt-in toggle + model id + dtype + threshold +
-    // concurrency + preload-on-start. The toggles use the `.tg-toggle`
-    // widget; click-to-flip is wired idempotently below. Defaults mirror
-    // `core/nsfw.js` NSFW_DEFAULTS.
-    const ns = adv.nsfw || {};
     const wireToggle = (id, on) => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -1191,27 +1186,6 @@ export function loadAdvanced(config) {
             });
         }
     };
-    wireToggle('setting-adv-nsfw-enabled', ns.enabled === true);
-    wireToggle('setting-adv-nsfw-preload', ns.preload === true);
-    wireToggle('setting-adv-nsfw-blocklist', ns.blocklistEnabled === true);
-    set(
-        'setting-adv-nsfw-model',
-        typeof ns.model === 'string' && ns.model.trim()
-            ? ns.model.trim()
-            : 'AdamCodd/vit-base-nsfw-detector',
-    );
-    set(
-        'setting-adv-nsfw-dtype',
-        ['q8', 'fp16', 'fp32', 'q4'].includes(ns.dtype) ? ns.dtype : 'q8',
-    );
-    set('setting-adv-nsfw-threshold', Number.isFinite(ns.threshold) ? ns.threshold : 0.6);
-    set('setting-adv-nsfw-concurrency', Number.isFinite(ns.concurrency) ? ns.concurrency : 1);
-    set('setting-adv-nsfw-sidecar-url', typeof ns.sidecarUrl === 'string' ? ns.sidecarUrl : '');
-    wireToggle('nsfw-ft-video', Array.isArray(ns.fileTypes) && ns.fileTypes.includes('video'));
-    set(
-        'setting-adv-nsfw-video-max-tiles',
-        Number.isFinite(ns.videoMaxTiles) ? ns.videoMaxTiles : 48,
-    );
 
     // ffmpeg hardware acceleration — written to `advanced.thumbs.hwaccel`.
     // Empty string = off (default); `vaapi` / `qsv` / `cuda` / etc.
@@ -1368,34 +1342,6 @@ function gatherAdvanced() {
         web: {
             sessionTtlDays: num('setting-adv-session-days', ADVANCED_DEFAULTS.web.sessionTtlDays),
         },
-        nsfw: {
-            enabled:
-                document
-                    .getElementById('setting-adv-nsfw-enabled')
-                    ?.classList.contains('active') === true,
-            preload:
-                document
-                    .getElementById('setting-adv-nsfw-preload')
-                    ?.classList.contains('active') === true,
-            blocklistEnabled:
-                document
-                    .getElementById('setting-adv-nsfw-blocklist')
-                    ?.classList.contains('active') === true,
-            model:
-                String(get('setting-adv-nsfw-model') || '').trim() ||
-                'AdamCodd/vit-base-nsfw-detector',
-            dtype: String(get('setting-adv-nsfw-dtype') || 'q8'),
-            threshold: parseFloat(get('setting-adv-nsfw-threshold')) || 0.6,
-            concurrency: num('setting-adv-nsfw-concurrency', 1),
-            sidecarUrl: String(get('setting-adv-nsfw-sidecar-url') || '').trim(),
-            videoMaxTiles: num('setting-adv-nsfw-video-max-tiles', 48),
-            fileTypes: (() => {
-                const t = ['photo'];
-                if (document.getElementById('nsfw-ft-video')?.classList.contains('active'))
-                    t.push('video');
-                return t;
-            })(),
-        },
         thumbs: {
             hwaccel: String(get('setting-adv-ffmpeg-hwaccel') || ''),
             warnMisses:
@@ -1478,9 +1424,6 @@ function _autoSaveContextLabel() {
     const page = document.body?.dataset?.page || '';
     if (page === 'maintenance-thumbs') {
         return i18nT('settings.autosave.label.thumbs', 'Build thumbnails settings');
-    }
-    if (page === 'maintenance-nsfw') {
-        return i18nT('settings.autosave.label.nsfw', 'NSFW settings');
     }
     if (page === 'maintenance-ai') {
         return i18nT('settings.autosave.label.ai', 'AI settings');
@@ -1657,44 +1600,6 @@ function _gatherScopedPayload(page) {
                         document
                             .getElementById('setting-adv-thumbs-autoOnDownload')
                             ?.classList.contains('active') !== false,
-                },
-            },
-        };
-    }
-    if (page === 'maintenance-nsfw') {
-        const num = (id, def) => {
-            const v = parseInt(get(id), 10);
-            return Number.isFinite(v) ? v : def;
-        };
-        return {
-            advanced: {
-                nsfw: {
-                    enabled:
-                        document
-                            .getElementById('setting-adv-nsfw-enabled')
-                            ?.classList.contains('active') === true,
-                    preload:
-                        document
-                            .getElementById('setting-adv-nsfw-preload')
-                            ?.classList.contains('active') === true,
-                    blocklistEnabled:
-                        document
-                            .getElementById('setting-adv-nsfw-blocklist')
-                            ?.classList.contains('active') === true,
-                    model:
-                        String(get('setting-adv-nsfw-model') || '').trim() ||
-                        'AdamCodd/vit-base-nsfw-detector',
-                    dtype: String(get('setting-adv-nsfw-dtype') || 'q8'),
-                    threshold: parseFloat(get('setting-adv-nsfw-threshold')) || 0.6,
-                    concurrency: num('setting-adv-nsfw-concurrency', 1),
-                    sidecarUrl: String(get('setting-adv-nsfw-sidecar-url') || '').trim(),
-                    videoMaxTiles: num('setting-adv-nsfw-video-max-tiles', 48),
-                    fileTypes: (() => {
-                        const t = ['photo'];
-                        if (document.getElementById('nsfw-ft-video')?.classList.contains('active'))
-                            t.push('video');
-                        return t;
-                    })(),
                 },
             },
         };

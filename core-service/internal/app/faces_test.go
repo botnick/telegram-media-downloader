@@ -190,7 +190,7 @@ func (f *facesFixture) do(method, path string, body any) (*httptest.ResponseReco
 // waitDone waits for the <prefix>_done event and returns its payload.
 func waitDone(t *testing.T, client *ws.Client, kind string) map[string]any {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(2 * time.Minute)
 	for {
 		select {
 		case event := <-client.Events():

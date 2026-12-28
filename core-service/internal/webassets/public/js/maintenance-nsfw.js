@@ -22,9 +22,8 @@ import { api } from './api.js';
 import { showToast, escapeHtml } from './utils.js';
 import { confirmSheet } from './sheet.js';
 import { t as i18nT, tf as i18nTf } from './i18n.js';
-import { loadAdvanced, setupAutoSave } from './settings.js';
 import { openMediaViewerForReview } from './viewer.js';
-import { renderEnvNote, renderSidecarTest, syncTokenField } from './sidecar-ui.js';
+import { loadNsfwSettings, nsfwKinds } from './nsfw-settings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -153,7 +152,7 @@ function _renderTiersPanel(tierCounts) {
                     <span class="text-xs uppercase tracking-wide text-tg-textSecondary">${escapeHtml(_tierLabel(t.id))}</span>
                 </div>
                 <div class="text-2xl font-semibold text-tg-text tabular-nums">${n}</div>
-                <div class="text-[11px] text-tg-textSecondary mt-0.5">${(t.min * 100).toFixed(0)}% – ${(t.max * 100).toFixed(0)}%</div>
+                <div class="text-[11px] text-tg-textSecondary mt-0.5">${(t.min * 100).toFixed(0)}% – ${(Math.min(1, t.max) * 100).toFixed(0)}%</div>
             </button>`;
         })
         .join('');
@@ -755,7 +754,6 @@ async function _refreshStats() {
         const whitelistedEl = $('nsfw-stat-whitelisted');
         const borderlineEl = $('nsfw-stat-borderline');
         const lastEl = $('nsfw-stat-last');
-        const thresholdEl = $('nsfw-threshold-value');
         if (scannedEl)
             scannedEl.textContent = `${counts.scanned ?? 0} / ${counts.totalEligible ?? 0}`;
         if (whitelistedEl) whitelistedEl.textContent = String(counts.whitelisted ?? 0);
@@ -766,7 +764,6 @@ async function _refreshStats() {
             const n = (t.maybe_not || 0) + (t.uncertain || 0) + (t.maybe || 0);
             borderlineEl.textContent = String(n);
         }
-        if (thresholdEl) thresholdEl.textContent = (Number(counts.threshold) || 0).toFixed(2);
 
         // Pull last-scan from the legacy status endpoint (it has the timestamp).
         try {
@@ -780,10 +777,7 @@ async function _refreshStats() {
             const progress = $('nsfw-scan-progress');
             const bar = $('nsfw-scan-progress-bar');
             const scanBtn = $('nsfw-scan-btn');
-            const concurrencyEl = $('nsfw-concurrency-value');
-            if (concurrencyEl && Number.isFinite(s.concurrency)) {
-                concurrencyEl.textContent = String(s.concurrency);
-            }
+            if (scanBtn) scanBtn.disabled = !s.enabled && !s.running;
             if (s.running) {
                 if (progress) progress.classList.remove('hidden');
                 if (bar) {
@@ -822,35 +816,6 @@ async function _refreshStats() {
         _renderTiersPanel(counts);
     } catch (e) {
         console.error('nsfw stats:', e);
-    }
-}
-
-async function _refreshBlocklistStats() {
-    try {
-        const r = await api.get('/api/maintenance/nsfw/blocklist/stats');
-        const countEl = $('nsfw-blocklist-count');
-        const row = $('nsfw-blocklist-stats-row');
-        if (countEl) countEl.textContent = String(r.count ?? 0);
-        // Show the row only when blocklist is enabled.
-        if (row) {
-            const enabled =
-                document
-                    .getElementById('setting-adv-nsfw-blocklist')
-                    ?.classList.contains('active') === true;
-            row.classList.toggle('hidden', !enabled);
-        }
-    } catch {
-        // non-fatal
-    }
-}
-
-async function _clearBlocklist() {
-    try {
-        await api.delete('/api/maintenance/nsfw/blocklist', { confirm: true });
-        showToast(i18nT('maintenance.nsfw.blocklist_cleared', 'Blocklist cleared'), 'success');
-        await _refreshBlocklistStats();
-    } catch (e) {
-        showToast(e.message || 'Clear failed', 'error');
     }
 }
 
@@ -923,10 +888,7 @@ function _setBulkUi(running) {
 async function _bulkAction(kind) {
     if (!view.tier) return;
     const tierLabel = _tierLabel(view.tier);
-    const ftVideoEl = document.getElementById('nsfw-ft-video');
-    const activeFileTypes = ['photo'];
-    if (ftVideoEl?.classList.contains('active')) activeFileTypes.push('video');
-    const body = { tier: view.tier, fileTypes: activeFileTypes };
+    const body = { tier: view.tier, fileTypes: nsfwKinds() };
 
     let url, confirmOpts;
     if (kind === 'delete') {
@@ -1062,38 +1024,6 @@ function _wireWs() {
         _loadList();
     });
 
-    // Live model-download progress — flips the model-status pill into a
-    // "Loading X%" state, then "Ready" / "Error" on completion.
-    ws.on('nsfw_model_downloading', (m) => {
-        const status = String(m?.status || '').toLowerCase();
-        if (status === 'progress' || status === 'download' || m?.progress != null) {
-            const pct = m?.progress != null ? Math.round(Number(m.progress)) : null;
-            _renderModelStatus({
-                state: 'loading',
-                label:
-                    pct != null
-                        ? i18nTf(
-                              'maintenance.nsfw.model_status.loading_pct',
-                              { pct },
-                              `Loading ${pct}%`,
-                          )
-                        : i18nT('maintenance.nsfw.model_status.loading', 'Loading…'),
-                progress: pct,
-                file: m?.file || '',
-            });
-        } else if (status === 'ready' || status === 'done') {
-            _renderModelStatus({
-                state: 'ready',
-                label: i18nT('maintenance.nsfw.model_status.ready', 'Ready'),
-            });
-        } else if (status === 'error') {
-            _renderModelStatus({
-                state: 'error',
-                label: i18nT('maintenance.nsfw.model_status.error', 'Failed'),
-            });
-        }
-    });
-
     // Bulk-delete / whitelist / unwhitelist / reclassify share one
     // `nsfwBulk` tracker, so a single done event covers all four ops.
     // The payload's `op` field tells us which toast to render. The
@@ -1184,314 +1114,6 @@ function _wireWs() {
     });
 }
 
-// Render the model-status pill in the Settings card. `state` drives the
-// dot colour (idle/loading/ready/error) and `label` is the human string.
-const MODEL_STATUS_COLOR = {
-    idle: 'bg-tg-textSecondary',
-    loading: 'bg-tg-orange',
-    ready: 'bg-tg-green',
-    error: 'bg-red-400',
-};
-function _renderModelStatus({ state = 'idle', label = '', progress = null, file = '' } = {}) {
-    const pill = $('nsfw-model-status');
-    const progLine = $('nsfw-model-progress');
-    if (pill) {
-        const dotClass = MODEL_STATUS_COLOR[state] || MODEL_STATUS_COLOR.idle;
-        pill.innerHTML = `
-            <span class="w-1.5 h-1.5 rounded-full ${dotClass}"></span>
-            <span>${escapeHtml(label || i18nT('maintenance.nsfw.model_status.idle', 'Not loaded'))}</span>
-        `;
-    }
-    if (progLine) {
-        if (state === 'loading' && file) {
-            progLine.textContent = i18nTf(
-                'maintenance.nsfw.model_status.loading_file',
-                { file, pct: progress != null ? `${progress}%` : '' },
-                `Downloading ${file} ${progress != null ? `(${progress}%)` : ''}`,
-            );
-        } else if (state === 'ready') {
-            progLine.textContent = i18nT(
-                'maintenance.nsfw.model_status.ready_help',
-                'Weights cached on disk — scans start instantly.',
-            );
-        } else if (state === 'error') {
-            progLine.textContent = i18nT(
-                'maintenance.nsfw.model_status.error_help',
-                'Load failed. Check the realtime log for details, then try a different model id or precision.',
-            );
-        } else {
-            progLine.textContent = '';
-        }
-    }
-}
-
-async function _refreshModelStatus() {
-    try {
-        const r = await api.get('/api/maintenance/nsfw/model-status');
-        const src = r?.sidecar?.sources || {};
-        renderEnvNote(document.getElementById('nsfw-sidecar-env-note'), [
-            src.url === 'env' ? 'TGDL_NSFW_SIDECAR_URL' : null,
-            src.token === 'env' ? 'TGDL_NSFW_API_TOKEN' : null,
-            src.pathMap === 'env' ? 'TGDL_NSFW_PATH_MAP' : null,
-        ]);
-        const state =
-            r?.state === 'ready'
-                ? 'ready'
-                : r?.state === 'loading'
-                  ? 'loading'
-                  : r?.state === 'error'
-                    ? 'error'
-                    : 'idle';
-        const label =
-            state === 'ready'
-                ? i18nT('maintenance.nsfw.model_status.ready', 'Ready')
-                : state === 'loading'
-                  ? i18nT('maintenance.nsfw.model_status.loading', 'Loading…')
-                  : state === 'error'
-                    ? i18nT('maintenance.nsfw.model_status.error', 'Failed')
-                    : i18nT('maintenance.nsfw.model_status.idle', 'Not loaded');
-        _renderModelStatus({
-            state,
-            label,
-            progress: r?.progress?.progress != null ? Math.round(r.progress.progress) : null,
-            file: r?.progress?.file || '',
-        });
-    } catch {
-        _renderModelStatus({ state: 'idle' });
-    }
-}
-
-function _nsfwTransferText(r) {
-    if (r.pathMode === true) {
-        return i18nT(
-            'maintenance.nsfw.sidecar_transfer_path',
-            'path mode (the sidecar reads files, uploads the rest)',
-        );
-    }
-    if (r.transfer === 'upload') {
-        return i18nT('maintenance.nsfw.sidecar_transfer_upload', 'images uploaded to the sidecar');
-    }
-    return i18nT(
-        'maintenance.nsfw.sidecar_transfer_b64',
-        'images sent as base64 (update the sidecar to nsfw-v1.2.0 for raw uploads)',
-    );
-}
-
-async function _onNsfwSidecarTestClick() {
-    const el = document.getElementById('setting-adv-nsfw-sidecar-url');
-    const resultEl = document.getElementById('nsfw-sidecar-test-result');
-    const applyBtn = document.getElementById('nsfw-sidecar-apply-btn');
-    const url = String(el?.value || '').trim();
-    if (!url) {
-        if (resultEl) {
-            resultEl.textContent = i18nT(
-                'maintenance.nsfw.sidecar_test_empty',
-                'Enter a URL first',
-            );
-            resultEl.className = 'text-[11px] mt-1.5 block text-yellow-400';
-        }
-        if (applyBtn) applyBtn.disabled = true;
-        return;
-    }
-    if (resultEl) {
-        resultEl.textContent = i18nT('maintenance.nsfw.sidecar_testing', 'Testing…');
-        resultEl.className = 'text-[11px] mt-1.5 block text-tg-textSecondary';
-    }
-    if (applyBtn) applyBtn.disabled = true;
-    try {
-        const token = String(document.getElementById('nsfw-sidecar-token')?.value || '').trim();
-        const r = await api.post('/api/maintenance/nsfw/sidecar-test', {
-            url,
-            ...(token ? { token } : {}),
-        });
-        const ok = renderSidecarTest(resultEl, r, {
-            url,
-            parts: [r.model, r.device],
-            transferText: _nsfwTransferText(r),
-        });
-        if (applyBtn) applyBtn.disabled = !ok;
-    } catch (e) {
-        if (resultEl) {
-            resultEl.textContent = `✗ ${e?.message || 'error'}`;
-            resultEl.className = 'text-[11px] mt-1.5 block text-red-400';
-        }
-    }
-}
-
-function _onNsfwModeToggle(mode) {
-    const panel = document.getElementById('nsfw-external-panel');
-    for (const b of document.querySelectorAll('#nsfw-mode-toggle .ai-mode-btn')) {
-        b.classList.toggle('active', b.dataset.mode === mode);
-    }
-    if (mode === 'local') {
-        if (panel) panel.classList.add('hidden');
-        _switchNsfwToLocal();
-    } else {
-        if (panel) panel.classList.remove('hidden');
-    }
-}
-
-async function _switchNsfwToLocal() {
-    try {
-        await api.post('/api/config', {
-            advanced: { nsfw: { sidecarUrl: '' } },
-        });
-        const el = document.getElementById('setting-adv-nsfw-sidecar-url');
-        if (el) el.value = '';
-        const resultEl = document.getElementById('nsfw-sidecar-test-result');
-        if (resultEl) resultEl.textContent = '';
-        const applyBtn = document.getElementById('nsfw-sidecar-apply-btn');
-        if (applyBtn) applyBtn.disabled = true;
-        showToast(
-            i18nT('maintenance.nsfw.sidecar_url_cleared', 'Switched to local classifier'),
-            'success',
-        );
-    } catch (e) {
-        showToast(`Switch failed: ${e?.data?.error || e?.message || 'unknown'}`, 'error');
-    }
-}
-
-async function _onNsfwSidecarApply() {
-    const el = document.getElementById('setting-adv-nsfw-sidecar-url');
-    const url = String(el?.value || '').trim();
-    if (!url) return;
-    const tokenEl = document.getElementById('nsfw-sidecar-token');
-    const token = String(tokenEl?.value || '').trim();
-    const pathMap = String(document.getElementById('nsfw-sidecar-pathmap')?.value || '');
-    try {
-        await api.post('/api/config', {
-            // A blank token field keeps the saved token (it's write-only).
-            advanced: {
-                nsfw: { sidecarUrl: url, pathMap, ...(token ? { apiToken: token } : {}) },
-            },
-        });
-        if (token) {
-            syncTokenField(tokenEl, document.getElementById('nsfw-sidecar-token-clear'), true);
-        }
-        showToast(
-            i18nT('maintenance.nsfw.sidecar_url_saved', 'Switched to external classifier'),
-            'success',
-        );
-        _refreshModelStatus();
-    } catch (e) {
-        showToast(`Save failed: ${e?.data?.error || e?.message || 'unknown'}`, 'error');
-    }
-}
-
-async function _onNsfwSidecarClearToken() {
-    try {
-        await api.post('/api/config', { advanced: { nsfw: { apiToken: '' } } });
-        syncTokenField(
-            document.getElementById('nsfw-sidecar-token'),
-            document.getElementById('nsfw-sidecar-token-clear'),
-            false,
-        );
-        showToast(i18nT('maintenance.sidecar.token_cleared', 'Saved token removed'), 'success');
-    } catch (e) {
-        showToast(`Save failed: ${e?.data?.error || e?.message || 'unknown'}`, 'error');
-    }
-}
-
-// Token placeholder, path map and mode toggle from the saved config.
-function _hydrateNsfwSidecar(cfg) {
-    const ns = cfg?.advanced?.nsfw || {};
-    syncTokenField(
-        document.getElementById('nsfw-sidecar-token'),
-        document.getElementById('nsfw-sidecar-token-clear'),
-        ns.apiTokenSet === true,
-    );
-    const pm = document.getElementById('nsfw-sidecar-pathmap');
-    if (pm && document.activeElement !== pm) {
-        pm.value = typeof ns.pathMap === 'string' ? ns.pathMap : '';
-    }
-    _syncNsfwModeToggle();
-}
-
-function _syncNsfwModeToggle() {
-    const urlEl = document.getElementById('setting-adv-nsfw-sidecar-url');
-    const hasUrl = String(urlEl?.value || '').trim().length > 0;
-    const mode = hasUrl ? 'external' : 'local';
-    for (const b of document.querySelectorAll('#nsfw-mode-toggle .ai-mode-btn')) {
-        b.classList.toggle('active', b.dataset.mode === mode);
-    }
-    const panel = document.getElementById('nsfw-external-panel');
-    if (panel) panel.classList.toggle('hidden', !hasUrl);
-}
-
-async function _onPreloadClick() {
-    const btn = $('nsfw-preload-btn');
-    if (!btn) return;
-    btn.disabled = true;
-    const orig = btn.innerHTML;
-    btn.innerHTML = `<i class="ri-loader-4-line animate-spin"></i><span>${escapeHtml(i18nT('common.loading', 'Loading…'))}</span>`;
-    try {
-        const r = await api.post('/api/maintenance/nsfw/preload', {});
-        if (r?.alreadyReady) {
-            showToast(
-                i18nT('maintenance.nsfw.preload.already_ready', 'Model already loaded.'),
-                'info',
-            );
-        } else if (r?.alreadyLoading) {
-            showToast(
-                i18nT(
-                    'maintenance.nsfw.preload.already_loading',
-                    'A preload is already in progress.',
-                ),
-                'info',
-            );
-        } else {
-            showToast(
-                i18nT(
-                    'maintenance.nsfw.preload.started',
-                    'Preload started — progress in the realtime log.',
-                ),
-                'success',
-            );
-        }
-        _renderModelStatus({
-            state: 'loading',
-            label: i18nT('maintenance.nsfw.model_status.loading', 'Loading…'),
-        });
-    } catch (e) {
-        showToast(e?.data?.error || e?.message || 'Preload failed', 'error');
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = orig;
-    }
-}
-
-async function _onCacheClearClick() {
-    const ok = await confirmSheet({
-        title: i18nT('maintenance.nsfw.cache_clear.confirm_title', 'Wipe cached weights?'),
-        message: i18nT(
-            'maintenance.nsfw.cache_clear.confirm_body',
-            'The classifier cache directory will be emptied. The next scan or preload will re-download the model.',
-        ),
-        confirmLabel: i18nT('common.delete', 'Delete'),
-        danger: true,
-    });
-    if (!ok) return;
-    const btn = $('nsfw-cache-clear-btn');
-    if (btn) btn.disabled = true;
-    try {
-        const r = await api.del('/api/maintenance/nsfw/cache');
-        const mb = ((r?.bytes || 0) / (1024 * 1024)).toFixed(1);
-        showToast(
-            i18nTf(
-                'maintenance.nsfw.cache_clear.done',
-                { files: r?.files || 0, mb },
-                `Removed ${r?.files || 0} file(s), ${mb} MB freed.`,
-            ),
-            'success',
-        );
-        _renderModelStatus({ state: 'idle' });
-    } catch (e) {
-        showToast(e?.data?.error || e?.message || 'Wipe failed', 'error');
-    } finally {
-        if (btn) btn.disabled = false;
-    }
-}
-
 // Apply hash state to the view, falling back to the review-queue tier
 // when the URL is bare. Pulled out of init() so popstate can re-run it.
 function _applyHashState() {
@@ -1513,17 +1135,6 @@ function _syncMediaKindButtons() {
         btn.classList.toggle('!text-tg-blue', active);
     });
 }
-
-window._nsfwModeToggle = (mode) => _onNsfwModeToggle(mode);
-window._nsfwSidecarTest = () => _onNsfwSidecarTestClick();
-window._nsfwSidecarApply = () => _onNsfwSidecarApply();
-window._nsfwSidecarClearToken = () => _onNsfwSidecarClearToken();
-window._nsfwSidecarUrlInput = () => {
-    const resultEl = $('nsfw-sidecar-test-result');
-    if (resultEl) resultEl.textContent = '';
-    const applyBtn = $('nsfw-sidecar-apply-btn');
-    if (applyBtn) applyBtn.disabled = true;
-};
 
 export function init() {
     _wireWs();
@@ -1557,10 +1168,6 @@ export function init() {
         $('nsfw-bulk-delete-btn')?.addEventListener('click', () => _bulkAction('delete'));
         $('nsfw-bulk-whitelist-btn')?.addEventListener('click', () => _bulkAction('whitelist'));
         $('nsfw-bulk-reclassify-btn')?.addEventListener('click', () => _bulkAction('reclassify'));
-        $('nsfw-preload-btn')?.addEventListener('click', _onPreloadClick);
-        $('nsfw-cache-clear-btn')?.addEventListener('click', _onCacheClearClick);
-        _syncNsfwModeToggle();
-        $('nsfw-blocklist-clear-btn')?.addEventListener('click', _clearBlocklist);
         $('nsfw-show-whitelisted')?.addEventListener('change', (ev) => {
             view.includeWhitelisted = !!ev.target.checked;
             view.page = 1;
@@ -1649,27 +1256,17 @@ export function init() {
     }
     _applyHashState();
     (async () => {
-        // Hydrate the Settings card inputs from /api/config so the model
-        // id, dtype, threshold, etc. show the persisted values. Same path
-        // the Settings page uses — keeps the two surfaces in lock-step.
-        try {
-            const cfg = await api.get('/api/config');
-            loadAdvanced(cfg);
-            _hydrateNsfwSidecar(cfg);
-        } catch {
-            /* best-effort — input still typeable, autosave still works */
-        }
-        try {
-            setupAutoSave();
-        } catch {}
         // Independent fetches run in parallel so the page renders in one
         // round-trip instead of waiting for each to finish in turn.
         await Promise.all([
             _loadTiersMeta(),
+            loadNsfwSettings(() => {
+                _refreshStats();
+                _refreshHistogram();
+                _loadList();
+            }),
             _refreshStats(),
             _refreshHistogram(),
-            _refreshModelStatus(),
-            _refreshBlocklistStats(),
             (async () => {
                 try {
                     const s = await api.get('/api/maintenance/nsfw/v2/bulk/status');

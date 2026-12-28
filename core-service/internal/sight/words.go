@@ -34,7 +34,7 @@ type reader struct {
 	wordsScale []float32
 	places     []float32
 	first      neural.Norm
-	layers     []layer
+	layers     []neural.Layer
 	end        [2]neural.Linear
 }
 
@@ -47,7 +47,7 @@ func newReader(t *neural.Tensors) (*reader, error) {
 	r := &reader{
 		pieces: make(map[string]int32, len(all)), scores: t.Floats("pieces_score", len(all)),
 		words: t.Raw("words", len(all), width/2), wordsScale: t.Floats("words_scale", len(all)),
-		places: t.Floats("places", 514, width), first: t.Norm("first", width), layers: layersOf(t, "layers."),
+		places: t.Floats("places", 514, width), first: t.Norm("first", width), layers: neural.Layers(t, width, heads, least),
 		end: [2]neural.Linear{t.Turn("end.0", width, middleWidth), t.Turn("end.1", middleWidth, Size)},
 	}
 	if t.Err != nil {
@@ -134,7 +134,7 @@ func (r *reader) read(n neural.Workers, text string) []float32 {
 	}
 	x = r.first.Apply(x)
 	for i := range r.layers {
-		x = r.layers[i].after(n, x)
+		x = r.layers[i].After(n, x)
 	}
 	mean := make([]float32, width)
 	for i := range pieces {

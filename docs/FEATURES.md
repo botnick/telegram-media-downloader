@@ -11,7 +11,7 @@ Telegram Media Downloader signs in as **your own Telegram account** (MTProto,
 through [gotd](https://gotd.dev/)), so it can save media from every channel,
 group, forum topic and private chat that account can read. Everything runs on
 your machine in one `tgdl-server` process with the dashboard built in; face
-recognition and NSFW scoring use optional companion containers.
+recognition uses an optional companion container.
 
 This page lists what the current 3.x release (3.11) does. Detailed guides:
 
@@ -20,7 +20,7 @@ This page lists what the current 3.x release (3.11) does. Detailed guides:
 | [Backup](BACKUP.md) | Local, S3, SFTP, FTP/FTPS, Google Drive and Dropbox destinations, encrypted archives, whole-app backup and restore in the dashboard, offline restore |
 | [Cluster mode](CLUSTER.md) | Pairing several instances into one library |
 | [Forward queue](GO-FORWARD-QUEUE.md) | How forwards are queued, retried, paced and recovered after a restart |
-| [AI: faces, NSFW and previews](AI.md) | Seekbar previews, the `tgdl-nsfw` and `tgdl-faces` sidecars |
+| [AI: faces, NSFW and previews](AI.md) | Seekbar previews, NSFW review and the `tgdl-faces` sidecar |
 | [API reference](API.md) | HTTP and WebSocket endpoints of the dashboard |
 
 ## Downloading
@@ -255,8 +255,8 @@ Details and setup: [AI: faces, NSFW and previews](AI.md).
   server.
 - **Seekbar previews** built in the server, automatically after each video
   download (on by default) and from Maintenance → Seekbar.
-- **NSFW scanning and review** through the `tgdl-nsfw` container
-  (`TGDL_NSFW_SIDECAR_URL`): scan, auto-check of new downloads, review tiers,
+- **[NSFW scanning and review](AI.md#nsfw-review)**, built in, no graphics card,
+  no picture leaves the server: scan, auto-check of new downloads, review tiers,
   bulk delete and whitelist, hash blocklist.
 - **Face recognition** through the `tgdl-faces` container
   (`FACES_SERVICE_URL` or `TGDL_FACES_SIDECAR_URL`): scan, background
@@ -367,8 +367,6 @@ do them. Saved settings are kept, so nothing is lost if they return.
 - **Local face sidecar**: 2.x could download and start a `tgdl-faces` binary
   by itself. 3.x needs a running `tgdl-faces` container (or `python -m
   tgdl_faces`) and its URL. See [AI](AI.md#not-available-in-3x).
-- **Built-in NSFW model**: NSFW scoring always needs the `tgdl-nsfw`
-  container.
 - **Face crops from WebP images and videos** show a blank tile.
 - **Semantic search and auto-tags** (removed in 2.16).
 - **Cluster**: LAN discovery, relay through a third peer, backup peer and

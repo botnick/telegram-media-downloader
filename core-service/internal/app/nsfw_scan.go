@@ -19,7 +19,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/botnick/telegram-media-downloader/core-service/internal/frames"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/nsfw"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/seekbar"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
@@ -75,7 +77,8 @@ func (a *App) startNSFWScan(cfg nsfwConfig) error {
 }
 
 func (a *App) runNSFWScan(ctx context.Context, cfg nsfwConfig) {
-	a.logf("NSFW scan starting: sidecar=%s fileTypes=%s threshold=%.2f concurrency=%d", cfg.Sidecar.URL, strings.Join(cfg.FileTypes, ","), cfg.Threshold, cfg.Concurrency)
+	defer a.nsfw.eye.Rest()
+	a.logf("NSFW scan starting: model=%s sidecar=%s fileTypes=%s threshold=%.2f concurrency=%d", cfg.Model, cfg.Sidecar.URL, strings.Join(cfg.FileTypes, ","), cfg.Threshold, cfg.Concurrency)
 	var scanErr error
 	if base, err := a.nsfwStats(ctx, cfg); err == nil {
 		a.nsfwUpdate(func(s *nsfwScanState) {
@@ -85,7 +88,7 @@ func (a *App) runNSFWScan(ctx context.Context, cfg nsfwConfig) {
 	} else {
 		scanErr = err
 	}
-	if scanErr == nil {
+	if scanErr == nil && !cfg.builtIn() {
 		if h := a.nsfw.client.Health(ctx); ctx.Err() != nil {
 			scanErr = ctx.Err()
 		} else if !h.OK {
@@ -246,7 +249,11 @@ func (a *App) nsfwUpdate(fn func(*nsfwScanState), force bool) {
 // missing or undecodable) and an error when the sidecar itself failed.
 func (a *App) nsfwClassifyRow(ctx context.Context, cfg nsfwConfig, row nsfwRow) (*float64, error) {
 	if row.fileType == "video" {
-		return a.nsfwClassifyVideo(ctx, cfg, row.id)
+		score, err := a.nsfwClassifyVideo(ctx, cfg, row.id)
+		if errors.Is(err, errNSFWNoSprite) && cfg.builtIn() {
+			return a.nsfwWatchVideo(ctx, cfg, row)
+		}
+		return score, err
 	}
 	name, ok := a.nsfwMediaName(row.path)
 	if !ok {
@@ -257,6 +264,13 @@ func (a *App) nsfwClassifyRow(ctx context.Context, cfg nsfwConfig, row nsfwRow) 
 		return nil, nil
 	}
 	f.Close()
+	if cfg.builtIn() {
+		img, err := openPicture(ctx, filepath.Join(a.downloadsDir, name), seekbar.FFmpegPath())
+		if err != nil {
+			return nil, ctx.Err()
+		}
+		return a.nsfwLook(img)
+	}
 	return a.nsfw.client.Classify(ctx, nsfw.Image{
 		Path: filepath.Join(a.downloadsDir, name),
 		Load: func() ([]byte, error) {
@@ -289,8 +303,63 @@ func (a *App) nsfwMediaName(stored string) (string, bool) {
 	return name, err == nil
 }
 
-// nsfwClassifyVideo scores a video from tiles of its seekbar sprite: the
-// sidecar gets each tile as JPEG bytes and the top-3 mean is stored.
+// nsfwLook scores a picture with the built-in model.
+func (a *App) nsfwLook(img image.Image) (*float64, error) {
+	threads := 0
+	if a.speech != nil && a.speech.busy() {
+		threads = 1
+	}
+	score, err := a.nsfw.eye.Score(img, threads)
+	return &score, err
+}
+
+// nsfwWatchVideo has the built-in model look at frames of a video that has no
+// seekbar sprite.
+func (a *App) nsfwWatchVideo(ctx context.Context, cfg nsfwConfig, row nsfwRow) (*float64, error) {
+	name, ok := a.nsfwMediaName(row.path)
+	ffmpeg := seekbar.FFmpegPath()
+	if !ok || ffmpeg == "" {
+		return nil, errNSFWNoSprite
+	}
+	f, err := openMedia(a.downloadsDir, name)
+	if err != nil {
+		return nil, nil
+	}
+	f.Close()
+	path := filepath.Join(a.downloadsDir, name)
+	length, err := seekbar.ProbeDuration(ctx, path)
+	if err != nil {
+		length = 0 // unknown; ffmpeg decides whether the file is readable
+	}
+	video, err := frames.Open(ctx, ffmpeg, path, length, frames.Pick{Side: 640, Every: 1, Most: cfg.VideoMaxTiles})
+	if err != nil {
+		return nil, ctx.Err()
+	}
+	defer video.Close()
+	var scores []float64
+	for {
+		img, _, err := video.Next()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			break // the end, or a file that cannot be read from here on
+		}
+		score, err := a.nsfwLook(img)
+		if err != nil {
+			return nil, err
+		}
+		scores = append(scores, *score)
+	}
+	if len(scores) == 0 {
+		return nil, nil
+	}
+	v := nsfw.TopKMean(scores)
+	return &v, nil
+}
+
+// nsfwClassifyVideo scores a video from tiles of its seekbar sprite and
+// stores the top-3 mean.
 func (a *App) nsfwClassifyVideo(ctx context.Context, cfg nsfwConfig, id int64) (*float64, error) {
 	var spritePath, metaPath, format string
 	err := a.db.Reader.QueryRowContext(ctx, `SELECT sprite_path, meta_path, COALESCE(format,'') FROM seekbar_sprites WHERE download_id = ?`, id).Scan(&spritePath, &metaPath, &format)
@@ -330,7 +399,14 @@ func (a *App) nsfwClassifyVideo(ctx context.Context, cfg nsfwConfig, id int64) (
 	tiles := nsfw.SpriteTiles(sheet, nsfw.Sprite{Cols: m.Cols, Rows: m.Rows, TileW: m.TileW, TileH: m.TileH, Frames: m.Frames}, nsfw.SampleTiles(m.Frames, cfg.VideoMaxTiles))
 	var scores []float64
 	for _, tile := range tiles {
-		score, err := a.nsfw.client.ClassifyBytes(ctx, tile)
+		var score *float64
+		if cfg.builtIn() {
+			if err = ctx.Err(); err == nil {
+				score, err = a.nsfwLook(tile)
+			}
+		} else {
+			score, err = a.nsfw.client.ClassifyBytes(ctx, nsfw.JPEG(tile))
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -400,6 +476,7 @@ func (a *App) queueNSFW(id int64, key string) {
 }
 
 func (a *App) drainNSFW() {
+	defer a.nsfw.eye.Rest()
 	ctx := a.ctx
 	for {
 		var job nsfwJob
@@ -474,7 +551,7 @@ func (a *App) nsfwAutoScan(ctx context.Context, job nsfwJob) error {
 			return nil
 		}
 	}
-	if !cfg.Enabled || cfg.Sidecar.URL == "" {
+	if !cfg.Enabled {
 		return nil
 	}
 	score, err := a.nsfwClassifyRow(ctx, cfg, row)

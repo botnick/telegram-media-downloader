@@ -1,6 +1,7 @@
 package nsfw
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -288,7 +289,7 @@ func TestSpriteTilesAndAggregation(t *testing.T) {
 	if len(tiles) != 2 {
 		t.Fatalf("tiles=%d", len(tiles))
 	}
-	img, format, err := image.Decode(strings.NewReader(string(tiles[1])))
+	img, format, err := image.Decode(bytes.NewReader(JPEG(tiles[1])))
 	if err != nil || format != "jpeg" || img.Bounds().Dx() != 10 || img.Bounds().Dy() != 10 {
 		t.Fatalf("tile decode: %v %s %v", err, format, img.Bounds())
 	}

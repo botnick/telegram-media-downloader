@@ -26,6 +26,11 @@ func ReadTensors(path string) (*Tensors, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ParseTensors(raw)
+}
+
+// ParseTensors reads a file that is in memory, which has to stay there.
+func ParseTensors(raw []byte) (*Tensors, error) {
 	damaged := errors.New("the model file is damaged")
 	if len(raw) < 8 {
 		return nil, damaged

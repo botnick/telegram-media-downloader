@@ -1034,18 +1034,18 @@ without it. See [AI](AI.md).
 
 ## NSFW review
 
-Scanning needs the `tgdl-nsfw` sidecar (`TGDL_NSFW_SIDECAR_URL`); without it,
-scan and preload answer `503 NSFW_SIDECAR_REQUIRED`. See [AI](AI.md#nsfw-review-with-the-tgdl-nsfw-sidecar).
+Files are scored by the server itself, or by the `tgdl-nsfw` container when it
+is set up; `builtIn` in the status says which. See [AI](AI.md#nsfw-review).
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| `GET` | `/api/maintenance/nsfw/status` | Admin | Settings, sidecar state and scan progress. |
+| `GET` | `/api/maintenance/nsfw/status` | Admin | Settings, `builtIn`, `model` and scan progress. |
 | `POST` | `/api/maintenance/nsfw/scan` | Admin | Score unscanned files. |
 | `POST` | `/api/maintenance/nsfw/scan/cancel` | Admin | Cancel the scan. |
-| `POST` | `/api/maintenance/nsfw/preload` | Admin | Ask the sidecar to load its model. |
-| `GET` | `/api/maintenance/nsfw/model-status` | Admin | Model state on the sidecar. |
+| `POST` | `/api/maintenance/nsfw/preload` | Admin | Check that the container has its model loaded; the built-in one always is. |
+| `GET` | `/api/maintenance/nsfw/model-status` | Admin | `builtIn` and the state of the model. |
 | `POST` | `/api/maintenance/nsfw/sidecar-test` | Admin | Test a sidecar URL and token. |
-| `DELETE` | `/api/maintenance/nsfw/cache` | Admin | Kept for 2.x; the model cache lives on the sidecar, so nothing is removed. |
+| `DELETE` | `/api/maintenance/nsfw/cache` | Admin | Kept for 2.x; there is no model cache on the server, so nothing is removed. |
 | `GET` | `/api/maintenance/nsfw/results` | Admin | The 2.x candidate list: scored files below `threshold` that are not whitelisted. |
 | `POST` | `/api/maintenance/nsfw/delete` | Admin | Delete chosen files. |
 | `POST` | `/api/maintenance/nsfw/whitelist` | Admin | Whitelist chosen files. |

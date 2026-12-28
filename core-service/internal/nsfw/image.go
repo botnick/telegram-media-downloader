@@ -80,9 +80,9 @@ func SampleTiles(frames, limit int) []int {
 	return out
 }
 
-// SpriteTiles cuts the given tiles out of a decoded sprite sheet and encodes
-// each as JPEG. Tiles outside the sheet are skipped.
-func SpriteTiles(sheet image.Image, s Sprite, indices []int) [][]byte {
+// SpriteTiles cuts the given tiles out of a decoded sprite sheet. Tiles
+// outside the sheet are skipped.
+func SpriteTiles(sheet image.Image, s Sprite, indices []int) []image.Image {
 	b := sheet.Bounds()
 	if s.Cols <= 0 || s.Rows <= 0 || s.TileW <= 0 {
 		return nil
@@ -94,7 +94,7 @@ func SpriteTiles(sheet image.Image, s Sprite, indices []int) [][]byte {
 	if tileH <= 0 {
 		return nil
 	}
-	var out [][]byte
+	var out []image.Image
 	for _, i := range indices {
 		x0 := b.Min.X + (i%s.Cols)*s.TileW
 		y0 := b.Min.Y + (i/s.Cols)*tileH
@@ -104,12 +104,18 @@ func SpriteTiles(sheet image.Image, s Sprite, indices []int) [][]byte {
 		}
 		tile := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
 		draw.Draw(tile, tile.Bounds(), sheet, r.Min, draw.Src)
-		var buf bytes.Buffer
-		if jpeg.Encode(&buf, tile, &jpeg.Options{Quality: 85}) == nil {
-			out = append(out, buf.Bytes())
-		}
+		out = append(out, tile)
 	}
 	return out
+}
+
+// JPEG is a tile as the sidecar takes it, nil when that fails.
+func JPEG(tile image.Image) []byte {
+	var buf bytes.Buffer
+	if jpeg.Encode(&buf, tile, &jpeg.Options{Quality: 85}) != nil {
+		return nil
+	}
+	return buf.Bytes()
 }
 
 // TopKMean is the 2.x video aggregation: the mean of the three highest tile

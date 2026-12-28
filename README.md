@@ -201,10 +201,8 @@ examples: [Install and deploy](docs/DEPLOY.md).
 - Icons, fonts and viewers come from your own server, not from public sites
 - CSP and security headers; `TRUST_PROXY` for reverse proxies
 
-**AI (optional):** seekbar previews are built into the server. Face
-recognition and NSFW scanning run in the optional `tgdl-faces` and
-`tgdl-nsfw` containers (a commented `tgdl-nsfw` service is in the compose
-files). See [AI: faces, NSFW and previews](docs/AI.md).
+**AI (optional):** seekbar previews and the check for adult content are built
+into the server. Face recognition runs in the optional `tgdl-faces` container. See [AI: faces, NSFW and previews](docs/AI.md).
 
 ## Dashboard
 
@@ -246,6 +244,12 @@ files). See [AI: faces, NSFW and previews](docs/AI.md).
   <tr>
     <td align="center"><b>Search by picture</b> — describe a photo in your own language and find it</td>
     <td align="center"><b>More like this</b> — other files that show the same kind of thing</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/nsfw-review.webp" alt="NSFW review: how many files were checked, their scores in five groups and the files of one group"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Check for adult content</b> — built in, without a graphics card, and no picture leaves your server</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/pick-from-telegram.webp" alt="Pick from Telegram: thumbnails of a chat with several ticked for download"></td>
@@ -588,7 +592,7 @@ and restores it from the dashboard. See
 | [Cluster mode](docs/CLUSTER.md) | Pairing several instances |
 | [Forward queue](docs/GO-FORWARD-QUEUE.md) | Auto-forward jobs, retries, FloodWait, restart recovery |
 | [Small hosts](docs/LOW-MEMORY-BUILDS.md) | Raspberry Pi and other 1 GiB hosts, building the image with little memory |
-| [AI: faces, NSFW and previews](docs/AI.md) | Seekbar previews and the face and NSFW sidecars |
+| [AI: faces, NSFW and previews](docs/AI.md) | Seekbar previews, NSFW review and the face sidecar |
 | [API reference](docs/API.md) | HTTP and WebSocket endpoints |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Common problems and fixes |
 | [Architecture](docs/ARCHITECTURE.md) | How the server is built |

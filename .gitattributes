@@ -17,6 +17,7 @@
 *.woff binary
 *.woff2 binary
 *.onnx binary
+*.safetensors binary
 *.tar.gz binary
 
 # Generated / vendored — collapsed in diffs, excluded from language stats.

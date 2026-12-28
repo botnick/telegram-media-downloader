@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -18,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/botnick/telegram-media-downloader/core-service/internal/nsfw"
+	"github.com/botnick/telegram-media-downloader/core-service/internal/seekbar"
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
@@ -153,7 +156,7 @@ func (h *nsfwHarness) score(id int64) (sql.NullFloat64, sql.NullInt64) {
 
 func waitEvent(t *testing.T, events <-chan ws.Event, kind string) ws.Event {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(2 * time.Minute)
 	for {
 		select {
 		case ev := <-events:
@@ -166,30 +169,51 @@ func waitEvent(t *testing.T, events <-chan ws.Event, kind string) ws.Event {
 	}
 }
 
-func TestNSFWWithoutSidecarExplainsWhatToConfigure(t *testing.T) {
-	h := newNSFWHarness(t, map[string]any{"enabled": true})
+func TestNSFWBuiltIn(t *testing.T) {
+	h := newNSFWHarness(t, map[string]any{"enabled": true, "fileTypes": []any{"photo", "video"}, "videoMaxTiles": 3.0})
 	h.addFile(1, "photo", "a.jpg", "x", "")
 	if _, err := h.a.db.Writer.Exec(`UPDATE downloads SET nsfw_score = 0.2, nsfw_checked_at = 1 WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
+	var picture bytes.Buffer
+	if err := jpeg.Encode(&picture, image.NewGray(image.Rect(0, 0, 60, 90)), nil); err != nil {
+		t.Fatal(err)
+	}
+	h.addFile(2, "photo", "b.jpg", picture.String(), "")
+	h.addFile(3, "photo", "broken.jpg", "no picture", "")
+	h.addFile(4, "video", "c.mp4", "no video", "")
+	ffmpeg := seekbar.FFmpegPath()
+	if ffmpeg != "" { // looked at although it has no sprite
+		if out, err := exec.Command(ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10:duration=4", "-c:v", "mpeg4", filepath.Join(h.data, "downloads", "g", "c.mp4")).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
 	code, status := h.call(http.MethodGet, "/api/maintenance/nsfw/status", nil)
-	if code != 200 || status["sidecarConfigured"] != false || status["code"] != nsfwSidecarCode || status["error"] != nsfwSidecarMessage || status["candidates"] != 1.0 {
+	if code != 200 || status["builtIn"] != true || status["sidecarConfigured"] != false || status["error"] != nil || status["model"] != nsfw.Model || status["candidates"] != 1.0 {
 		t.Fatalf("status %d %v", code, status)
 	}
-	for _, route := range []struct{ method, path string }{
-		{http.MethodPost, "/api/maintenance/nsfw/scan"},
-		{http.MethodPost, "/api/maintenance/nsfw/preload"},
-		{http.MethodDelete, "/api/maintenance/nsfw/cache"},
-	} {
-		code, body := h.call(route.method, route.path, map[string]any{})
-		if code != http.StatusServiceUnavailable || body["code"] != nsfwSidecarCode {
-			t.Fatalf("%s %s = %d %v", route.method, route.path, code, body)
+	client := h.a.hub.Add("admin")
+	defer h.a.hub.Remove(client)
+	if code, body := h.call(http.MethodPost, "/api/maintenance/nsfw/scan", map[string]any{}); code != 200 {
+		t.Fatalf("scan = %d %v", code, body)
+	}
+	waitEvent(t, client.Events(), "nsfw_done")
+	for id := int64(2); id <= 4; id++ {
+		score, checked := h.score(id)
+		if id == 4 && ffmpeg == "" {
+			continue
+		}
+		if !checked.Valid || score.Valid != (id != 3) || score.Float64 > 0.5 {
+			t.Errorf("file %d: %v %v", id, score, checked)
 		}
 	}
 	code, model := h.call(http.MethodGet, "/api/maintenance/nsfw/model-status", nil)
 	sidecar, _ := model["sidecar"].(map[string]any)
-	if code != 200 || model["code"] != nsfwSidecarCode || sidecar["configured"] != false {
+	if code != 200 || model["ready"] != true || model["builtIn"] != true || sidecar["configured"] != false {
 		t.Fatalf("model-status %d %v", code, model)
+	}
+	if _, err := h.a.db.Writer.Exec(`DELETE FROM downloads WHERE id > 1`); err != nil {
+		t.Fatal(err)
 	}
 	// Review still works on rows scored earlier.
 	code, tiers := h.call(http.MethodGet, "/api/maintenance/nsfw/v2/tiers", nil)

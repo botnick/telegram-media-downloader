@@ -14,7 +14,7 @@ the binary and runs only in the browser. The build does not need npm, a bundler
 or generated source outside the Go module. ffmpeg (with ffprobe) is the only
 external program the server runs: thumbnails, seekbar previews and MP4
 faststart. The optional `tgdl-faces` and `tgdl-nsfw` sidecars are called over
-HTTP.
+HTTP; the server has an NSFW model of its own.
 
 ```mermaid
 flowchart LR
@@ -43,7 +43,7 @@ flowchart LR
 | `webassets/public` | Browser ES modules, prebuilt styles and static pages embedded in the binary |
 | `backup`, `cluster`, `rescue` | Backups and offline restore, peer pairing and catalog sync, rescue retention |
 | `thumbs`, `faststart`, `seekbar`, `jobs` | Thumbnails, MP4 faststart rewrites, seekbar sprites and tracked background jobs |
-| `nsfw` | Client for the `tgdl-nsfw` sidecar (the faces client lives in `app`) |
+| `nsfw` | The built-in NSFW model, and the client for the `tgdl-nsfw` sidecar (the faces client lives in `app`) |
 
 The `front`, `dbscan` and `seekbar` packages started in `tgdl-core`, the 2.x
 Go helper, and are now part of the server. The only application build and

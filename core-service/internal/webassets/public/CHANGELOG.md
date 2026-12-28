@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.69.0] — 2026-12-28
+### Added
+- **The check for adult content is built in.** **Maintenance → NSFW review** needs no container, no download and no graphics card any more: switch on **Check for adult content** and press **Scan**. The model ([nsfw-image-detection-384](https://huggingface.co/Marqo/nsfw-image-detection-384) by Marqo, Apache 2.0) is 6 MB and part of the program, and no picture leaves the server. Long pictures are looked at from end to end, and videos also when they have no hover preview yet. A server that has the address of a `tgdl-nsfw` container keeps using it, and scores made earlier stay.
+### Changed
+- The settings of NSFW review are one plain list below the files, saved as you change them. Gone are the fields without effect in 3.x: model name, precision, preload and wiping the cache.
+- `GET /api/maintenance/nsfw/status` and `/model-status` have `builtIn`. Scan, preload and cache no longer answer `503 NSFW_SIDECAR_REQUIRED`.
+- If NSFW review was switched on without a container, new downloads are scored from now on.
+- Service worker cache version `v369000`.
+
 ## [3.68.0] — 2026-12-28
 ### Added
 - **Info files for Jellyfin and Kodi.** **Settings → Download → Info files for Jellyfin and Kodi** (`download.infoFiles`, off by default) puts a small `.nfo` file beside each video with its title, caption, post date, chat and hashtags, and an `.srt` with subtitles when its speech was turned into text. Your media server then shows the videos by what they are instead of by file name. The files follow a video that is renamed, archived, edited on Telegram or deleted, also for the videos already here; files you put there yourself are never touched, and switching it off removes ours.

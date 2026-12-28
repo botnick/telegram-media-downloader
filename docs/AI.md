@@ -1,6 +1,6 @@
 ---
 title: "AI: faces, NSFW and previews"
-description: "Face recognition and NSFW review through the tgdl-faces and tgdl-nsfw containers, plus built-in video seekbar previews: setup, settings and limits."
+description: "Built-in NSFW review and video seekbar previews, and face recognition through the tgdl-faces container: setup, settings and limits."
 parent: Features
 nav_order: 3
 ---
@@ -8,9 +8,9 @@ nav_order: 3
 # AI: faces, NSFW and previews
 
 Since 3.3 the analysis features of 2.x work again. Video seekbar previews are
-made inside `tgdl-server` with ffmpeg. Face recognition and NSFW scoring run
-in two optional companion containers, `tgdl-faces` and `tgdl-nsfw`, that the
-server calls over HTTP. Results made by 2.x (people, faces, NSFW scores,
+made inside `tgdl-server` with ffmpeg, and since 3.69 it also scores NSFW
+pictures itself. Face recognition runs in an optional companion container,
+`tgdl-faces`, that the server calls over HTTP. Results made by 2.x (people, faces, NSFW scores,
 sprites) are reused as they are.
 
 Semantic search and auto-tagging were removed in 2.16 and are not part of 3.x
@@ -21,14 +21,14 @@ Semantic search and auto-tagging were removed in 2.16 and are not part of 3.x
 | Feature | Runs in | Needs | Default |
 |---|---|---|---|
 | **Seekbar previews** (hover thumbnails on the video scrub bar) | `tgdl-server` (since 3.2.0) | ffmpeg and ffprobe (in the Docker image) | On: `advanced.seekbar.enabled` and `autoOnDownload` default to `true` |
-| **NSFW scoring and review** | `tgdl-nsfw` container (since 3.2.0) | `TGDL_NSFW_SIDECAR_URL` or the External URL on the NSFW page | Off: scores new downloads only with `advanced.nsfw.enabled` |
+| **NSFW scoring and review** | `tgdl-server` (since 3.69.0), or the `tgdl-nsfw` container | Nothing | Off: scores new downloads only with `advanced.nsfw.enabled` |
 | **Face detection, people** | `tgdl-faces` container (since 3.3.0) | `FACES_SERVICE_URL`, `TGDL_FACES_SIDECAR_URL` or the External URL under Safety & AI → Faces | Off: `advanced.ai.enabled` |
 | **Thumbnails** (for comparison) | `tgdl-server` | ffmpeg | On |
 | Semantic search, auto tags | — | — | Removed in 2.16 |
 
-Without a sidecar the matching page says so instead of failing: the review
-pages still show, edit and delete what is already in the database, and only
-scanning needs the sidecar.
+Without its sidecar the Faces page says so instead of failing: it still shows,
+edits and deletes what is already in the database, and only scanning needs the
+sidecar.
 
 ## Seekbar previews
 
@@ -62,13 +62,51 @@ the host, that file is decoded on the CPU instead. In Docker, pass the device
 through (for example `/dev/dri` for VAAPI/QSV, as the Synology compose file
 does).
 
-## NSFW review with the tgdl-nsfw sidecar
+## NSFW review
 
-The Go server has no built-in classifier. It sends images to the `tgdl-nsfw`
-container (source in `nsfw-service/`, image `ghcr.io/botnick/tgdl-nsfw`,
-model `AdamCodd/vit-base-nsfw-detector`) over HTTP.
+A score from 0 to 1 says how likely a photo or video is for adults only. The
+server works it out itself: no container, no download and no graphics card, and
+no picture leaves it. Switch on **Maintenance → NSFW review → Check for adult
+content** (`advanced.nsfw.enabled`); new files are scored as they arrive, and
+**Scan** scores the ones already here.
 
-### Run it
+![NSFW review with the built-in check](screenshots/nsfw-review.webp)
+
+The model is
+[nsfw-image-detection-384](https://huggingface.co/Marqo/nsfw-image-detection-384)
+by Marqo (Apache 2.0), rounded to 8 bits and packed into the program
+(`tools/nsfw-model/pack.py`, 6 MB). It was trained on photos,
+drawings, memes and generated pictures. A photo takes about a tenth of a second on
+four threads of a recent desktop processor. While speech is turned into text it
+uses one thread. It can be wrong: soft shapes in skin
+colours, for example, can score high. Look before you delete.
+
+### What it does
+
+- **Scan** scores every unscanned row whose type is in `fileTypes` (photos by
+  default) and can be cancelled. A missing or unreadable file is marked checked
+  with no score.
+- **Long pictures** are looked at from end to end in up to three squares; the
+  highest score counts.
+- **Videos** (switch *Videos, too*) are scored from tiles of their seekbar
+  sprite, up to `videoMaxTiles`, or from frames of the file when there is no
+  sprite. The score is the mean of the three highest.
+- **New downloads** are scored in the background. Downloads never wait for it;
+  what it cannot keep up with is left for the next scan.
+- **Keep deleted files out** (`blocklistEnabled`): a download whose SHA-256
+  matches a file deleted from the review page is deleted again.
+- **Review**: tiers by score, histogram, bulk delete, whitelist and
+  un-whitelist, and reclassify, which clears the scores of a tier for the next scan.
+
+Scores made earlier by the container or by 2.x stay as they are.
+
+### With the tgdl-nsfw container
+
+Before 3.69 this container was needed, and it still works: a server that has
+its address keeps using it. It runs a larger model
+(`AdamCodd/vit-base-nsfw-detector`, or any other set with `TGDL_NSFW_MODEL`)
+and can use a graphics card. Source: `nsfw-service/`, image
+`ghcr.io/botnick/tgdl-nsfw`.
 
 The bundled `docker-compose.yml` and `docker-compose.synology.yml` contain a
 commented `tgdl-nsfw` service. Uncomment it (and the `volumes:` block at the
@@ -80,38 +118,21 @@ TGDL_NSFW_SIDECAR_URL=http://tgdl-nsfw:8012
 ```
 
 and run `docker compose up -d`. The first start downloads the model, which
-takes a few minutes. Open **Maintenance → NSFW review** and press **Test**.
+takes a few minutes.
 
 On another machine (for example a GPU box, image tag `gpu-latest`), run the
-container there, set `TGDL_NSFW_API_TOKEN` on it, and point
-`TGDL_NSFW_SIDECAR_URL` (or the External URL on the NSFW page,
-`advanced.nsfw.sidecarUrl`) at it. The environment variable wins over the
-dashboard value.
+container there, set `TGDL_NSFW_API_TOKEN` on it, choose **Where it runs → In a
+container of its own**, enter the address, press **Test** and then **Use this
+address** (`advanced.nsfw.sidecarUrl`). The environment variable wins over the
+dashboard value. Choose **On this server** to go back.
 
-### What it does
-
-Without a URL, scan and preload answer `503` with code
-`NSFW_SIDECAR_REQUIRED`; the review page still shows, whitelists and deletes
-rows that already have a score.
-
-- **Scan** scores every unscanned row whose type is in `fileTypes` (photos by
-  default). It runs `concurrency` requests at a time (1–4) and can be
-  cancelled. A missing or unreadable file is marked checked with no score. If
-  the sidecar is down or rejects the token, the scan stops and leaves the
-  remaining rows for the next run.
-- **Videos** are scored from tiles of their seekbar sprite (up to
-  `videoMaxTiles`). The score is the mean of the three highest tiles. A video
-  without a sprite is skipped and stays unscanned until its sprite exists.
-- **New downloads** are scored in the background when `advanced.nsfw.enabled`
-  is on. With `blocklistEnabled`, a download whose SHA-256 matches a file
-  deleted from the review page is deleted again. Downloads never wait for the
-  sidecar. When it can't keep up, the next scan catches up.
-- **Review**: tiers by score, histogram, bulk delete, whitelist and
-  un-whitelist, reclassify, model preload and the hash blocklist.
+- It gets `concurrency` pictures at a time (1–4). If it is down or rejects the
+  token, the scan stops and leaves the remaining rows for the next run.
+- A video without a seekbar sprite stays unscanned until its sprite exists.
 - **Transfer:** the server first sends the file path (rewritten through
-  `TGDL_NSFW_PATH_MAP` / `pathMap`). If the sidecar can't read it, the server
+  `TGDL_NSFW_PATH_MAP` / `pathMap`). If the container can't read it, the server
   uploads the image bytes. Path mode is optional and only saves bandwidth: it
-  needs the downloads folder mounted in the sidecar and `TGDL_NSFW_ALLOW_ROOTS`
+  needs the downloads folder mounted in the container and `TGDL_NSFW_ALLOW_ROOTS`
   set there.
 
 ## Face recognition with the tgdl-faces sidecar
@@ -173,7 +194,7 @@ dashboard's External URL (`advanced.ai.faces.sidecarUrl`), then
 | Block | Main keys | Used for |
 |---|---|---|
 | `advanced.seekbar` | `enabled`, `autoOnDownload`, `intervalSec`, `tileWidth`, `columns`, `maxTiles`, `format`, `quality`, `concurrency`, `maxRetries`, `overwrite`, `hwaccel` | Built-in sprite generation |
-| `advanced.nsfw` | `enabled`, `threshold` (0.1–0.99, default 0.6), `fileTypes`, `concurrency`, `batchSize`, `videoMaxTiles`, `sidecarUrl`, `apiToken`, `pathMap`, `blocklistEnabled` | NSFW sidecar |
+| `advanced.nsfw` | `enabled`, `threshold` (0.1–0.99, default 0.6), `fileTypes`, `concurrency`, `batchSize`, `videoMaxTiles`, `sidecarUrl`, `apiToken`, `pathMap`, `blocklistEnabled` | NSFW review |
 | `advanced.ai` | `enabled`, `faceClustering`, `autoScan`, `autoScanIntervalMs`, `autoScanBatchSize`, `faces.*` (`sidecarUrl`, `sidecarToken`, `pathMap`, `scanVideos`, `detectorModel`, `providers`, `minDetectionScore`, `minFaceSizePx`, `epsilon`, `minPoints`, …) | Faces sidecar and clustering |
 | `advanced.thumbs` | `autoOnDownload`, `warnMisses`, `hwaccel` | Thumbnails |
 
@@ -187,7 +208,7 @@ configuration. The environment variables are listed in
 | Folder | Image | Default port | Used by 3.x |
 |---|---|---|---|
 | `faces-service/` | `ghcr.io/botnick/tgdl-faces` | 8011 | Yes, for faces |
-| `nsfw-service/` | `ghcr.io/botnick/tgdl-nsfw` (`gpu-latest` for CUDA) | 8012 | Yes, for NSFW |
+| `nsfw-service/` | `ghcr.io/botnick/tgdl-nsfw` (`gpu-latest` for CUDA) | 8012 | Optional: the server has its own model |
 | `seekbar-service/` | — | 8089 | No: sprites are built in the server |
 
 Each sidecar reads its own environment variables:
@@ -212,8 +233,6 @@ sidecar's API token. Every route except `/health` then requires it.
   start it itself. 3.x cannot: run the `tgdl-faces` container (or `python -m
   tgdl_faces`) and give its URL. *Install dependencies* answers
   `NOT_APPLICABLE`.
-- **In-process NSFW model.** NSFW scoring always needs the `tgdl-nsfw`
-  container.
 - **Face crops from WebP images and videos.** Avatars and crops can only be
   cut from JPEG and PNG files; others show a blank tile.
 - **Semantic search and auto-tags** (removed in 2.16).
@@ -223,16 +242,13 @@ sidecar's API token. Every route except `/health` then requires it.
 **The Faces page says "no face sidecar is configured".** Start `tgdl-faces`
 and set its URL as described above, then use the health test.
 
-**NSFW scan says "Configure the NSFW sidecar first".** Start `tgdl-nsfw` and
-set `TGDL_NSFW_SIDECAR_URL` (or the URL on the NSFW review page), then press
-**Test**.
-
 **The sidecar answers 401.** The token differs: `TGDL_NSFW_API_TOKEN` (or
 `TGDL_FACES_SIDECAR_TOKEN` for faces) on the server must equal the token set
 on the sidecar.
 
-**Videos are never NSFW-scored.** They are scored from their seekbar sprite;
-build sprites under Maintenance → Seekbar first.
+**Videos are never NSFW-scored.** Switch on *Videos, too*. With the `tgdl-nsfw`
+container they also need their seekbar sprite: build sprites under Maintenance →
+Seekbar first.
 
 **New videos have no hover preview.** Check that `advanced.seekbar.enabled`
 and `autoOnDownload` are on and that Maintenance → Seekbar → health finds

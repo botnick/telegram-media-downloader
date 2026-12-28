@@ -1,6 +1,6 @@
-// Package nsfw talks to the external NSFW classification sidecar
-// (nsfw-service/main.py). The Go server has no in-process model, so every
-// score comes from the sidecar over HTTP.
+// Package nsfw says how likely a picture is for adults only: with the model
+// built into the server (Eye), or through the classification sidecar
+// (nsfw-service/main.py), which Client talks to over HTTP.
 //
 // Wire format:
 //

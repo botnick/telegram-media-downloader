@@ -13,15 +13,8 @@ import (
 	"github.com/botnick/telegram-media-downloader/core-service/internal/ws"
 )
 
-// NSFW review runs entirely through the external nsfw-service sidecar: the
-// Go server has no in-process model. Without a sidecar URL the review
-// pages still browse, whitelist and delete rows scored earlier, and every
-// classifier route answers 503 NSFW_SIDECAR_REQUIRED.
-
-const (
-	nsfwSidecarCode    = "NSFW_SIDECAR_REQUIRED"
-	nsfwSidecarMessage = "Configure the NSFW sidecar first: set TGDL_NSFW_SIDECAR_URL (or Maintenance → NSFW review → External) to a running nsfw-service. This server has no built-in classifier."
-)
+// NSFW review scores files with the model built into the server, or through
+// the external nsfw-service sidecar when its URL is set.
 
 var nsfwTierMeta = []map[string]any{
 	{"id": "def_not", "min": 0.0, "max": 0.3, "label": "Definitely not 18+"},
@@ -44,6 +37,8 @@ type nsfwConfig struct {
 	Sources          map[string]string
 }
 
+func (c nsfwConfig) builtIn() bool { return c.Sidecar.URL == "" }
+
 func (c nsfwConfig) fileTypeArgs() []any {
 	out := make([]any, len(c.FileTypes))
 	for i, t := range c.FileTypes {
@@ -53,9 +48,10 @@ func (c nsfwConfig) fileTypeArgs() []any {
 }
 
 // nsfwRuntime holds the scan, bulk and auto-scan state. Its mutex guards
-// everything but the client, which is safe for concurrent use.
+// everything but the client and the eye, which are safe for concurrent use.
 type nsfwRuntime struct {
 	client *nsfw.Client
+	eye    nsfw.Eye // built in
 	queue  chan nsfwJob
 
 	mu           sync.Mutex
@@ -127,9 +123,6 @@ func (a *App) nsfwSettings(ctx context.Context) nsfwConfig {
 		VideoMaxTiles:    int(clampConfigInt(ns["videoMaxTiles"], 1, 200, 48)),
 		Sources:          map[string]string{},
 	}
-	if cfg.Model == "" {
-		cfg.Model = "AdamCodd/vit-base-nsfw-detector"
-	}
 	allowed := map[string]bool{"photo": true, "video": true, "sticker": true, "document": true}
 	for _, t := range cleanTypes(ns["fileTypes"], allowed, []any{"photo"}) {
 		cfg.FileTypes = append(cfg.FileTypes, t.(string))
@@ -159,12 +152,13 @@ func (a *App) nsfwSettings(ctx context.Context) nsfwConfig {
 		}
 	}
 	cfg.Sidecar.URL = nsfw.NormalizeURL(cfg.Sidecar.URL)
+	if cfg.builtIn() {
+		cfg.Model = nsfw.Model
+	} else if cfg.Model == "" {
+		cfg.Model = "AdamCodd/vit-base-nsfw-detector"
+	}
 	a.nsfw.client.Configure(cfg.Sidecar)
 	return cfg
-}
-
-func writeNSFWSidecarRequired(w http.ResponseWriter) {
-	writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": nsfwSidecarMessage, "code": nsfwSidecarCode, "sidecarConfigured": false})
 }
 
 // nsfwStats mirrors 2.x getNsfwStats: candidates are LOW-score rows (likely
@@ -203,17 +197,10 @@ func (a *App) handleNSFWStatus(w http.ResponseWriter, r *http.Request) {
 	a.nsfw.mu.Lock()
 	scan := a.nsfw.scan
 	a.nsfw.mu.Unlock()
-	out := map[string]any{"enabled": cfg.Enabled, "running": scan.Running, "scanned": stats["scanned"], "total": scan.Total, "candidates": stats["candidates"], "keep": stats["keep"], "whitelisted": stats["whitelisted"], "totalEligible": stats["totalEligible"], "lastCheckedAt": stats["lastCheckedAt"], "startedAt": scan.StartedAt, "finishedAt": scan.FinishedAt, "error": scan.Error, "model": cfg.Model, "threshold": cfg.Threshold, "fileTypes": cfg.FileTypes, "concurrency": cfg.Concurrency, "sidecarConfigured": cfg.Sidecar.URL != ""}
+	out := map[string]any{"enabled": cfg.Enabled, "running": scan.Running, "scanned": stats["scanned"], "total": scan.Total, "candidates": stats["candidates"], "keep": stats["keep"], "whitelisted": stats["whitelisted"], "totalEligible": stats["totalEligible"], "lastCheckedAt": stats["lastCheckedAt"], "startedAt": scan.StartedAt, "finishedAt": scan.FinishedAt, "error": scan.Error, "model": cfg.Model, "threshold": cfg.Threshold, "fileTypes": cfg.FileTypes, "concurrency": cfg.Concurrency, "builtIn": cfg.builtIn(), "sidecarConfigured": !cfg.builtIn()}
 	if scan.Running {
 		// Live counters while the run is in flight, like 2.x's merged state.
 		out["scanned"] = scan.Scanned
-	}
-	if cfg.Sidecar.URL == "" {
-		out["code"] = nsfwSidecarCode
-		out["message"] = nsfwSidecarMessage
-		if cfg.Enabled && scan.Error == nil {
-			out["error"] = nsfwSidecarMessage
-		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -222,10 +209,6 @@ func (a *App) handleNSFWScan(w http.ResponseWriter, r *http.Request) {
 	cfg := a.nsfwSettings(r.Context())
 	if !cfg.Enabled {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "NSFW review is disabled. Open Maintenance → NSFW review and toggle it on first.", "code": "NSFW_DISABLED"})
-		return
-	}
-	if cfg.Sidecar.URL == "" {
-		writeNSFWSidecarRequired(w)
 		return
 	}
 	switch a.startNSFWScan(cfg) {
@@ -253,8 +236,8 @@ func (a *App) handleNSFWScanCancel(w http.ResponseWriter, _ *http.Request) {
 // state and nsfw_model_downloading event the page already listens to.
 func (a *App) handleNSFWPreload(w http.ResponseWriter, r *http.Request) {
 	cfg := a.nsfwSettings(r.Context())
-	if cfg.Sidecar.URL == "" {
-		writeNSFWSidecarRequired(w)
+	if cfg.builtIn() {
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "started": true, "remote": false, "alreadyReady": true})
 		return
 	}
 	h := a.nsfwRefreshLoad(r.Context(), cfg)
@@ -326,32 +309,28 @@ func (a *App) handleNSFWSidecarTest(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleNSFWModelStatus(w http.ResponseWriter, r *http.Request) {
 	cfg := a.nsfwSettings(r.Context())
-	if cfg.Sidecar.URL != "" {
+	if !cfg.builtIn() {
 		a.nsfwRefreshLoad(r.Context(), cfg)
 	}
 	a.nsfw.mu.Lock()
 	out := cloneConfigValue(a.nsfw.load).(map[string]any)
 	a.nsfw.mu.Unlock()
-	if cfg.Sidecar.URL == "" {
-		out = map[string]any{"state": "idle", "model": nil, "dtype": nil, "progress": nil, "error": nsfwSidecarMessage, "code": nsfwSidecarCode, "startedAt": nil, "finishedAt": nil}
+	if cfg.builtIn() {
+		out = map[string]any{"state": "ready", "model": nsfw.Model, "dtype": nil, "progress": nil, "error": nil, "startedAt": nil, "finishedAt": nil}
 	}
-	out["success"] = true
+	out["success"], out["builtIn"] = true, cfg.builtIn()
 	out["ready"] = out["state"] == "ready"
 	sidecar := a.nsfw.client.Info()
 	sidecar["sources"] = cfg.Sources
-	sidecar["configured"] = cfg.Sidecar.URL != ""
+	sidecar["configured"] = !cfg.builtIn()
 	out["sidecar"] = sidecar
 	writeJSON(w, http.StatusOK, out)
 }
 
-// handleNSFWCache: the weights live in the sidecar, so this server has no
-// model cache to wipe.
+// handleNSFWCache: the weights are part of the server or live in the sidecar,
+// so there is no model cache to wipe.
 func (a *App) handleNSFWCache(w http.ResponseWriter, r *http.Request) {
-	if a.nsfwSettings(r.Context()).Sidecar.URL == "" {
-		writeNSFWSidecarRequired(w)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "files": 0, "bytes": 0, "remote": true})
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "files": 0, "bytes": 0, "remote": !a.nsfwSettings(r.Context()).builtIn()})
 }
 
 // handleNSFWResults is the 2.x delete-candidate list (score below threshold).

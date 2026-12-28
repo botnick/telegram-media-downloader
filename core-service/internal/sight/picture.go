@@ -5,8 +5,6 @@ import (
 	"image"
 	"math"
 
-	"golang.org/x/image/draw"
-
 	"github.com/botnick/telegram-media-downloader/core-service/internal/neural"
 )
 
@@ -26,7 +24,7 @@ type eye struct {
 	patches       neural.Linear
 	class, places []float32
 	first, last   neural.Norm
-	layers        []layer
+	layers        []neural.Layer
 	end           neural.Linear
 }
 
@@ -35,7 +33,7 @@ func newEye(t *neural.Tensors) (*eye, error) {
 		patches: t.Turn("patches", 3*patch*patch, width),
 		class:   t.Floats("class", width), places: t.Floats("places", rows, width),
 		first: t.Norm("first", width), last: t.Norm("last", width),
-		layers: layersOf(t, "layers."), end: t.Turn("end", width, Size),
+		layers: neural.Layers(t, width, heads, least), end: t.Turn("end", width, Size),
 	}
 	if t.Err == nil && len(e.layers) == 0 {
 		t.Err = errors.New("the model file is damaged")
@@ -43,37 +41,21 @@ func newEye(t *neural.Tensors) (*eye, error) {
 	return e, t.Err
 }
 
-// square is the middle of a picture as the network sees it. See-through parts
-// are white.
+// square is the middle of a picture as the network sees it.
 func square(img image.Image) *image.RGBA {
 	b := img.Bounds()
 	least := min(b.Dx(), b.Dy())
 	x, y := b.Min.X+(b.Dx()-least)/2, b.Min.Y+(b.Dy()-least)/2
-	out := image.NewRGBA(image.Rect(0, 0, side, side))
-	draw.Draw(out, out.Rect, image.White, image.Point{}, draw.Src)
-	draw.CatmullRom.Scale(out, out.Rect, img, image.Rect(x, y, x+least, y+least), draw.Over, nil)
-	return out
+	return neural.Square(img, image.Rect(x, y, x+least, y+least), side)
 }
 
 func (e *eye) see(n neural.Workers, img *image.RGBA) []float32 {
-	const across = side / patch
-	in := make([]float32, (rows-1)*3*patch*patch)
-	for i := range rows - 1 {
-		to := in[i*3*patch*patch:]
-		for y := range patch {
-			line := img.Pix[(i/across*patch+y)*img.Stride+4*(i%across*patch):]
-			for x := range patch {
-				for c := range 3 {
-					to[c*patch*patch+y*patch+x] = (float32(line[4*x+c])/255 - middle[c]) / spread[c]
-				}
-			}
-		}
-	}
+	in := neural.Patches(img, patch, middle, spread)
 	x := append(append(make([]float32, 0, rows*width), e.class...), e.patches.Apply(n, in, rows-1)...)
 	neural.Add(x, e.places)
 	x = e.first.Apply(x)
 	for i := range e.layers {
-		x = e.layers[i].before(n, x)
+		x = e.layers[i].Before(n, x)
 	}
 	return unit(e.end.Apply(n, e.last.Apply(x[:width]), 1))
 }

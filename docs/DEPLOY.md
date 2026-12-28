@@ -8,8 +8,8 @@ nav_order: 2
 
 Telegram Media Downloader is one `tgdl-server` process with the dashboard
 embedded in the binary. ffmpeg (for thumbnails, seekbar previews and video
-work) is the only external program it calls. Face recognition and NSFW
-scanning are [optional sidecar containers](#optional-ai-sidecars). Pick one of these ways to run it:
+work) is the only external program it calls. Face recognition is
+an [optional sidecar container](#optional-ai-sidecars). Pick one of these ways to run it:
 
 | Option | Best for | Needs |
 |---|---|---|
@@ -69,8 +69,8 @@ in `docker-compose.yml` with `build: .` inside a git checkout.
 
 ### Optional AI sidecars
 
-Seekbar previews need nothing extra. For NSFW scanning, both compose files
-contain a commented `tgdl-nsfw` service: uncomment it and the `volumes:`
+Seekbar previews and NSFW review need nothing extra. To score NSFW pictures
+with a larger model or a graphics card instead, both compose files contain a commented `tgdl-nsfw` service: uncomment it and the `volumes:`
 block at the end of the file, set `TGDL_NSFW_SIDECAR_URL=http://tgdl-nsfw:8012`
 in `.env`, and run `docker compose up -d`. Face recognition uses the
 `tgdl-faces` container in the same way. Leaving them commented changes
@@ -111,7 +111,7 @@ arm64, arm, 386), Windows (amd64, arm64) and macOS (amd64, arm64), plus a
 `SHA256SUMS` file.
 
 ```sh
-VERSION=3.68.0
+VERSION=3.69.0
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/tgdl-server-v$VERSION-linux-amd64.tar.gz
 curl -fsSLO https://github.com/botnick/telegram-media-downloader/releases/download/v$VERSION/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS

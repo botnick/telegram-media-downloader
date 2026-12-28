@@ -110,7 +110,8 @@ services:
       - WATCHTOWER_NO_STARTUP_MESSAGE=true
       - TZ=${TZ:-UTC}
 
-  # Optional NSFW scanning (Maintenance → NSFW review). To enable it,
+  # NSFW review is built in. This service scores with a larger model, or on
+  # a graphics card: to use it,
   # uncomment this service and the volumes: block below, set
   # TGDL_NSFW_SIDECAR_URL=http://tgdl-nsfw:8012 in .env, then
   # `docker compose up -d`. The first start downloads the model (a few
