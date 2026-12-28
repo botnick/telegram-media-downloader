@@ -472,3 +472,20 @@ func TestDialogCommentsFindsAndJoinsTheDiscussionGroup(t *testing.T) {
 		t.Fatalf("joined %v", account.joined)
 	}
 }
+
+func TestDialogsHTTPIsQuietBeforeTheSetup(t *testing.T) {
+	a, err := newConfiguredTestApp(context.Background(), Config{DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	var out strings.Builder
+	a.output = &out
+	w := accountRequest(t, a, "GET", "/api/dialogs", "")
+	if w.Code != 503 || !strings.Contains(w.Body.String(), "no_account") {
+		t.Fatalf("dialogs=%d %s", w.Code, w.Body.String())
+	}
+	if strings.Contains(out.String(), "dialogs unavailable") {
+		t.Errorf("a new installation is warned: %s", out.String())
+	}
+}

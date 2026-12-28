@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.76.1] — 2026-12-28
+### Changed
+- A new installation no longer gets a warning about Telegram every time a page is opened. The banner says what to do next. The texts of the first steps say *Chats*, as the menu does.
+- Service worker cache version `v376001`.
+### Fixed
+- The dashboard open in two windows could say that the browser had reloaded the page, although nothing had happened.
+
 ## [3.76.0] — 2026-12-28
 ### Added
 - **Your servers know what the others have archived.** Files at an archive location stay in the lists of paired servers, and play from there while the drive is connected. Before, they disappeared when they were archived. (#159)

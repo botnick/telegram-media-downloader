@@ -40,8 +40,8 @@ const HINTS_DEF = {
         actionKey: 'onboard.enable_group.action',
         defTitle: 'Step 3 of 3 — pick a chat to monitor',
         defBody:
-            'Open the Groups page, click a chat to add it, or paste a <code>t.me/...</code> link from the top bar to download a single message right away.',
-        defAction: 'Choose a group',
+            'Open the Chats page, click a chat to add it, or paste a <code>t.me/...</code> link from the top bar to download a single message right away.',
+        defAction: 'Choose a chat',
     },
 };
 

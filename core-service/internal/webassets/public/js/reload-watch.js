@@ -1,7 +1,8 @@
 // Detects a page that died while it was in use and was reloaded by the
 // browser (iOS Safari kills a tab that runs out of memory and silently
-// reloads it). Each visible session keeps a small heartbeat in
-// localStorage; a normal unload, a deliberate reload or hiding the page
+// reloads it). Each visible session keeps a small heartbeat in the tab's
+// own sessionStorage, which a reload keeps and another window does not
+// see; a normal unload, a deliberate reload or hiding the page
 // marks it closed. If the next boot finds a recent heartbeat still open,
 // the previous page did not end on its own, and the user is told how far
 // the gallery had scrolled so the report can be acted on.
@@ -20,7 +21,7 @@ let _galleryItems = 0;
 
 function _read(key) {
     try {
-        return JSON.parse(localStorage.getItem(key) || 'null');
+        return JSON.parse(sessionStorage.getItem(key) || 'null');
     } catch {
         return null;
     }
@@ -29,7 +30,7 @@ function _read(key) {
 function _write() {
     if (!_life) return;
     try {
-        localStorage.setItem(KEY, JSON.stringify(_life));
+        sessionStorage.setItem(KEY, JSON.stringify(_life));
     } catch {
         /* storage full or disabled: detection is best-effort */
     }
@@ -56,7 +57,7 @@ export function noteGalleryItems(count) {
 }
 
 export function startReloadWatch() {
-    if (_life || typeof localStorage === 'undefined') return null;
+    if (_life || typeof sessionStorage === 'undefined') return null;
     const prev = _read(KEY);
     let report = null;
     if (prev && !prev.closed && Date.now() - prev.t < FRESH_MS) {

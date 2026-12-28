@@ -2042,7 +2042,7 @@ function renderGroupsList() {
         renderGroupsList._lastHtml = null;
         list.innerHTML = renderEmptyState({
             icon: 'ri-chat-3-line',
-            title: i18nT('groups.empty.title', 'No groups yet'),
+            title: i18nT('groups.empty.title', 'No chats yet'),
             body: i18nT(
                 'groups.empty.body',
                 'Add a Telegram chat from the Chats page to start downloading.',
@@ -3520,7 +3520,7 @@ function renderGalleryEmptyState() {
         body = isAdmin
             ? i18nT(
                   'viewer.empty.all_body_admin',
-                  'Nothing has been downloaded yet. Add a Telegram account and enable a chat under Groups, or paste a t.me/ link to download a single message.',
+                  'Nothing has been downloaded yet. Add a Telegram account and enable a chat under Chats, or paste a t.me/ link to download a single message.',
               )
             : i18nT(
                   'viewer.empty.all_body_guest',

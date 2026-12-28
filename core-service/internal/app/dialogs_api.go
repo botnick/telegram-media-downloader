@@ -124,7 +124,8 @@ func (a *App) handleDialogs(w http.ResponseWriter, r *http.Request) {
 	dialogs, incomplete, err := a.browseDialogs(r.Context())
 	setDialogsServerTiming(w, time.Since(start))
 	if err != nil {
-		if a.output != nil {
+		// Not set up yet is no fault: the page itself says what to do next.
+		if a.output != nil && !errors.Is(err, errNoAccounts) && !errors.Is(err, errNoAPICredentials) {
 			fmt.Fprintf(a.output, "Telegram dialogs unavailable: %v\n", err)
 		}
 		saved, savedErr := telegram.SavedSessions(a.dataDir)
