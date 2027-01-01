@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.77.1] — 2027-01-01
+### Changed
+- The program and the Docker image are built with Go 1.27.5. SQLite (`modernc.org/sqlite` 1.64.0), the AWS SDK, `golang.org/x/crypto` and `golang.org/x/net` are updated.
+- Service worker cache version `v377001`.
+### Fixed
+- On Windows, a playable copy of a video could fail at the last step, or leave its temporary file behind, when another program such as a virus scanner had the new file open. It is tried again for two seconds.
+
 ## [3.77.0] — 2027-01-01
 ### Added
 - **Year in review**: how many files of the library are from a year and how large they are, every month, the busiest day, the chats with the most files, the kinds and the most liked. Press a month, a day, a chat or a kind and the library shows those files. Open it with the calendar button of the library; in January a line above the library offers the year that is over. It goes by the date of the posts and counts what is in the library now.

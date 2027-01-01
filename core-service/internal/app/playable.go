@@ -377,7 +377,7 @@ func (a *App) makePlayable(ctx context.Context, id int64) (string, error) {
 		return playableNoRoom, nil
 	}
 	temp := filepath.Join(a.playableDir(), "making.tmp")
-	defer os.Remove(temp)
+	defer func() { _ = patiently(func() error { return os.Remove(temp) }) }()
 	cfg, _ := a.config.Load(ctx)
 	hwaccel := seekbarHWAccelFor(cfg)
 	encoder := "libx264"
@@ -410,11 +410,23 @@ func (a *App) makePlayable(ctx context.Context, id int64) (string, error) {
 	if err := a.db.Reader.QueryRowContext(ctx, `SELECT file_path FROM downloads WHERE id=?`, id).Scan(&now); err != nil || now != stored {
 		return playableAway, nil
 	}
-	if err := os.Rename(temp, a.playablePath(id)); err != nil {
+	if err := patiently(func() error { return os.Rename(temp, a.playablePath(id)) }); err != nil {
 		return playableFailed, err
 	}
 	a.trimPlayable(a.playablePath(id), playableMaxBytes)
 	return "", nil
+}
+
+// patiently tries again for two seconds: on Windows a new file can be neither
+// moved nor removed while a virus scanner has it open.
+func patiently(do func() error) error {
+	for wait := 50 * time.Millisecond; ; wait *= 2 {
+		err := do()
+		if err == nil || errors.Is(err, os.ErrNotExist) || wait > time.Second {
+			return err
+		}
+		time.Sleep(wait)
+	}
 }
 
 func runPlayable(ctx context.Context, args []string, at func(seconds float64)) error {

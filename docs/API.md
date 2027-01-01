@@ -7,7 +7,7 @@ nav_order: 4
 
 # API reference
 
-This page lists the HTTP routes and WebSocket events of `tgdl-server`, the single Go binary that runs the dashboard in 3.x, as of 3.77.0. The dashboard itself uses these routes, so what it does can be scripted.
+This page lists the HTTP routes and WebSocket events of `tgdl-server`, the single Go binary that runs the dashboard in 3.x, as of 3.77.1. The dashboard itself uses these routes, so what it does can be scripted.
 
 Base URL: `http://<host>:3000` (`PORT` changes the port, `TGDL_BIND_HOST` the listen address). Requests and responses are JSON unless a row says otherwise.
 

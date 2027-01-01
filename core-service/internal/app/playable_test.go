@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -132,6 +133,25 @@ func TestPlayableCopies(t *testing.T) {
 		if strings.HasSuffix(n.Name(), ".tmp") {
 			t.Errorf("%s was left behind", n.Name())
 		}
+	}
+}
+
+func TestPatiently(t *testing.T) {
+	tries := 0
+	if err := patiently(func() error {
+		if tries++; tries < 3 {
+			return os.ErrPermission
+		}
+		return nil
+	}); err != nil || tries != 3 {
+		t.Errorf("a file held for a moment: %v after %d tries", err, tries)
+	}
+	tries = 0
+	if err := patiently(func() error { tries++; return os.ErrNotExist }); !errors.Is(err, os.ErrNotExist) || tries != 1 {
+		t.Errorf("a file that is not there: %v after %d tries", err, tries)
+	}
+	if err := patiently(func() error { return os.ErrPermission }); !errors.Is(err, os.ErrPermission) {
+		t.Errorf("a file held for good: %v", err)
 	}
 }
 
