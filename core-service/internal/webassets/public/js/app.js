@@ -85,6 +85,7 @@ import { setupMiniPlayer, shrinkToMini, dismiss as dismissMiniPlayer } from './m
 import { initTrash, trashOn, deleteNote, showTrashed } from './trash.js';
 import { openAlbumPicker, removeFromAlbum, createAlbum, shareAlbum, albumHref } from './albums.js';
 import { rangeLabel, rangeQs, setupTimeline, syncRange } from './timeline.js';
+import { setupYear, showYear } from './year.js';
 import { setupMemories, showMemories, showMemoryLine } from './on-this-day.js';
 import { setupContinueRow, showContinueRow, watchedBarHtml } from './watch.js';
 import { wireChangelogTrigger } from './changelog-viewer.js';
@@ -1222,6 +1223,12 @@ function renderPage(page, params = {}) {
         el.className = 'hidden';
         document.getElementById('content-area')?.appendChild(el);
     }
+    if (page === 'year' && !document.getElementById('page-year')) {
+        const el = document.createElement('div');
+        el.id = 'page-year';
+        el.className = 'hidden';
+        document.getElementById('content-area')?.appendChild(el);
+    }
     if (page === 'trash' && !document.getElementById('page-trash')) {
         const el = document.createElement('div');
         el.id = 'page-trash';
@@ -1357,6 +1364,10 @@ function renderPage(page, params = {}) {
         _setPageText('title', 'memories.title', 'On this day');
         _setPageText('subtitle', 'memories.subtitle', 'From earlier years, by the date of the post');
         showMemories();
+    } else if (page === 'year') {
+        _setPageText('title', 'year.title', 'Year in review');
+        _setPageText('subtitle', 'year.subtitle', 'What the library has of it, by the date of the post');
+        showYear(params.year || '');
     } else if (page === 'trash') {
         _setPageText('title', 'trash.title', 'Trash');
         _setPageText('subtitle', 'trash.subtitle', 'Deleted files you can bring back');
@@ -1598,6 +1609,7 @@ function registerRoutes() {
         // filters and scroll position.
         if (
             String(state.currentGroupId) === String(id) &&
+            !_rangeForChat &&
             (state.viewerPeerScope || null) === (query.peer || null) &&
             _galleryLoadedFor(_galleryViewKey())
         ) {
@@ -1620,6 +1632,8 @@ function registerRoutes() {
     router.route('/unsent', () => renderPage('unsent'));
     router.route('/unsent/:chat', ({ params }) => renderPage('unsent', { chat: params.chat }));
     router.route('/on-this-day', () => renderPage('memories'));
+    router.route('/year', () => renderPage('year'));
+    router.route('/year/:year', ({ params }) => renderPage('year', { year: params.year }));
     router.route('/trash', () => renderPage('trash'));
     router.route('/albums', () => renderPage('albums'));
     router.route('/deleted', () => _openCollection({ kind: 'gone', id: 1, name: i18nT('gone.title', 'Deleted on Telegram') }));
@@ -2262,6 +2276,8 @@ function _paintCollectionHead() {
     updateSelectionBar();
 }
 
+let _rangeForChat = null; // the time a chat is about to open with (js/year.js)
+
 function _showGroup(groupId, groupName) {
     state.collection = null;
     state.currentGroupId = groupId;
@@ -2278,6 +2294,11 @@ function _showGroup(groupId, groupName) {
     // Videos tab choice survived the navigation and silently filtered
     // out everything else for the new group.
     resetGalleryFilter();
+    if (_rangeForChat) {
+        state.galleryRange = _rangeForChat;
+        _rangeForChat = null;
+        syncRange();
+    }
 
     renderPage('viewer');
     _setPageRaw('title', state.currentGroup);
@@ -2301,6 +2322,7 @@ const PAGE_HEADER_ICON = {
     albums: 'ri-folder-image-line',
     unsent: 'ri-chat-delete-line',
     memories: 'ri-calendar-event-line',
+    year: 'ri-calendar-2-line',
     trash: 'ri-delete-bin-line',
     settings: 'ri-settings-3-line',
     maintenance: 'ri-tools-line',
@@ -4817,16 +4839,22 @@ function setupMediaTabs() {
         query: () =>
             `${state.currentGroupId ? `&groupId=${encodeURIComponent(state.currentGroupId)}` : ''}${state.searchQuery ? `&q=${encodeURIComponent(state.searchQuery)}` : ''}&type=${encodeURIComponent(state.currentFilter || 'all')}${state.pinnedFilter ? '&pinned=1' : ''}${_galleryScopeQs()}`,
     });
-    setupMemories({
-        open,
-        showDay(range) {
-            resetGalleryFilter();
-            state.pinnedFilter = false;
-            state.galleryRange = range;
-            syncRange();
-            showAllMedia({ force: true, keepFilters: true });
-        },
-    });
+    const showRange = (range, { type = 'all', chat = null } = {}) => {
+        state.pinnedFilter = false;
+        if (chat) {
+            _rangeForChat = range;
+            navigateTo(`viewer/${encodeURIComponent(chat)}`);
+            return;
+        }
+        resetGalleryFilter();
+        state.currentFilter = type;
+        _paintTypeTabs();
+        state.galleryRange = range;
+        syncRange();
+        showAllMedia({ force: true, keepFilters: true });
+    };
+    setupMemories({ open, showDay: showRange });
+    setupYear({ open, showRange });
 }
 
 // ============ Utils ============

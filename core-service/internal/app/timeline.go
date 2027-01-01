@@ -33,6 +33,7 @@ type monthCount struct {
 
 func registerTimelineRoutes(mux *http.ServeMux, a *App) {
 	mux.Handle("GET /api/timeline", a.requireSession(http.HandlerFunc(a.handleTimeline)))
+	mux.Handle("GET /api/year", a.requireSession(http.HandlerFunc(a.handleYear)))
 	mux.Handle("GET /api/on-this-day", a.requireSession(http.HandlerFunc(a.handleOnThisDay)))
 	mux.Handle("GET /api/on-this-day/settings", a.requireAdmin(http.HandlerFunc(a.handleMemoriesSettings)))
 	mux.Handle("PUT /api/on-this-day/settings", a.requireAdmin(http.HandlerFunc(a.handleMemoriesSettingsSave)))
@@ -203,17 +204,27 @@ func (a *App) handleOnThisDay(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"day": day.Format(time.DateOnly), "years": years, "library": settings.Library})
 }
 
+// Saved messages of a time, without captions, which come with their files. The
+// chats are walked one by one, so the index by chat and date serves.
+const (
+	messageChats = `WITH RECURSIVE chats(id) AS (SELECT MIN(group_id) FROM tgdl_chat_messages
+		UNION ALL SELECT (SELECT MIN(group_id) FROM tgdl_chat_messages WHERE group_id>chats.id) FROM chats WHERE chats.id IS NOT NULL) `
+	messagesBetween = ` FROM chats CROSS JOIN tgdl_chat_messages m ON m.group_id=chats.id AND m.date>=? AND m.date<?
+		WHERE chats.id NOT IN (SELECT value FROM json_each(?)) AND m.text<>'' AND m.service IS NULL AND m.media_kind IS NULL`
+)
+
+func (a *App) writtenBetween(ctx context.Context, from, to int64, without []string) (total int64, err error) {
+	raw, _ := json.Marshal(without)
+	err = a.db.Reader.QueryRowContext(ctx, messageChats+`SELECT COUNT(*)`+messagesBetween, from, to, string(raw)).Scan(&total)
+	return total, err
+}
+
 // quotesBetween picks a few saved messages of a time, the longer ones, since
-// "ok" says little. Captions come with their files.
+// "ok" says little.
 func (a *App) quotesBetween(ctx context.Context, from, to int64, without []string) ([]map[string]any, int64, error) {
 	raw, _ := json.Marshal(without)
-	// The chats are walked one by one, so the index by chat and date serves.
-	const chats = `WITH RECURSIVE chats(id) AS (SELECT MIN(group_id) FROM tgdl_chat_messages
-		UNION ALL SELECT (SELECT MIN(group_id) FROM tgdl_chat_messages WHERE group_id>chats.id) FROM chats WHERE chats.id IS NOT NULL) `
-	const where = ` FROM chats CROSS JOIN tgdl_chat_messages m ON m.group_id=chats.id AND m.date>=? AND m.date<?
-		WHERE chats.id NOT IN (SELECT value FROM json_each(?)) AND m.text<>'' AND m.service IS NULL AND m.media_kind IS NULL`
-	var total int64
-	if err := a.db.Reader.QueryRowContext(ctx, chats+`SELECT COUNT(*)`+where, from, to, string(raw)).Scan(&total); err != nil || total == 0 {
+	total, err := a.writtenBetween(ctx, from, to, without)
+	if err != nil || total == 0 {
 		return []map[string]any{}, 0, err
 	}
 	config, err := a.config.Load(ctx)
@@ -221,7 +232,7 @@ func (a *App) quotesBetween(ctx context.Context, from, to int64, without []strin
 		return nil, 0, err
 	}
 	groups := configuredGroups(config)
-	rows, err := a.db.Reader.QueryContext(ctx, chats+`SELECT * FROM (SELECT m.group_id,m.message_id,m.date,COALESCE(m.sender_name,m.post_author,''),substr(m.text,1,600)`+where+`
+	rows, err := a.db.Reader.QueryContext(ctx, messageChats+`SELECT * FROM (SELECT m.group_id,m.message_id,m.date,COALESCE(m.sender_name,m.post_author,''),substr(m.text,1,600)`+messagesBetween+`
 		ORDER BY MIN(length(m.text),400) DESC,m.date LIMIT ?) ORDER BY 3,2`, from, to, string(raw), memoriesQuotes)
 	if err != nil {
 		return nil, 0, err

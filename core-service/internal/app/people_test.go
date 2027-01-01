@@ -81,24 +81,25 @@ func TestPersonSeesTheirChatsOnly(t *testing.T) {
 
 	// What they may ask for works and is about their chat.
 	for path, want := range map[string]string{
-		"/api/auth_check":                                      `"name":"Mum"`,
-		"/api/downloads":                                       "Mine",
-		"/api/downloads/all":                                   "Mine3.mp3",
-		"/api/downloads/-1":                                    "Mine1.jpg",
-		"/api/downloads/search?q=holiday":                      "Mine1.jpg",
-		"/api/downloads/search?q=Mine":                         "Mine1.jpg",
-		"/api/groups":                                          `"name":"Mine"`,
-		"/api/groups/-1/stats":                                 `"totalFiles":2`,
-		"/api/groups/-1/files":                                 "Mine1.jpg",
-		"/api/groups/-1/photo":                                 "Mine",
-		"/photos/-1.jpg":                                       "Mine",
-		"/api/stats":                                           `"totalFiles":2`,
-		"/api/timeline":                                        `"count":2`,
-		"/api/on-this-day?zone=UTC":                            "Mine1.jpg",
-		"/api/music?ids=3,4":                                   `"3"`,
-		"/api/downloads/1/transcript":                          `"status":"none"`,
-		"/files/Mine/images/Mine1.jpg?inline=1":                "Mine bytes",
-		"/files/Mine%2Fimages%2FMine1.jpg?inline=1":            "Mine bytes",
+		"/api/auth_check":                           `"name":"Mum"`,
+		"/api/downloads":                            "Mine",
+		"/api/downloads/all":                        "Mine3.mp3",
+		"/api/downloads/-1":                         "Mine1.jpg",
+		"/api/downloads/search?q=holiday":           "Mine1.jpg",
+		"/api/downloads/search?q=Mine":              "Mine1.jpg",
+		"/api/groups":                               `"name":"Mine"`,
+		"/api/groups/-1/stats":                      `"totalFiles":2`,
+		"/api/groups/-1/files":                      "Mine1.jpg",
+		"/api/groups/-1/photo":                      "Mine",
+		"/photos/-1.jpg":                            "Mine",
+		"/api/stats":                                `"totalFiles":2`,
+		"/api/timeline":                             `"count":2`,
+		"/api/year?zone=UTC":                        `"files":2,"from"`,
+		"/api/on-this-day?zone=UTC":                 "Mine1.jpg",
+		"/api/music?ids=3,4":                        `"3"`,
+		"/api/downloads/1/transcript":               `"status":"none"`,
+		"/files/Mine/images/Mine1.jpg?inline=1":     "Mine bytes",
+		"/files/Mine%2Fimages%2FMine1.jpg?inline=1": "Mine bytes",
 		"/files/data/downloads/Mine/images/Mine1.jpg?inline=1": "Mine bytes",
 	} {
 		status, body := get(path)
@@ -130,7 +131,7 @@ func TestPersonSeesTheirChatsOnly(t *testing.T) {
 
 	// Whatever else the server answers to is closed, also what comes later.
 	listed := map[string]bool{}
-	for _, name := range []string{"downloads", "downloads/all", "downloads/search", "timeline", "on-this-day", "music", "groups", "stats", "auth_check", "version", "version/check", "login", "logout"} {
+	for _, name := range []string{"downloads", "downloads/all", "downloads/search", "timeline", "year", "on-this-day", "music", "groups", "stats", "auth_check", "version", "version/check", "login", "logout"} {
 		listed["/api/"+name] = true
 	}
 	sources, _ := filepath.Glob("*.go")

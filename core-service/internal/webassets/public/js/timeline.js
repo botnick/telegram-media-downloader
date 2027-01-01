@@ -5,6 +5,7 @@
 
 import { state } from './store.js';
 import { api } from './api.js';
+import { navigate } from './router.js';
 import { openSheet } from './sheet.js';
 import { gallerySort } from './gallery-toolbar.js';
 import { t as i18nT, tf as i18nTf, onLanguageChange } from './i18n.js';
@@ -15,11 +16,14 @@ const text = (key, fallback) => escapeHtml(i18nT(key, fallback));
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 export const inWords = (date, opts) => new Intl.DateTimeFormat(document.documentElement.lang || undefined, opts).format(date);
 
+/** A year alone, without the era some calendars put before it. */
+export const yearNumber = (year) => new Intl.DateTimeFormat(document.documentElement.lang || undefined, { year: 'numeric' }).formatToParts(new Date(year, 6, 1)).find((p) => p.type === 'year')?.value || String(year);
+
 let _hooks = {};
 
 /** Sorted by likes or size there is no "from here on": only that time shows. */
 function _direction() {
-    if (state.galleryRange?.day) return 'only';
+    if (state.galleryRange?.day || state.galleryRange?.span) return 'only';
     return { liked: 'only', size: 'only', posted_asc: 'on' }[gallerySort()] || 'back';
 }
 
@@ -36,6 +40,7 @@ export function rangeLabel() {
     if (!range) return '';
     const start = new Date(range.from * 1000);
     if (range.day) return inWords(start, { day: 'numeric', month: 'long', year: 'numeric' });
+    if (range.span === 'year') return yearNumber(start.getFullYear());
     const month = inWords(start, { month: 'long', year: 'numeric' });
     const way = _direction();
     if (way === 'only') return month;
@@ -92,7 +97,7 @@ function _yearsHtml(months) {
                 const name = escapeHtml(inWords(start, { month: 'short' }));
                 if (!count) return `<span class="tl-month is-empty" aria-hidden="true">${name}</span>`;
                 const long = inWords(start, { month: 'long', year: 'numeric' });
-                const chosen = state.galleryRange && !state.galleryRange.day && state.galleryRange.from === start.getTime() / 1000;
+                const chosen = state.galleryRange && !state.galleryRange.day && state.galleryRange.span !== 'year' && state.galleryRange.from === start.getTime() / 1000;
                 // The bar grows with the root, or one busy month hides the rest.
                 return `<button type="button" class="tl-month" data-month="${year}-${i + 1}" ${chosen ? 'aria-current="true"' : ''} style="--tl-share:${Math.max(0.06, Math.sqrt(count / most)).toFixed(3)}" aria-label="${escapeHtml(`${long}: ${num(count)}`)}"><b>${name}</b><small>${escapeHtml(_short(count))}</small></button>`;
             }).join('');
@@ -105,7 +110,7 @@ export async function openTimeline() {
     const wrap = document.createElement('div');
     wrap.className = 'tl-sheet';
     const handle = openSheet({ title: i18nT('timeline.title', 'Go to a month'), content: wrap, size: 'sm' });
-    const memories = `<a class="tl-today" href="#/on-this-day"><i class="ri-calendar-event-line" aria-hidden="true"></i><span>${text('memories.title', 'On this day')}</span><i class="ri-arrow-right-s-line" aria-hidden="true"></i></a>`;
+    const memories = `<a class="tl-today" href="#/on-this-day"><i class="ri-calendar-event-line" aria-hidden="true"></i><span>${text('memories.title', 'On this day')}</span><i class="ri-arrow-right-s-line" aria-hidden="true"></i></a><a class="tl-today" href="#/year"><i class="ri-calendar-2-line" aria-hidden="true"></i><span>${text('year.title', 'Year in review')}</span><i class="ri-arrow-right-s-line" aria-hidden="true"></i></a>`;
     const load = async () => {
         wrap.innerHTML = '<div class="albums-loading" role="status"><i class="ri-loader-4-line animate-spin" aria-hidden="true"></i></div>';
         try {
@@ -118,7 +123,15 @@ export async function openTimeline() {
     };
     wrap.addEventListener('click', (e) => {
         if (e.target.closest('[data-retry]')) return load();
-        if (e.target.closest('.tl-today')) return handle.close();
+        const link = e.target.closest('.tl-today');
+        if (link) {
+            // Closing the sheet steps back in the history, which would undo
+            // the link; navigate() waits for that.
+            e.preventDefault();
+            handle.close();
+            navigate(link.getAttribute('href'));
+            return;
+        }
         const cell = e.target.closest('[data-month]');
         if (!cell) return;
         const [year, month] = cell.dataset.month.split('-').map(Number);

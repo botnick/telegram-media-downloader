@@ -12,7 +12,7 @@ through [gotd](https://gotd.dev/)), so it can save media from the channels,
 groups, forum topics and private chats that account can read (not secret chats). Everything runs on
 your machine in one `tgdl-server` process with the dashboard built in.
 
-This page lists what the current release (3.71) does. Much of it is off until
+This page lists what the current release (3.77) does. Much of it is off until
 you switch it on. Tools such as Faces or Backup are under **Settings → Tools**. Detailed guides:
 
 | Guide | What it covers |
@@ -201,6 +201,9 @@ you switch it on. Tools such as Faces or Backup are under **Settings → Tools**
 - **[On this day](CONFIGURATION.md#on-this-day-and-going-to-a-month)**: photos,
   videos and messages from this date in earlier years, and a calendar that takes
   you to any month.
+- **[Year in review](CONFIGURATION.md#year-in-review)**: how much of the library is
+  from a year, by month, chat and kind, the busiest day and the most liked. Press
+  a number to see those files.
 - **[Deleted on Telegram](CONFIGURATION.md#deleted-on-telegram)**: files whose post is gone from
   Telegram in one album, with a notice if you want one. Deletions while the
   server was off for days may be missing.
@@ -365,8 +368,8 @@ below. All of it can be wrong: look before you delete or rely on it.
   attempts.
 - **Prometheus metrics** at `/metrics`: loaded accounts, active downloads,
   queue size, workers and process memory (`TGDL_METRICS_TOKEN` protects it).
-- Sign out every browser at once, through the [API](API.md)
-  (`POST /api/maintenance/sessions/revoke-all`).
+- Sign out every browser at once (Settings → Dashboard security → *Sign out
+  everywhere*).
 
 ## Security
 

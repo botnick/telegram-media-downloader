@@ -32,7 +32,7 @@ export const state = {
     config: {},
     page: 1,
     hasMore: true,
-    galleryRange: null, // { from, to, day } chosen in js/timeline.js, seconds
+    galleryRange: null, // { from, to, day, span } chosen in js/timeline.js or js/year.js, seconds
     loading: false,
     observer: null,
     imageObserver: null,

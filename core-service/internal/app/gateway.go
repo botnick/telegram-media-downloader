@@ -176,7 +176,7 @@ func guestAllowed(r *http.Request) bool {
 	if r.Method != "GET" {
 		return false
 	}
-	for _, pre := range []string{"/api/auth_check", "/api/version", "/api/downloads", "/api/albums", "/api/groups", "/api/stats", "/api/thumbs", "/api/seekbar/sprite", "/api/seekbar/meta", "/api/music", "/api/playable", "/api/timeline", "/api/on-this-day", "/api/monitor/status", "/api/files/token"} {
+	for _, pre := range []string{"/api/auth_check", "/api/version", "/api/downloads", "/api/albums", "/api/groups", "/api/stats", "/api/thumbs", "/api/seekbar/sprite", "/api/seekbar/meta", "/api/music", "/api/playable", "/api/timeline", "/api/year", "/api/on-this-day", "/api/monitor/status", "/api/files/token"} {
 		if r.URL.Path == pre || strings.HasPrefix(r.URL.Path, pre+"/") {
 			return true
 		}

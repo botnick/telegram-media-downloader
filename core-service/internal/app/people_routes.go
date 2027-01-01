@@ -48,6 +48,7 @@ func (a *App) newPersonRoutes(static http.Handler) http.Handler {
 	plain("GET /api/downloads/all", a.handleAPIDownloadsAll)
 	plain("GET /api/downloads/search", a.handleAPIDownloadsSearch)
 	plain("GET /api/timeline", a.handleTimeline)
+	plain("GET /api/year", a.handleYear)
 	plain("GET /api/on-this-day", a.handleOnThisDay)
 	plain("GET /api/music", a.handleMusic)
 	plain("GET /api/groups", a.handlePersonGroups)

@@ -151,6 +151,7 @@ examples: [Install and deploy](docs/DEPLOY.md).
 **Library**
 - On this day: photos, videos and messages from this date in earlier years, and
   a jump to any month
+- Year in review: how much of the library is from a year, by month, chat and kind; press a number to see the files
 - Duplicates skipped by Telegram media identity, confirmed by SHA-256, plus a
   duplicate finder with bulk delete that also finds the same photo or video in
   another size or quality
@@ -359,6 +360,12 @@ the text. All of these can be wrong. See [Configuration](docs/CONFIGURATION.md#a
   <tr>
     <td align="center"><b>On this day</b> — what was posted on this date in earlier years</td>
     <td align="center"><b>Go to a month</b> — in the library, a chat, an album or a search</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/year.webp" alt="The files of 2026 by month, chat and kind"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Year in review</b> — every month, chat and kind opens its files</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/playable-copy.webp" alt="The viewer making a playable copy of an old video, at 44 percent"></td>

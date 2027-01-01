@@ -228,7 +228,11 @@ export function openCatchUp({ groupId, name, topic = 0, kept = false }) {
     root.addEventListener('click', (e) => {
         const since = e.target.closest('[data-ai-since]');
         if (since) return void run(since.dataset.aiSince);
-        if (e.target.closest('[data-ai-ref]') && !e.ctrlKey && !e.metaKey) sheet.close();
+        const ref = e.target.closest('[data-ai-ref]');
+        if (!ref || e.ctrlKey || e.metaKey) return;
+        e.preventDefault(); // closing the sheet steps back, which would undo the link
+        sheet.close();
+        navigate(ref.getAttribute('href'));
     });
     run('day');
 }

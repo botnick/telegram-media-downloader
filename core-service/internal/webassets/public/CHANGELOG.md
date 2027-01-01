@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.77.0] — 2027-01-01
+### Added
+- **Year in review**: how many files of the library are from a year and how large they are, every month, the busiest day, the chats with the most files, the kinds and the most liked. Press a month, a day, a chat or a kind and the library shows those files. Open it with the calendar button of the library; in January a line above the library offers the year that is over. It goes by the date of the posts and counts what is in the library now.
+- `GET /api/year`.
+### Changed
+- Service worker cache version `v377000`.
+### Fixed
+- The link *On this day* under the calendar button of the library led nowhere.
+- The numbers in *Catch up* led nowhere when they were pressed. They open the message they stand for.
+
 ## [3.76.1] — 2026-12-28
 ### Changed
 - A new installation no longer gets a warning about Telegram every time a page is opened. The banner says what to do next. The texts of the first steps say *Chats*, as the menu does.

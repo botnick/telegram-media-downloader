@@ -9,7 +9,8 @@ import { escapeHtml, formatDuration, showToast } from './utils.js';
 import { getThumbUrl } from './media-url.js';
 import { openSheet } from './sheet.js';
 import { switchRow } from './setting-rows.js';
-import { inWords, zone } from './timeline.js';
+import { inWords, yearNumber, zone } from './timeline.js';
+import { yearSeen, yearToOffer } from './year.js';
 
 const HIDDEN_KEY = 'tgdl-memories-hidden';
 const num = (n) => Number(n || 0).toLocaleString();
@@ -26,6 +27,11 @@ export function setupMemories({ open, showDay }) {
     _showDay = showDay;
     const line = document.getElementById('memory-row');
     line?.addEventListener('click', (e) => {
+        if (e.target.closest('[data-year-hide]')) {
+            yearSeen(_line.year.year);
+            _paintLine();
+            return;
+        }
         if (!e.target.closest('[data-memory-hide]')) return;
         try {
             localStorage.setItem(HIDDEN_KEY, today());
@@ -44,17 +50,19 @@ const things = (n) => (n === 1 ? i18nT('memories.one', '1 photo or video') : i18
 // ─── The line above All Media ───────────────────────────────────────
 
 let _wanted = false;
-let _line = null; // { day, years, total, covers }
+let _line = null; // { day, years, total, covers, year }
 
 export function showMemoryLine(wanted) {
     _wanted = wanted;
     _paintLine();
-    if (!wanted || _line?.day === today() || _hiddenToday()) return;
+    const offer = yearToOffer();
+    if (!wanted || _line?.day === today() || (_hiddenToday() && !offer)) return;
     const day = today();
     api.get(`/api/on-this-day?day=${day}&limit=1&messages=0&zone=${encodeURIComponent(zone())}`)
-        .then((r) => {
+        .then(async (r) => {
+            const year = r.library && offer ? await api.get(`/api/year?year=${offer}&zone=${encodeURIComponent(zone())}`).catch(() => null) : null;
             const years = r.library ? r.years.filter((y) => y.total > 0) : [];
-            _line = { day, years: years.length, total: years.reduce((n, y) => n + y.total, 0), covers: years.slice(0, 3).map((y) => y.files[0]) };
+            _line = { day, years: years.length, total: years.reduce((n, y) => n + y.total, 0), covers: years.slice(0, 3).map((y) => y.files[0]), year: year?.files ? year : null };
             _paintLine();
         })
         .catch(() => {});
@@ -71,6 +79,21 @@ function _hiddenToday() {
 function _paintLine() {
     const line = document.getElementById('memory-row');
     if (!line) return;
+    // In January the year that is over comes first, until it was looked at.
+    const year = _wanted && _line?.day === today() && _line.year && yearToOffer() === _line.year.year ? _line.year : null;
+    if (year) {
+        line.classList.remove('hidden');
+        line.innerHTML = _lineHtml({
+            href: `#/year/${year.year}`,
+            covers: year.liked.slice(0, 3),
+            title: i18nTf('year.line', { year: yearNumber(year.year) }, `Look back at ${year.year}`),
+            about: year.files === 1 ? i18nT('albums.files_one', '1 file') : i18nTf('albums.files', { n: num(year.files) }, `${num(year.files)} files`),
+            hide: 'data-year-hide',
+            hideText: i18nT('year.hide', 'Hide'),
+        });
+        wireThumbs(line);
+        return;
+    }
     const show = _wanted && _line?.day === today() && _line.total > 0 && !_hiddenToday();
     line.classList.toggle('hidden', !show);
     if (!show) {
@@ -79,12 +102,21 @@ function _paintLine() {
     }
     const years = _line.years === 1 ? i18nT('memories.from_one', 'from 1 earlier year') : i18nTf('memories.from', { n: _line.years }, `from ${_line.years} earlier years`);
     const files = _line.total === 1 ? i18nT('albums.files_one', '1 file') : i18nTf('albums.files', { n: num(_line.total) }, `${num(_line.total)} files`);
-    const hide = text('memories.hide', 'Hide for today');
-    line.innerHTML = `<a href="#/on-this-day" class="mem-open">
-            <span class="mem-covers">${_line.covers.map((f) => `<img alt="" decoding="async" src="${escapeHtml(getThumbUrl(f, 160))}">`).join('')}</span>
-            <span class="mem-words"><b>${text('memories.title', 'On this day')}</b><small>${escapeHtml(`${files} ${years}`)}</small></span></a>
-        <button type="button" class="mem-hide" data-memory-hide title="${hide}" aria-label="${hide}"><i class="ri-close-line" aria-hidden="true"></i></button>`;
-    for (const img of line.querySelectorAll('img')) img.addEventListener('error', () => img.remove(), { once: true });
+    line.innerHTML = _lineHtml({ href: '#/on-this-day', covers: _line.covers, title: i18nT('memories.title', 'On this day'), about: `${files} ${years}`, hide: 'data-memory-hide', hideText: i18nT('memories.hide', 'Hide for today') });
+    wireThumbs(line);
+}
+
+function _lineHtml({ href, covers, title, about, hide, hideText }) {
+    const label = escapeHtml(hideText);
+    return `<a href="${href}" class="mem-open">
+            ${covers.length ? `<span class="mem-covers">${covers.map((f) => `<img alt="" decoding="async" src="${escapeHtml(getThumbUrl(f, 160))}">`).join('')}</span>` : '<i class="ri-calendar-2-line mem-open-icon" aria-hidden="true"></i>'}
+            <span class="mem-words"><b>${escapeHtml(title)}</b><small>${escapeHtml(about)}</small></span></a>
+        <button type="button" class="mem-hide" ${hide} title="${label}" aria-label="${label}"><i class="ri-close-line" aria-hidden="true"></i></button>`;
+}
+
+/** Pictures that cannot be loaded leave the icon below them. */
+export function wireThumbs(el) {
+    for (const img of el.querySelectorAll('.mem-file img, .mem-covers img')) img.addEventListener('error', () => img.remove(), { once: true });
 }
 
 // ─── The page ───────────────────────────────────────────────────────
@@ -121,7 +153,7 @@ function go(day) {
     load();
 }
 
-function fileHtml(f, year, i) {
+export function fileHtml(f, year, i) {
     const video = f.type === 'videos';
     const thumb = getThumbUrl(f, 320);
     const name = (f.caption || '').replace(/\s+/g, ' ').trim().slice(0, 120) || f.name || '';
@@ -177,7 +209,7 @@ function paint() {
             ${state.role === 'admin' ? `<button type="button" class="mem-step mem-set" data-act="settings" title="${text('memories.settings', 'Settings')}" aria-label="${text('memories.settings', 'Settings')}"><i class="ri-settings-3-line" aria-hidden="true"></i></button>` : ''}
         </div>${body}`;
     if (focus) root().querySelector(`[data-act="${focus}"]`)?.focus();
-    for (const img of root().querySelectorAll('.mem-file img')) img.addEventListener('error', () => img.remove(), { once: true });
+    wireThumbs(root());
 }
 
 function step(days) {

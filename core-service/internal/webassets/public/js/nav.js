@@ -27,6 +27,7 @@ const PLACE = {
     albums: 'viewer', // albums and hashtags (#/albums)
     trash: 'viewer', // deleted files (#/trash)
     memories: 'viewer', // earlier years (#/on-this-day)
+    year: 'viewer', // a year in review (#/year/<year>)
     unsent: 'viewer', // messages people took back (#/unsent)
     groups: 'groups',
     backfill: 'groups',

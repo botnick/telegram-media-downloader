@@ -511,6 +511,26 @@ Dates are those of the posts on Telegram, in the time zone of your browser. A
 file whose post date is not known yet counts by when it was downloaded; the
 dates of older files are read little by little while an account is connected.
 
+### Year in review
+
+**Year in review** (`#/year`) sums up the files of one year: how many there are
+and their size, every month, the busiest day, the chats with the most files, the
+kinds, and the twelve most liked. Press a month, a day, a chat or a kind and the
+library shows exactly those files. Open it with the calendar button of the
+library; in January a line above the library offers the year that is over, until
+you looked at it or hid it.
+
+![The files of 2026 by month, chat and kind](screenshots/year.webp)
+
+- It counts files that are in the library now, by the **date of the post**, not by
+  when you downloaded them. Files you deleted are not in it, and files of paired
+  servers are not either.
+- *Saved messages* are those of the [message archive](#message-archive), for
+  admins only.
+- Chats you switched off under **Chats that may come up** are not named here, and
+  their messages are not counted. Their files count in the totals.
+- Files the NSFW check has flagged are counted, but not shown among the most liked.
+
 ### Sharing an album
 
 Open an album and press **Share**, or choose *Share link* in its menu under
